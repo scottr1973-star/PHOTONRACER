@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<title>Photon Racer — First-Person Neon + Radar (EVASION AI • Solid Trails)</title>
+<title>Photon Racer — Futuristic Racing and Survival</title>
 
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#060910">
@@ -802,6 +802,224 @@
 
   #err{position:fixed;left:8px;bottom:8px;max-width:92%;background:#200;padding:8px 10px;color:#fbb;border:1px solid #a33;border-radius:8px;
        font:12px/1.3 monospace;display:none;z-index:10000;white-space:pre-wrap}
+  /* ===== Unified game launcher ===== */
+  .launchCard{
+    width:min(100%,560px);
+    background:
+      radial-gradient(ellipse at top,#143a4b88,transparent 55%),
+      linear-gradient(155deg,#1c3040,#0b1420 55%,#060d16);
+    padding:clamp(16px,4vw,30px);
+    border-top:3px solid #25def2;
+  }
+
+  .launchEyebrow{
+    color:#8eb4c8;
+    font-size:9px;
+    font-weight:800;
+    letter-spacing:2px;
+  }
+
+  .launchCard h1{
+    margin:9px 0 4px;
+    font-style:italic;
+    letter-spacing:clamp(1px,1vw,4px);
+    font-size:clamp(27px,6vw,44px);
+  }
+
+  .launchCard h1 span{color:#35d9eb}
+
+  .launchSubtitle{
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:2px;
+    color:#89afbf;
+  }
+
+  .gameSetup{
+    display:grid;
+    gap:7px;
+    text-align:left;
+    margin:20px 0;
+    padding:14px;
+    border:1px solid #345567;
+    border-left:3px solid #16c6d9;
+    border-radius:4px;
+    background:#060f19aa;
+  }
+
+  .gameSetup label{
+    color:#9fc0d1;
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:1.5px;
+  }
+
+  .gameSetup select{
+    width:100%;
+    box-sizing:border-box;
+    color:#e5f6ff;
+    background:#182c3b;
+    border:1px solid #4c7085;
+    border-radius:4px;
+    font:inherit;
+    font-weight:700;
+    padding:10px;
+    min-height:42px;
+  }
+
+  .gameSetup option{
+    background:#152634;
+    color:#e5f6ff;
+  }
+
+  .gameSetup select:focus-visible{
+    outline:2px solid #00e0ff;
+    outline-offset:2px;
+  }
+
+  .card .modeDescription{
+    font-size:12px;
+    margin:3px 0 12px;
+    color:#a9c8d9;
+  }
+
+  .launchActions .btn{
+    flex:1 1 130px;
+    letter-spacing:1px;
+  }
+
+  .launchActions .launchPrimary{
+    color:#06161c;
+    border-color:#92f3ff;
+    background:linear-gradient(#9bf4ff,#2dc0db);
+  }
+
+  .card .launchControls{
+    margin:15px 0 0;
+    color:#90aebf;
+    font-size:11px;
+  }
+
+  /* ===== Camera switch and diagnostics ===== */
+  #topRight{
+    display:grid;
+    grid-template-columns:repeat(2,42px);
+    justify-items:stretch;
+    right:max(15px,env(safe-area-inset-right));
+  }
+
+  #btnView{
+    grid-column:1/-1;
+    min-height:30px;
+    padding:4px;
+    font-size:10px;
+    letter-spacing:1px;
+  }
+
+  #btnView[aria-pressed="true"]{
+    color:#72efff;
+    border-color:#32c5dc;
+  }
+
+  #performancePanel{
+    position:absolute;
+    left:max(15px,env(safe-area-inset-left));
+    top:calc(max(18px,env(safe-area-inset-top)) + 74px);
+    z-index:61;
+    pointer-events:none;
+    white-space:pre-line;
+    font:11px/1.45 monospace;
+    color:#b9f4ff;
+    background:#07131dea;
+  }
+
+  #performancePanel[hidden]{
+    display:none;
+  }
+
+  @media(max-width:600px){
+    #topRight{
+      grid-template-columns:repeat(2,34px);
+      right:max(7px,env(safe-area-inset-right));
+    }
+
+    #performancePanel{
+      left:7px;
+      top:calc(max(9px,env(safe-area-inset-top)) + 65px);
+      font-size:10px;
+    }
+  }
+
+  @media(max-width:380px){
+    #topRight{
+      grid-template-columns:repeat(2,32px);
+    }
+  }
+
+  @media(max-height:480px){
+    .launchCard{
+      padding:12px 18px;
+    }
+
+    .launchCard h1{
+      font-size:26px;
+      margin:5px 0;
+    }
+
+    .gameSetup{
+      margin:10px 0;
+      padding:8px;
+      gap:4px;
+    }
+
+    .gameSetup select{
+      min-height:36px;
+      padding:6px;
+    }
+
+    .card .modeDescription{
+      margin:0 0 4px;
+    }
+
+    .card .launchControls{
+      margin:7px 0 0;
+    }
+  }
+
+  @media(max-height:480px) and (min-width:560px){
+    .gameSetup{
+      grid-template-columns:1fr 1fr;
+    }
+
+    .gameSetup label[for="modeSelect"]{
+      grid-area:1/1;
+    }
+
+    .gameSetup label[for="viewSelect"]{
+      grid-area:1/2;
+    }
+
+    #modeSelect{
+      grid-area:2/1;
+    }
+
+    #viewSelect{
+      grid-area:2/2;
+    }
+
+    .gameSetup .modeDescription{
+      grid-column:1/-1;
+      grid-row:3;
+    }
+  }
+
+  @media(max-height:340px){
+    .launchCard .launchEyebrow,
+    .launchCard .launchSubtitle,
+    .launchCard .modeDescription{
+      display:none;
+    }
+  }
 </style>
 </head>
 <body>
@@ -841,43 +1059,29 @@
   </div>
 
   <div id="topRight">
-
-    <button id="btnPause"
-            class="btn hudAction"
-            title="Pause"
-            aria-label="Pause">
-
-      <svg viewBox="0 0 24 24"
-           aria-hidden="true">
-
+    <button id="btnPause" class="btn hudAction"
+            title="Pause" aria-label="Pause">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M7 5H10V19H7Z M14 5H17V19H14Z"
               fill="currentColor"/>
-
       </svg>
-
     </button>
 
-    <button id="btnFull"
-            class="btn hudAction"
-            title="Fullscreen"
-            aria-label="Fullscreen">
-
-      <svg viewBox="0 0 24 24"
-           aria-hidden="true">
-
-        <path d="M9 4H4V9
-                 M15 4H20V9
-                 M4 15V20H9
-                 M20 15V20H15"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"/>
-
+    <button id="btnFull" class="btn hudAction"
+            title="Fullscreen" aria-label="Fullscreen">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 4H4V9 M15 4H20V9
+                 M4 15V20H9 M20 15V20H15"
+              fill="none" stroke="currentColor" stroke-width="2"/>
       </svg>
-
     </button>
 
+    <button id="btnView" class="btn" type="button"
+            aria-pressed="false"
+            aria-label="Switch to third-person (V)">VIEW 1</button>
   </div>
+
+  <div id="performancePanel" class="instrument" hidden></div>
 
   <div id="radarWrap" class="instrument">
 
@@ -1075,14 +1279,37 @@
   </div>
 
   <div id="startOverlay" class="overlay" aria-modal="true" role="dialog">
-    <div class="card">
-      <h1>PHOTON RACER</h1>
-      <p>The AI is now a **Runner** (evades you). You are the **Hunter** (trap the AI).</p>
-      <div class="row" style="margin-top:10px">
-        <button id="btnStart" class="btn" autofocus>Start</button>
-        <button id="btnHow" class="btn">How to Play</button>
+    <div class="card launchCard">
+      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION</div>
+      <h1>PHOTON<span> RACER</span></h1>
+      <div class="launchSubtitle">FUTURISTIC RACING &amp; SURVIVAL</div>
+
+      <div class="gameSetup">
+        <label for="modeSelect">GAME MODE</label>
+        <select id="modeSelect"></select>
+
+        <p class="modeDescription">
+          CLASSIC ARENA / CHASE &amp; EVADE<br>
+          Trap the Runner using solid light trails.
+          First to three wins takes the match.
+        </p>
+
+        <label for="viewSelect">CAMERA PERSPECTIVE</label>
+        <select id="viewSelect">
+          <option value="first">First-person cockpit</option>
+          <option value="third">Third-person chase</option>
+        </select>
       </div>
-      <p style="opacity:.8;font-size:12px;margin-top:8px">Controls: ←/→ or A/D. **Press SHIFT or BOOST button (1.8x) to start the round.**</p>
+
+      <div class="row launchActions">
+        <button id="btnStart" class="btn launchPrimary" autofocus>START MATCH</button>
+        <button id="btnHow" class="btn">HOW TO PLAY</button>
+      </div>
+
+      <p class="launchControls">
+        A/D or arrows to turn · SHIFT / BOOST to start and accelerate<br>
+        V or VIEW to change perspective
+      </p>
     </div>
   </div>
 
@@ -1092,6 +1319,7 @@
       <div class="row">
         <button id="btnResume" class="btn">Resume</button>
         <button id="btnRestart" class="btn">Restart Match</button>
+        <button id="btnDiagnostics" class="btn" aria-pressed="false">Show diagnostics</button>
       </div>
     </div>
   </div>
@@ -1197,20 +1425,67 @@ const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,0.05,4000);
 scene.add(new THREE.HemisphereLight(0x88ccff,0x001015,0.95));
 const dl=new THREE.DirectionalLight(0xffffff,0.7); dl.position.set(4,18,10); scene.add(dl);
 
-/* Arena */
-const ARENA = { half: 60, y: 0 };
-const grid=new THREE.GridHelper(ARENA.half*2, 60*2, 0x00ffff, 0x00ffff);
-grid.material.transparent=true; grid.material.opacity=0.24;
-grid.position.y = ARENA.y; world.add(grid);
-const borderMat = new THREE.LineBasicMaterial({ color:0x00ffff, transparent:true, opacity:0.8 });
-const borderGeo = new THREE.BufferGeometry().setFromPoints([
-  new THREE.Vector3(-ARENA.half, ARENA.y+0.01, -ARENA.half),
-  new THREE.Vector3( ARENA.half, ARENA.y+0.01, -ARENA.half),
-  new THREE.Vector3( ARENA.half, ARENA.y+0.01,  ARENA.half),
-  new THREE.Vector3(-ARENA.half, ARENA.y+0.01,  ARENA.half),
-  new THREE.Vector3(-ARENA.half, ARENA.y+0.01, -ARENA.half),
-]);
-const border=new THREE.Line(borderGeo, borderMat); world.add(border);
+/* ===== World registry and Classic environment ===== */
+const worldManager=(()=>{
+  const definitions=new Map();
+  let active=null;
+
+  function register(id,build){
+    if(definitions.has(id)) throw new Error('Duplicate world: '+id);
+    definitions.set(id,build);
+  }
+
+  function mount(id){
+    if(active){
+      if(active.id===id) return active.bounds;
+      throw new Error('World transition requires a mode teardown');
+    }
+
+    const build=definitions.get(id);
+    if(!build) throw new Error('Unknown world: '+id);
+
+    const environment=new THREE.Group();
+    environment.name='Environment/'+id;
+
+    const bounds=build(environment);
+    world.add(environment);
+    active={id,environment,bounds};
+
+    return bounds;
+  }
+
+  return {register,mount};
+})();
+
+worldManager.register('classic',environment=>{
+  const bounds={half:60,y:0};
+
+  const grid=new THREE.GridHelper(
+    bounds.half*2,60*2,0x00ffff,0x00ffff
+  );
+  grid.material.transparent=true;
+  grid.material.opacity=0.24;
+  grid.position.y=bounds.y;
+  environment.add(grid);
+
+  const borderMat=new THREE.LineBasicMaterial({
+    color:0x00ffff,transparent:true,opacity:0.8
+  });
+
+  const borderGeo=new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-bounds.half,bounds.y+0.01,-bounds.half),
+    new THREE.Vector3( bounds.half,bounds.y+0.01,-bounds.half),
+    new THREE.Vector3( bounds.half,bounds.y+0.01, bounds.half),
+    new THREE.Vector3(-bounds.half,bounds.y+0.01, bounds.half),
+    new THREE.Vector3(-bounds.half,bounds.y+0.01,-bounds.half)
+  ]);
+
+  environment.add(new THREE.Line(borderGeo,borderMat));
+
+  return bounds;
+});
+
+const ARENA=worldManager.mount('classic');
 
 
 /* ===== Photon Racer: Sculpted Anti-Gravity Vehicle ===== */
@@ -1610,8 +1885,8 @@ const ai = {
   distSinceTurn: 0, lastTurnSide: 0,
   movedSinceSpawn: 0
 };
-world.add(ai.ship);
-player.ship.visible = false;
+world.add(player.ship,ai.ship);
+player.ship.visible=false;
 
 /* ===== Audio and Application Lifecycle ===== */
 
@@ -1869,12 +2144,19 @@ let mobileBoostHeld = false;
 function reallyRemove(el){ try{ el.style.display='none'; el.remove(); }catch{} }
 function beginGameOnce(){
   if(started) return;
+
+  const selected=modeRegistry.get(modeSelect.value);
+  if(!selected) return;
+
+  worldManager.mount(selected.worldId);
+  activeMode=selected;
+  cameraDirector.set(document.getElementById('viewSelect').value);
+
   started=true;
   startOverlay.style.display='none';
   reallyRemove(startOverlay);
   audioStart();
-  // MODIFIED: Change state to 'pre_round' and remove banner call
-  roundState = 'pre_round';
+  roundState='pre_round';
 }
 btnStart.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); beginGameOnce(); });
 btnHow.addEventListener('click', ()=>{ alert("The AI is the Runner (evades you). You are the Hunter (trap the AI).\nLeft/Right (or A/D) turn 90°. Shift/BOOST for speed (1.8x).\nFirst to 3 wins takes the match."); });
@@ -2130,20 +2412,124 @@ function freeDistance(pos, dir, maxDist, owner){
   return maxDist;
 }
 
-/* ===== Update visuals ===== */
+/* ===== Shared vehicle presentation ===== */
 function updateShipVisual(ent){
-  const mesh = ent.ship;
+  const mesh=ent.ship;
   mesh.position.copy(ent.pos).add(new THREE.Vector3(0,0.6,0));
-  if(ent.dir.x===1)      mesh.rotation.y = Math.PI;
-  else if(ent.dir.x===-1)mesh.rotation.y = 0;
-  else if(ent.dir.z===1) mesh.rotation.y = -Math.PI/2;
-  else if(ent.dir.z===-1)mesh.rotation.y = Math.PI/2;
+
+  // The sculpted vehicle's nose faces local -Z.
+  mesh.rotation.y=Math.atan2(-ent.dir.x,-ent.dir.z);
 }
 
-/* Walls cleanup */
+/* ===== Camera director ===== */
+const cameraDirector=(()=>{
+  let mode='first';
+
+  const cockpit=document.getElementById('cockpit');
+  const btnView=document.getElementById('btnView');
+  const viewSelect=document.getElementById('viewSelect');
+
+  function update(){
+    if(mode==='third'){
+      updateShipVisual(player);
+
+      const anchor=player.pos.clone()
+        .add(new THREE.Vector3(0,0.6,0));
+
+      camera.position.copy(anchor)
+        .addScaledVector(player.dir,-8)
+        .add(new THREE.Vector3(0,6,0));
+
+      camera.lookAt(anchor.clone().addScaledVector(player.dir,2));
+      return;
+    }
+
+    // Preserve the original first-person shoulder camera.
+    const baseCamHeight=1.0, lookAhead=60;
+    const side=new THREE.Vector3(-player.dir.z,0,player.dir.x);
+    const sep=ai.pos.clone().sub(player.pos);
+    const parallel=player.dir.clone().dot(ai.dir.clone());
+    const lateral=Math.abs(sep.dot(side));
+    const along=Math.abs(sep.dot(player.dir));
+    let shoulder=0;
+
+    if(parallel>0.2 && lateral<10.0 && along<16.0){
+      const sign=Math.sign(sep.dot(side));
+      shoulder=1.2*sign;
+    }
+
+    const camPos=player.pos.clone()
+      .add(new THREE.Vector3(0,baseCamHeight,0))
+      .add(side.clone().multiplyScalar(shoulder));
+
+    const lookTarget=player.pos.clone()
+      .add(player.dir.clone().multiplyScalar(lookAhead))
+      .add(new THREE.Vector3(0,-3.0,0))
+      .add(side.clone().multiplyScalar(shoulder*0.9));
+
+    camera.position.copy(camPos);
+    camera.lookAt(lookTarget);
+  }
+
+  function set(next){
+    if(next!=='first' && next!=='third') return;
+
+    mode=next;
+    const third=mode==='third';
+
+    player.ship.visible=third;
+    cockpit.style.display=third?'none':'';
+    camera.fov=third?70:80;
+    camera.updateProjectionMatrix();
+
+    btnView.textContent=third?'VIEW 3':'VIEW 1';
+    btnView.setAttribute('aria-pressed',String(third));
+    btnView.title=third?'Switch to first-person (V)':'Switch to third-person (V)';
+    btnView.setAttribute('aria-label',btnView.title);
+    viewSelect.value=mode;
+
+    updateShipVisual(ai);
+    update();
+  }
+
+  function toggle(){
+    set(mode==='first'?'third':'first');
+  }
+
+  btnView.addEventListener('click',toggle);
+  viewSelect.addEventListener('change',()=>set(viewSelect.value));
+
+  window.addEventListener('keydown',e=>{
+    if(!started || e.repeat || e.code!=='KeyV' ||
+       e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    toggle();
+  });
+
+  return {
+    get mode(){return mode;},
+    set,
+    update
+  };
+})();
+
+/* ===== Release round-owned GPU resources ===== */
 function clearWalls(){
-  for(const s of [...player.walls, ...ai.walls]) world.remove(s.mesh);
-  player.walls.length=0; ai.walls.length=0;
+  for(const s of [...player.walls,...ai.walls]){
+    world.remove(s.mesh);
+    s.mesh.geometry.dispose();
+
+    for(const child of s.mesh.children){
+      if(child.isLineSegments){
+        child.geometry.dispose();
+        child.material.dispose();
+      }
+    }
+  }
+
+  // matP and matA are shared across rounds: do not dispose them.
+  player.walls.length=0;
+  ai.walls.length=0;
 }
 
 /* Banner */
@@ -2235,14 +2621,11 @@ function startRound(resetScores=false){
   roundState='playing'; resetTimer=0;
 }
 
-/* ===== Main loop (shoulder-cam preserved) ===== */
-let last=performance.now();
-requestAnimationFrame(function tick(now){
-  const dt=Math.min(0.033,(now-last)/1000); last=now;
-
+/* ===== Classic simulation: presentation-independent dispatch ===== */
+function updateClassic(dt){
   if(started && !paused){
     const boosting = keys.has('ShiftLeft') || keys.has('ShiftRight') || mobileBoostHeld;
-    
+
     if(boosting){
         // MODIFIED: Check for 'pre_round' state to start the match
         if(roundState==='pre_round'){
@@ -2299,28 +2682,7 @@ requestAnimationFrame(function tick(now){
       dropTrailVisual(player, prevP, player.pos, matP);
       dropTrailVisual(ai, prevA, ai.pos, matA);
 
-      // Shoulder camera when close & roughly parallel
-      const baseCamHeight = 1.0, lookAhead = 60;
-      const side = new THREE.Vector3(-player.dir.z,0,player.dir.x);
-      const sep = ai.pos.clone().sub(player.pos);
-      const parallel = player.dir.clone().dot(ai.dir.clone());
-      const lateral = Math.abs(sep.dot(side));
-      const along   = Math.abs(sep.dot(player.dir));
-      let shoulder = 0;
-      if(parallel > 0.2 && lateral < 10.0 && along < 16.0){
-        const sign = Math.sign(sep.dot(side));
-        shoulder = 1.2 * sign;
-      }
-      const camPos = player.pos.clone()
-        .add(new THREE.Vector3(0, baseCamHeight, 0))
-        .add(side.clone().multiplyScalar(shoulder));
-      const lookTarget = player.pos.clone()
-        .add(player.dir.clone().multiplyScalar(lookAhead))
-        .add(new THREE.Vector3(0, -3.0, 0))
-        .add(side.clone().multiplyScalar(shoulder*0.9));
-      camera.position.copy(camPos);
-      camera.lookAt(lookTarget);
-
+      cameraDirector.update();
       updateShipVisual(ai);
       setHumFreq();
 
@@ -2354,9 +2716,113 @@ requestAnimationFrame(function tick(now){
       }
     }
   }
+}
 
+/* ===== Game-mode registry ===== */
+const modeRegistry=new Map([
+  ['classic',{
+    title:'Classic Arena',
+    worldId:'classic',
+    update:updateClassic,
+    radar:drawRadar
+  }]
+]);
+
+let activeMode=modeRegistry.get('classic');
+const modeSelect=document.getElementById('modeSelect');
+
+for(const [id,mode] of modeRegistry){
+  const option=document.createElement('option');
+  option.value=id;
+  option.textContent=mode.title;
+  modeSelect.appendChild(option);
+}
+
+/* ===== Frame diagnostics: measured, not estimated ===== */
+const performancePanel=document.getElementById('performancePanel');
+const btnDiagnostics=document.getElementById('btnDiagnostics');
+let diagnosticsEnabled=false;
+let frameSamples=[], simulationTotal=0, renderTotal=0, radarTotal=0;
+let sampleStart=performance.now();
+
+function resetPerformanceSamples(now){
+  frameSamples.length=0;
+  simulationTotal=renderTotal=radarTotal=0;
+  sampleStart=now;
+}
+
+btnDiagnostics.addEventListener('click',()=>{
+  diagnosticsEnabled=!diagnosticsEnabled;
+  btnDiagnostics.setAttribute('aria-pressed',String(diagnosticsEnabled));
+  btnDiagnostics.textContent=diagnosticsEnabled?'Hide diagnostics':'Show diagnostics';
+  performancePanel.hidden=!diagnosticsEnabled;
+  resetPerformanceSamples(performance.now());
+});
+
+document.addEventListener('visibilitychange',()=>{
+  resetPerformanceSamples(performance.now());
+});
+
+function samplePerformance(now,frameMs,simulationMs,renderMs,radarMs){
+  if(document.hidden || frameMs<=0 || frameMs>1000){
+    resetPerformanceSamples(now);
+    return;
+  }
+
+  if(!diagnosticsEnabled) return;
+
+  frameSamples.push(frameMs);
+  simulationTotal+=simulationMs;
+  renderTotal+=renderMs;
+  radarTotal+=radarMs;
+
+  if(now-sampleStart<1000) return;
+
+  const count=frameSamples.length;
+  const total=frameSamples.reduce((sum,ms)=>sum+ms,0);
+  const sorted=frameSamples.slice().sort((a,b)=>a-b);
+  const p95=sorted[Math.max(0,Math.ceil(count*.95)-1)];
+  const stats=renderer.info.render;
+  const memory=renderer.info.memory;
+
+  performancePanel.textContent=[
+    activeMode.title.toUpperCase()+' / '+cameraDirector.mode.toUpperCase(),
+    'FPS '+(1000*count/total).toFixed(1)+' | P95 '+p95.toFixed(1)+' ms',
+    'Update '+(simulationTotal/count).toFixed(2)+' ms',
+    'Render CPU '+(renderTotal/count).toFixed(2)+' ms',
+    'Radar '+(radarTotal/count).toFixed(2)+' ms',
+    'Calls '+stats.calls+' | Triangles '+stats.triangles,
+    'Geometries '+memory.geometries+' | Textures '+memory.textures
+  ].join('\n');
+
+  resetPerformanceSamples(now);
+}
+
+/* ===== Shared frame scheduler ===== */
+cameraDirector.set('first');
+
+let last=performance.now();
+requestAnimationFrame(function tick(now){
+  const frameMs=now-last;
+  const dt=Math.min(0.033,frameMs/1000);
+  last=now;
+
+  const updateStart=performance.now();
+  activeMode.update(dt);
+
+  const renderStart=performance.now();
   renderer.render(scene,camera);
-  drawRadar();
+
+  const radarStart=performance.now();
+  activeMode.radar();
+
+  const finish=performance.now();
+  samplePerformance(
+    now,frameMs,
+    renderStart-updateStart,
+    radarStart-renderStart,
+    finish-radarStart
+  );
 
   requestAnimationFrame(tick);
 });
