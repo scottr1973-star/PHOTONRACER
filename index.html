@@ -908,7 +908,8 @@
     right:max(15px,env(safe-area-inset-right));
   }
 
-  #btnView{
+  #btnView,
+  #btnTrail{
     grid-column:1/-1;
     min-height:30px;
     padding:4px;
@@ -916,7 +917,8 @@
     letter-spacing:1px;
   }
 
-  #btnView[aria-pressed="true"]{
+  #btnView[aria-pressed="true"],
+  #btnTrail[aria-pressed="true"]{
     color:#72efff;
     border-color:#32c5dc;
   }
@@ -1079,6 +1081,9 @@
     <button id="btnView" class="btn" type="button"
             aria-pressed="false"
             aria-label="Switch to third-person (V)">VIEW 1</button>
+    <button id="btnTrail" class="btn" type="button"
+            aria-pressed="false"
+            aria-label="Permanent trail. Switch with T.">TRAIL PERM</button>
   </div>
 
   <div id="performancePanel" class="instrument" hidden></div>
@@ -1308,7 +1313,7 @@
 
       <p class="launchControls">
         A/D or arrows to turn · SHIFT / BOOST to start and accelerate<br>
-        V or VIEW to change perspective
+        V / VIEW changes perspective · T / TRAIL changes trail type
       </p>
     </div>
   </div>
@@ -2233,69 +2238,173 @@ btnResume.onclick=()=>{ paused=false; pauseOverlay.style.display='none'; };
 btnRestart.onclick=()=>{ youWins=aiWins=0; round=1; youWinsEl.textContent=0; aiWinsEl.textContent=0; roundEl.textContent=1; startRound(true); paused=false; pauseOverlay.style.display='none'; };
 btnFull.onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.(); };
 
-/* ===== Trails & collisions ===== */
-const wallHeight = 2.0, wallHalf = 0.60;
-const HEAD_RADIUS = 0.30;
-const SELF_MIN_MOVE_BEFORE_SELF_HITS = 1.0;
-const WALL_GLOBAL_IMMUNE_MS  = 0;
-const WALL_SELF_IMMUNE_MS    = 400;
+/* ===== CP1.2: Shared energy trail lifecycle ===== */
+const wallHeight=2.0, wallHalf=0.08;
+const HEAD_RADIUS=0.30;
+const SELF_MIN_MOVE_BEFORE_SELF_HITS=1.0;
+const WALL_GLOBAL_IMMUNE_MS=0;
+const WALL_SELF_IMMUNE_MS=400;
+const TRAIL_LIFETIME_MS=8000;
+const TRAIL_FADE_MS=3000;
+const TRAIL_AI_SWITCH_MS=5000;
+
+let trailClockMs=0;
+let nextTrailId=1;
+player.trailMode='permanent';
+ai.trailMode='permanent';
 
 const trailChaseFade={value:0};
 const trailNoFade={value:0};
 
-function neonMaterial(hex, nearFade){
+function neonMaterial(hex,nearFade){
   const material=new THREE.MeshBasicMaterial({
-    color:hex,
-    transparent:true,
-    opacity:0.42,
-    blending:THREE.NormalBlending,
-    depthWrite:false
+    color:hex,transparent:true,opacity:0.58,
+    blending:THREE.NormalBlending,depthWrite:false,
+    side:THREE.DoubleSide,forceSinglePass:true
   });
-
   material.onBeforeCompile=shader=>{
     shader.uniforms.uTrailNearFade=nearFade;
-    shader.vertexShader=`varying vec3 vTrailWorld;
+    shader.vertexShader=`attribute float aTrailOpacity;
+      varying float vTrailOpacity;
+      varying vec3 vTrailWorld;
       varying float vTrailHeight;
       ${shader.vertexShader}`.replace(
         '#include <project_vertex>',
         `#include <project_vertex>
         vTrailWorld=(modelMatrix*vec4(transformed,1.0)).xyz;
-        vTrailHeight=position.y;`
+        vTrailHeight=position.y;
+        vTrailOpacity=aTrailOpacity;`
       );
     shader.fragmentShader=`uniform float uTrailNearFade;
+      varying float vTrailOpacity;
       varying vec3 vTrailWorld;
       varying float vTrailHeight;
       ${shader.fragmentShader}`.replace(
         '#include <alphatest_fragment>',
         `float nearFactor=mix(1.0,
-          mix(0.12,1.0,smoothstep(3.0,11.0,
+          mix(0.18,1.0,smoothstep(3.0,11.0,
             distance(vTrailWorld.xz,cameraPosition.xz))),
           uTrailNearFade);
-        float rim=smoothstep(0.78,0.96,abs(vTrailHeight));
-        diffuseColor.a*=nearFactor*mix(0.62,1.0,rim);
+        float rim=smoothstep(1.72,1.98,vTrailHeight);
+        diffuseColor.a*=vTrailOpacity*nearFactor*mix(0.52,1.0,rim);
         #include <alphatest_fragment>`
       );
   };
   return material;
 }
 
-const matP=neonMaterial(0x00c8df,trailChaseFade);
-const matA=neonMaterial(0xe52eab,trailNoFade);
+const trailStyles={
+  player:{
+    permanent:{color:'#007f9e',material:neonMaterial(0x007f9e,trailChaseFade)},
+    temporary:{color:'#79f5ff',material:neonMaterial(0x79f5ff,trailChaseFade)}
+  },
+  ai:{
+    permanent:{color:'#a81c78',material:neonMaterial(0xa81c78,trailNoFade)},
+    temporary:{color:'#ff9be6',material:neonMaterial(0xff9be6,trailNoFade)}
+  }
+};
 
-function addWallSegment(owner, a, b, mat){
-  const len=a.clone().setY(0).distanceTo(b.clone().setY(0));
+function buildTrailRibbon(len){
+  const h=len/2, y=wallHeight, w=wallHalf;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute([
+    -h,0,0, h,0,0, h,y,0, -h,y,0,
+    -h,y,-w, h,y,-w, h,y,w, -h,y,w
+  ],3));
+  geo.setAttribute('aTrailOpacity',
+    new THREE.Float32BufferAttribute(new Float32Array(8).fill(1),1));
+  geo.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function addWallSegment(owner,a,b){
+  const ent=owner==='player'?player:ai;
+  const dx=b.x-a.x, dz=b.z-a.z;
+  const len=Math.hypot(dx,dz);
   if(len<0.01) return null;
-  const geo=new THREE.BoxGeometry(wallHalf*2,wallHeight,len);
-  const mesh=new THREE.Mesh(geo,mat);
-  const mid=a.clone().add(b).multiplyScalar(0.5);
-  mid.y=ARENA.y+wallHeight/2;
-  mesh.position.copy(mid);
-  mesh.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);
+
+  const mode=ent.trailMode;
+  const mesh=new THREE.Mesh(buildTrailRibbon(len),trailStyles[owner][mode].material);
+  mesh.position.set((a.x+b.x)/2,ARENA.y,(a.z+b.z)/2);
+  mesh.rotation.y=Math.atan2(-dz,dx);
+  const seg={
+    id:nextTrailId++,owner,mode,a:a.clone(),b:b.clone(),mesh,
+    halfWidth:wallHalf,createdAt:trailClockMs,
+    expiresAt:mode==='temporary'?trailClockMs+TRAIL_LIFETIME_MS:Infinity,
+    opacity:1
+  };
   world.add(mesh);
-  const seg={a:a.clone(),b:b.clone(),mesh,owner,createdAt:performance.now()};
-  (owner==='player'?player.walls:ai.walls).push(seg);
+  ent.walls.push(seg);
   return seg;
 }
+
+function flushTrail(ent){
+  if(ent._lastDrop){
+    addWallSegment(ent===player?'player':'ai',ent._lastDrop,ent.pos);
+  }
+  ent._lastDrop=ent.pos.clone();
+}
+
+function releaseTrailSegment(seg){
+  world.remove(seg.mesh);
+  seg.mesh.geometry.dispose();
+}
+
+function updateTrailLifetimes(){
+  for(const ent of [player,ai]){
+    const list=ent.walls;
+    let write=0;
+    for(const seg of list){
+      if(seg.expiresAt<=trailClockMs){
+        releaseTrailSegment(seg);
+        continue;
+      }
+      if(seg.mode==='temporary'){
+        const alpha=Math.min(1,(seg.expiresAt-trailClockMs)/TRAIL_FADE_MS);
+        if(alpha!==seg.opacity){
+          seg.opacity=alpha;
+          const attr=seg.mesh.geometry.getAttribute('aTrailOpacity');
+          attr.array.fill(alpha);
+          attr.needsUpdate=true;
+        }
+      }
+      list[write++]=seg;
+    }
+    list.length=write;
+  }
+}
+
+const btnTrail=document.getElementById('btnTrail');
+
+function syncTrailButton(){
+  const temp=player.trailMode==='temporary';
+  btnTrail.textContent=temp?'TRAIL TEMP':'TRAIL PERM';
+  btnTrail.setAttribute('aria-pressed',String(temp));
+  btnTrail.title=temp?'Temporary trail (8 seconds). Switch with T.':
+    'Permanent trail. Switch with T.';
+  btnTrail.setAttribute('aria-label',btnTrail.title);
+}
+
+function setTrailMode(ent,next){
+  if(next===ent.trailMode) return;
+  if(roundState==='playing' && ent.alive) flushTrail(ent);
+  ent.trailMode=next;
+  if(ent===player) syncTrailButton();
+}
+
+function togglePlayerTrail(){
+  if(!started || paused ||
+     (roundState!=='playing' && roundState!=='pre_round')) return;
+  setTrailMode(player,player.trailMode==='permanent'?'temporary':'permanent');
+}
+
+btnTrail.addEventListener('click',togglePlayerTrail);
+window.addEventListener('keydown',e=>{
+  if(e.code!=='KeyT' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  togglePlayerTrail();
+});
+syncTrailButton();
 
 /* ===== Controls ===== */
 const keys=new Set();
@@ -2321,7 +2430,7 @@ btnBoost.addEventListener('click', ()=>{
 const MIN_TRAVEL_BETWEEN_TURNS = 3.0;
 const NO_REPEAT_SIDE_TIME = 0.45;
 function doTurn(ship, dir, force=false){
-  if(!ship.alive || (roundState!=='playing' && !force)) return;
+  if(!ship.alive || ((paused || roundState!=='playing') && !force)) return;
   if(ship.distSinceTurn < MIN_TRAVEL_BETWEEN_TURNS && !force) return;
   if(ship.turnCD>0 && !force) return;
 
@@ -2337,8 +2446,7 @@ function doTurn(ship, dir, force=false){
   const newDir = new THREE.Vector3(Math.sign(nx),0,Math.sign(nz));
 
   if(ship._lastDrop && ship.pos.distanceTo(ship._lastDrop)>0.02){
-    addWallSegment(ship===player?'player':'ai', ship._lastDrop, ship.pos, ship===player?matP:matA);
-    ship._lastDrop = ship.pos.clone();
+    flushTrail(ship);
   }
   ship.dir.copy(newDir);
   ship.distSinceTurn = 0;
@@ -2379,17 +2487,17 @@ function segSegMinDist2D(a1,a2,b1,b2){
 }
 
 function allLogicalSegments(){
-  const list = [...player.walls, ...ai.walls];
-  function pushProvisional(ent, owner){
-    if(ent._lastDrop && ent.pos){
-      const a = ent._lastDrop.clone(), b = ent.pos.clone();
-      if(a.distanceTo(b) > 0.02){
-        list.push({a,b,owner,createdAt: performance.now()});
-      }
+  const list=[...player.walls,...ai.walls];
+  for(const [ent,owner] of [[player,'player'],[ai,'ai']]){
+    if(!ent._lastDrop || !ent.pos) continue;
+    const a=ent._lastDrop, b=ent.pos;
+    if(a.distanceTo(b)>0.02){
+      list.push({
+        a,b,owner,mode:ent.trailMode,halfWidth:wallHalf,
+        createdAt:trailClockMs,expiresAt:Infinity
+      });
     }
   }
-  pushProvisional(player,'player');
-  pushProvisional(ai,'ai');
   return list;
 }
 
@@ -2400,25 +2508,19 @@ function isSameSegment(a1,a2,b1,b2,eps=0.01){
   return (d1<eps) || (d2<eps);
 }
 
-function sweptHitsAnyWall(prev, curr, owner, nowMs){
-  const list = allLogicalSegments();
-  for(const s of list){
-    const own = (s.owner===owner);
-    const len = segLen2D(s.a,s.b);
-    if(len < 0.02) continue;
+function trailIntersects(prev,curr,owner,nowMs,s){
+  if(s.expiresAt<=nowMs || segLen2D(s.a,s.b)<0.02) return false;
+  const own=s.owner===owner;
+  const age=nowMs-s.createdAt;
+  if(!own && age<WALL_GLOBAL_IMMUNE_MS) return false;
+  if(own && age<WALL_SELF_IMMUNE_MS) return false;
+  if(own && isSameSegment(prev,curr,s.a,s.b,0.02)) return false;
+  if(own && (s.b.distanceTo(prev)<0.25 || s.b.distanceTo(curr)<0.25)) return false;
+  return segSegMinDist2D(prev,curr,s.a,s.b)<=s.halfWidth+HEAD_RADIUS;
+}
 
-    const age = (nowMs - (s.createdAt||nowMs));
-    if(!own && age < WALL_GLOBAL_IMMUNE_MS) continue;
-    if(own && age < WALL_SELF_IMMUNE_MS) continue; 
-
-    if(own && isSameSegment(prev,curr,s.a,s.b,0.02)) continue;
-    const touchingOwnTip = own && (s.b.distanceTo(prev)<0.25 || s.b.distanceTo(curr)<0.25);
-    if(touchingOwnTip) continue;
-
-    const dist = segSegMinDist2D(prev, curr, s.a, s.b);
-    if(dist <= (wallHalf + HEAD_RADIUS)) return true;
-  }
-  return false;
+function sweptHitsAnyWall(prev,curr,owner,nowMs){
+  return allLogicalSegments().some(s=>trailIntersects(prev,curr,owner,nowMs,s));
 }
 
 /* ===== AI: EVASION RUNNER ===== */
@@ -2486,24 +2588,24 @@ function rot90(v,dir){
   const nz = Math.round(Math.sin(ang)*v.x + Math.cos(ang)*v.z);
   return new THREE.Vector3(Math.sign(nx),0,Math.sign(nz));
 }
-function willHitSoon(pos, dir, dist, owner){
-  const step = 1.0;
-  let prev = pos.clone();
+function willHitSoon(pos,dir,dist,owner){
+  const step=1.0;
+  let prev=pos.clone();
   for(let t=step;t<=dist+1e-3;t+=step){
-    const curr = pos.clone().add(dir.clone().multiplyScalar(t));
+    const curr=pos.clone().add(dir.clone().multiplyScalar(t));
     if(Math.abs(curr.x)>ARENA.half || Math.abs(curr.z)>ARENA.half) return true;
-    if(sweptHitsAnyWall(prev, curr, owner, performance.now())) return true;
+    if(sweptHitsAnyWall(prev,curr,owner,trailClockMs)) return true;
     prev.copy(curr);
   }
   return false;
 }
-function freeDistance(pos, dir, maxDist, owner){
+function freeDistance(pos,dir,maxDist,owner){
   const step=1.0;
-  let prev = pos.clone();
+  let prev=pos.clone();
   for(let t=step;t<=maxDist+1e-3;t+=step){
-    const curr = pos.clone().add(dir.clone().multiplyScalar(t));
+    const curr=pos.clone().add(dir.clone().multiplyScalar(t));
     if(Math.abs(curr.x)>ARENA.half || Math.abs(curr.z)>ARENA.half) return t-step;
-    if(sweptHitsAnyWall(prev, curr, owner, performance.now())) return t-step;
+    if(sweptHitsAnyWall(prev,curr,owner,trailClockMs)) return t-step;
     prev.copy(curr);
   }
   return maxDist;
@@ -2620,21 +2722,14 @@ const cameraDirector=(()=>{
 
 /* ===== Release round-owned GPU resources ===== */
 function clearWalls(){
-  for(const s of [...player.walls,...ai.walls]){
-    world.remove(s.mesh);
-    s.mesh.geometry.dispose();
-
-    for(const child of s.mesh.children){
-      if(child.isLineSegments){
-        child.geometry.dispose();
-        child.material.dispose();
-      }
-    }
+  for(const ent of [player,ai]){
+    for(const seg of ent.walls) releaseTrailSegment(seg);
+    ent.walls.length=0;
+    ent._lastDrop=null;
   }
-
-  // matP and matA are shared across rounds: do not dispose them.
-  player.walls.length=0;
-  ai.walls.length=0;
+  trailClockMs=0;
+  ai.trailMode='permanent';
+  // All four trail materials are shared across rounds.
 }
 
 /* Banner */
@@ -2676,20 +2771,24 @@ function drawRadar(){
   const WX = x => ( (x + half) / (2*half) ) * s;
   const WZ = z => ( (z + half) / (2*half) ) * s;
 
-  function drawTrail(list, color){
-    const count = Math.min(list.length, RADAR.maxSeg);
-    const start = list.length - count;
-    ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.globalAlpha = 1;
+  function drawTrail(list,owner){
+    const start=Math.max(0,list.length-RADAR.maxSeg);
+    ctx.lineWidth=2;
+    ctx.lineCap='butt';
     for(let i=start;i<list.length;i++){
-      const seg = list[i]; if(!seg) continue;
-      const ax = WX(seg.a.x), az = WZ(seg.a.z);
-      const bx = WX(seg.b.x), bz = WZ(seg.b.z);
-      ctx.beginPath(); ctx.moveTo(ax,az); ctx.lineTo(bx,bz); ctx.stroke();
+      const seg=list[i];
+      if(seg.expiresAt<=trailClockMs) continue;
+      ctx.strokeStyle=trailStyles[owner][seg.mode].color;
+      ctx.globalAlpha=seg.opacity;
+      ctx.beginPath();
+      ctx.moveTo(WX(seg.a.x),WZ(seg.a.z));
+      ctx.lineTo(WX(seg.b.x),WZ(seg.b.z));
+      ctx.stroke();
     }
-    ctx.globalAlpha = 1;
+    ctx.globalAlpha=1;
   }
-  drawTrail(player.walls, '#00f0ff');
-  drawTrail(ai.walls, '#ff3ad2');
+  drawTrail(player.walls,'player');
+  drawTrail(ai.walls,'ai');
 
   function drawBlip(ent, color){
     const x = WX(ent.pos.x), z = WZ(ent.pos.z);
@@ -2745,6 +2844,12 @@ function updateClassic(dt){
 
     if(roundState==='playing'){
 
+      trailClockMs+=dt*1000;
+      updateTrailLifetimes();
+      const aiTrailMode=Math.floor(trailClockMs/TRAIL_AI_SWITCH_MS)%2===0?
+        'permanent':'temporary';
+      setTrailMode(ai,aiTrailMode);
+
       player._repeatTimer = Math.max(0,(player._repeatTimer||0)-dt);
       ai._repeatTimer = Math.max(0,(ai._repeatTimer||0)-dt);
       player.turnCD=Math.max(0,player.turnCD-dt);
@@ -2759,7 +2864,7 @@ function updateClassic(dt){
       const nextA = prevA.clone().add(av);
 
       let endRound=false;
-      const nowMs = performance.now();
+      const nowMs=trailClockMs;
 
       const playerSelfEligible = (player.movedSinceSpawn >= SELF_MIN_MOVE_BEFORE_SELF_HITS);
       const playerHit = sweptHitsAnyWall(prevP, nextP, 'player', nowMs) &&
@@ -2784,8 +2889,8 @@ function updateClassic(dt){
       player.distSinceTurn += pv.length(); ai.distSinceTurn += av.length();
 
       // Trails
-      dropTrailVisual(player, prevP, player.pos, matP);
-      dropTrailVisual(ai, prevA, ai.pos, matA);
+      dropTrailVisual(player,prevP,player.pos);
+      dropTrailVisual(ai,prevA,ai.pos);
 
       cameraDirector.update();
       updateShipVisual(ai);
@@ -2933,31 +3038,20 @@ requestAnimationFrame(function tick(now){
 });
 
 /* Visual trail helper */
-function dropTrailVisual(ent, prev, curr, mat){
-  const step=0.6;
-  if(!ent._lastDrop) ent._lastDrop = prev.clone();
-  const dist = ent._lastDrop.distanceTo(curr);
-  if(dist>=step){
-    addWallSegment(ent===player?'player':'ai', ent._lastDrop, curr, mat);
-    ent._lastDrop = curr.clone();
-  }
+function dropTrailVisual(ent,prev,curr){
+  if(!ent._lastDrop) ent._lastDrop=prev.clone();
+  if(ent._lastDrop.distanceTo(curr)>=0.6) flushTrail(ent);
 }
 
-/* Helper: detect if the only segment intersected would be caller's current self segment */
-function hitIsOnlySelf(prev, curr, owner){
-  const list = [...player.walls, ...ai.walls];
-  let hitAny=false, hitOther=false;
-  for(const s of list){
-    const own = (s.owner===owner);
-    const len = segLen2D(s.a,s.b); if(len<0.02) continue;
-    if(own && isSameSegment(prev,curr,s.a,s.b,0.02)) continue;
-    const dist = segSegMinDist2D(prev, curr, s.a, s.b);
-    if(dist <= (wallHalf + HEAD_RADIUS)){
-      hitAny=true;
-      if(!own) hitOther=true;
-    }
+/* Use the same live collision rules for the spawn-grace check. */
+function hitIsOnlySelf(prev,curr,owner){
+  let hitOwn=false;
+  for(const seg of allLogicalSegments()){
+    if(!trailIntersects(prev,curr,owner,trailClockMs,seg)) continue;
+    if(seg.owner!==owner) return false;
+    hitOwn=true;
   }
-  return hitAny && !hitOther;
+  return hitOwn;
 }
 
 /* Prevent repeat spam on keys */
