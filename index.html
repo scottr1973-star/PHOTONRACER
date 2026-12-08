@@ -1421,9 +1421,51 @@ scene.fog=new THREE.Fog(0x03060c,120,1400);
 const world=new THREE.Group(); scene.add(world);
 const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,0.05,4000);
 
-/* Lights */
-scene.add(new THREE.HemisphereLight(0x88ccff,0x001015,0.95));
-const dl=new THREE.DirectionalLight(0xffffff,0.7); dl.position.set(4,18,10); scene.add(dl);
+/* Lights and shared procedural reflection environment */
+scene.add(new THREE.HemisphereLight(0xb9dfff,0x354250,1.15));
+const dl=new THREE.DirectionalLight(0xfff5e6,1.7);
+dl.position.set(4,18,10);
+scene.add(dl);
+const fillLight=new THREE.DirectionalLight(0x85c9ff,0.8);
+fillLight.position.set(-8,5,-10);
+scene.add(fillLight);
+
+function buildVehicleReflectionEnvironment(){
+  const studio=new THREE.Scene();
+  studio.background=new THREE.Color(0x4a5666);
+  function panel(w,h,x,y,z,color,intensity){
+    const material=new THREE.MeshBasicMaterial({
+      color:new THREE.Color(color).multiplyScalar(intensity),
+      side:THREE.DoubleSide,
+      toneMapped:false
+    });
+    const light=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);
+    light.position.set(x,y,z);
+    light.lookAt(0,0,0);
+    studio.add(light);
+  }
+  panel(12,4,0,7,0,0xe6f4ff,2.1);
+  panel(4,9,-7,2,0,0xc4e5ff,1.5);
+  panel(3,8,7,1,0,0xffedd4,1.35);
+  panel(10,2,0,2,-8,0xe8f2ff,1.25);
+  panel(12,12,0,-5,0,0x536579,0.65);
+
+  const pmrem=new THREE.PMREMGenerator(renderer);
+  try{
+    return pmrem.fromScene(studio,0.04,0.1,50);
+  }finally{
+    studio.traverse(obj=>{
+      if(obj.isMesh){
+        obj.geometry.dispose();
+        obj.material.dispose();
+      }
+    });
+    pmrem.dispose();
+  }
+}
+
+const vehicleReflectionTarget=buildVehicleReflectionEnvironment();
+scene.environment=vehicleReflectionTarget.texture;
 
 /* ===== World registry and Classic environment ===== */
 const worldManager=(()=>{
@@ -1492,50 +1534,66 @@ const ARENA=worldManager.mount('classic');
 function buildShip(colorHex){
   const g = new THREE.Group();
 
-  const armor = new THREE.MeshStandardMaterial({
-    color: 0x344052,
-    metalness: 0.65,
-    roughness: 0.28
+  const armor=new THREE.MeshStandardMaterial({
+    color:0x62788b, metalness:0.62, roughness:0.32,
+    envMapIntensity:1.25
+  });
+  const titanium=new THREE.MeshStandardMaterial({
+    color:0xa1b2c2, metalness:0.78, roughness:0.27,
+    envMapIntensity:1.3
+  });
+  const carbon=new THREE.MeshStandardMaterial({
+    color:0x26303c, metalness:0.24, roughness:0.48,
+    envMapIntensity:0.8
+  });
+  const glass=new THREE.MeshPhysicalMaterial({
+    color:0x244969, metalness:0.32, roughness:0.16,
+    clearcoat:1, clearcoatRoughness:0.08,
+    envMapIntensity:1.15
+  });
+  const neon=new THREE.MeshStandardMaterial({
+    color:colorHex, emissive:colorHex, emissiveIntensity:1.6,
+    metalness:0.15, roughness:0.25
+  });
+  const core=new THREE.MeshBasicMaterial({
+    color:new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff),0.65)
+  });
+  const seam=new THREE.MeshStandardMaterial({
+    color:0x080c12, roughness:0.7
   });
 
-  const titanium = new THREE.MeshStandardMaterial({
-    color: 0x68788a,
-    metalness: 0.72,
-    roughness: 0.32
+  const exhaustMaterial=new THREE.ShaderMaterial({
+    uniforms:{
+      uTime:{value:0},
+      uBoost:{value:0},
+      uColor:{value:new THREE.Color(colorHex)}
+    },
+    vertexShader:`
+      varying vec2 vUv;
+      void main(){
+        vUv=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`,
+    fragmentShader:`
+      uniform float uTime;
+      uniform float uBoost;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      void main(){
+        float fade=pow(max(0.0,1.0-vUv.y),1.8);
+        float pulse=0.84+0.16*sin(vUv.y*24.0-uTime*25.0);
+        vec3 hot=mix(uColor,vec3(1.0),0.55*fade);
+        gl_FragColor=vec4(hot,fade*pulse*(0.36+0.32*uBoost));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent:true,
+    depthWrite:false,
+    blending:THREE.AdditiveBlending,
+    side:THREE.DoubleSide
   });
-
-  const carbon = new THREE.MeshStandardMaterial({
-    color: 0x101722,
-    metalness: 0.35,
-    roughness: 0.45
-  });
-
-  const glass = new THREE.MeshPhysicalMaterial({
-    color: 0x142d46,
-    metalness: 0.35,
-    roughness: 0.12,
-    clearcoat: 1,
-    clearcoatRoughness: 0.06
-  });
-
-  const neon = new THREE.MeshStandardMaterial({
-    color: colorHex,
-    emissive: colorHex,
-    emissiveIntensity: 1.8,
-    metalness: 0.15,
-    roughness: 0.25
-  });
-
-  const core = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(colorHex).lerp(
-      new THREE.Color(0xffffff), 0.65
-    )
-  });
-
-  const seam = new THREE.MeshStandardMaterial({
-    color: 0x080c12,
-    roughness: 0.7
-  });
+  g.userData.exhaustMaterial=exhaustMaterial;
+  g.userData.exhausts=[];
 
   function mesh(geometry, material, x=0, y=0, z=0){
     const obj = new THREE.Mesh(geometry, material);
@@ -1780,6 +1838,12 @@ function buildShip(colorHex){
       0.225,0.075,0.012,
       x,0.28,1.623,core
     );
+
+    const exhaustGeo=new THREE.CylinderGeometry(0.025,0.115,0.9,16,1,true);
+    exhaustGeo.rotateX(Math.PI/2);
+    exhaustGeo.translate(0,0,0.45);
+    const plume=mesh(exhaustGeo,exhaustMaterial,x,0.28,1.64);
+    g.userData.exhausts.push(plume);
 
     /* Exhaust reinforcement bars */
 
@@ -2176,26 +2240,59 @@ const SELF_MIN_MOVE_BEFORE_SELF_HITS = 1.0;
 const WALL_GLOBAL_IMMUNE_MS  = 0;
 const WALL_SELF_IMMUNE_MS    = 400;
 
-function neonMaterial(hex){ return new THREE.MeshBasicMaterial({ color:hex, transparent:true, opacity:1, blending:THREE.AdditiveBlending }); }
-const matP = neonMaterial(cssHex('--p1'));
-const matA = neonMaterial(cssHex('--p2'));
-function cssHex(varName){ const s=getComputedStyle(document.documentElement).getPropertyValue(varName).trim(); return parseInt(s.replace('#','0x')); }
+const trailChaseFade={value:0};
+const trailNoFade={value:0};
+
+function neonMaterial(hex, nearFade){
+  const material=new THREE.MeshBasicMaterial({
+    color:hex,
+    transparent:true,
+    opacity:0.42,
+    blending:THREE.NormalBlending,
+    depthWrite:false
+  });
+
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.uTrailNearFade=nearFade;
+    shader.vertexShader=`varying vec3 vTrailWorld;
+      varying float vTrailHeight;
+      ${shader.vertexShader}`.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vTrailWorld=(modelMatrix*vec4(transformed,1.0)).xyz;
+        vTrailHeight=position.y;`
+      );
+    shader.fragmentShader=`uniform float uTrailNearFade;
+      varying vec3 vTrailWorld;
+      varying float vTrailHeight;
+      ${shader.fragmentShader}`.replace(
+        '#include <alphatest_fragment>',
+        `float nearFactor=mix(1.0,
+          mix(0.12,1.0,smoothstep(3.0,11.0,
+            distance(vTrailWorld.xz,cameraPosition.xz))),
+          uTrailNearFade);
+        float rim=smoothstep(0.78,0.96,abs(vTrailHeight));
+        diffuseColor.a*=nearFactor*mix(0.62,1.0,rim);
+        #include <alphatest_fragment>`
+      );
+  };
+  return material;
+}
+
+const matP=neonMaterial(0x00c8df,trailChaseFade);
+const matA=neonMaterial(0xe52eab,trailNoFade);
+
 function addWallSegment(owner, a, b, mat){
-  const len = a.clone().setY(0).distanceTo(b.clone().setY(0));
+  const len=a.clone().setY(0).distanceTo(b.clone().setY(0));
   if(len<0.01) return null;
-  const geo = new THREE.BoxGeometry(wallHalf*2, wallHeight, len);
-  const mesh = new THREE.Mesh(geo, mat);
-  const mid = a.clone().add(b).multiplyScalar(0.5); mid.y = ARENA.y + wallHeight/2;
+  const geo=new THREE.BoxGeometry(wallHalf*2,wallHeight,len);
+  const mesh=new THREE.Mesh(geo,mat);
+  const mid=a.clone().add(b).multiplyScalar(0.5);
+  mid.y=ARENA.y+wallHeight/2;
   mesh.position.copy(mid);
-  const angle = Math.atan2(b.x - a.x, b.z - a.z);
-  mesh.rotation.y = angle;
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo),
-                new THREE.LineBasicMaterial({ color:0xffffff, transparent:true, opacity:0.55 }));
-  edges.renderOrder = 1;
-  mesh.add(edges);
-  mesh.renderOrder = 0;
+  mesh.rotation.y=Math.atan2(b.x-a.x,b.z-a.z);
   world.add(mesh);
-  const seg = { a:a.clone(), b:b.clone(), mesh, owner, createdAt: performance.now() };
+  const seg={a:a.clone(),b:b.clone(),mesh,owner,createdAt:performance.now()};
   (owner==='player'?player.walls:ai.walls).push(seg);
   return seg;
 }
@@ -2416,9 +2513,16 @@ function freeDistance(pos, dir, maxDist, owner){
 function updateShipVisual(ent){
   const mesh=ent.ship;
   mesh.position.copy(ent.pos).add(new THREE.Vector3(0,0.6,0));
-
-  // The sculpted vehicle's nose faces local -Z.
   mesh.rotation.y=Math.atan2(-ent.dir.x,-ent.dir.z);
+
+  const thrust=THREE.MathUtils.clamp((ent.boost-1)/0.8,0,1);
+  const exhaust=mesh.userData.exhaustMaterial;
+  exhaust.uniforms.uTime.value=performance.now()*0.001;
+  exhaust.uniforms.uBoost.value=thrust;
+  for(const plume of mesh.userData.exhausts){
+    plume.visible=ent.alive;
+    plume.scale.z=0.65+thrust*0.85;
+  }
 }
 
 /* ===== Camera director ===== */
@@ -2437,10 +2541,10 @@ const cameraDirector=(()=>{
         .add(new THREE.Vector3(0,0.6,0));
 
       camera.position.copy(anchor)
-        .addScaledVector(player.dir,-8)
-        .add(new THREE.Vector3(0,6,0));
+        .addScaledVector(player.dir,-7.5)
+        .add(new THREE.Vector3(0,3.8,0));
 
-      camera.lookAt(anchor.clone().addScaledVector(player.dir,2));
+      camera.lookAt(anchor.clone().addScaledVector(player.dir,3.0));
       return;
     }
 
@@ -2476,6 +2580,7 @@ const cameraDirector=(()=>{
 
     mode=next;
     const third=mode==='third';
+    trailChaseFade.value=third?1:0;
 
     player.ship.visible=third;
     cockpit.style.display=third?'none':'';
