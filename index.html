@@ -2219,6 +2219,8 @@ function beginGameOnce(){
 
   worldManager.mount(selected.worldId);
   activeMode=selected;
+  resetDriveInput();
+  syncDriveControls();
   cameraDirector.set(document.getElementById('viewSelect').value);
 
   started=true;
@@ -2228,14 +2230,20 @@ function beginGameOnce(){
   roundState='pre_round';
 }
 btnStart.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); beginGameOnce(); });
-btnHow.addEventListener('click', ()=>{ alert("The AI is the Runner (evades you). You are the Hunter (trap the AI).\nLeft/Right (or A/D) turn 90°. Shift/BOOST for speed (1.8x).\nFirst to 3 wins takes the match."); });
+btnHow.addEventListener('click',()=>{
+  const hybrid=modeRegistry.get(modeSelect.value)?.drive==='hybrid';
+  alert((hybrid?
+    'A/D or arrows: hold to steer. Q/E: snap 90 degrees. On-screen SNAP buttons turn 90 degrees.':
+    'A/D or arrows: turn 90 degrees.')+
+    '\nShift/BOOST: accelerate. V: view. T: trail. Trap the Runner. First to three wins.');
+});
 startOverlay.addEventListener('click', (e)=>{ if(e.target===startOverlay) beginGameOnce(); }, {passive:true});
 startOverlay.addEventListener('touchstart', (e)=>{ if(e.target===startOverlay){ e.preventDefault(); beginGameOnce(); } }, {passive:false});
 
 /* ===== Pause / Fullscreen ===== */
-btnPause.onclick=()=>{ if(!started) return; paused=!paused; pauseOverlay.style.display=paused?'grid':'none'; };
+btnPause.onclick=()=>{ if(!started) return; paused=!paused; resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; };
 btnResume.onclick=()=>{ paused=false; pauseOverlay.style.display='none'; };
-btnRestart.onclick=()=>{ youWins=aiWins=0; round=1; youWinsEl.textContent=0; aiWinsEl.textContent=0; roundEl.textContent=1; startRound(true); paused=false; pauseOverlay.style.display='none'; };
+btnRestart.onclick=()=>{ resetDriveInput(); youWins=aiWins=0; round=1; youWinsEl.textContent=0; aiWinsEl.textContent=0; roundEl.textContent=1; startRound(true); paused=false; pauseOverlay.style.display='none'; };
 btnFull.onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.(); };
 
 /* ===== CP1.2: Shared energy trail lifecycle ===== */
@@ -2406,55 +2414,177 @@ window.addEventListener('keydown',e=>{
 });
 syncTrailButton();
 
-/* ===== Controls ===== */
+/* ===== CP2: Shared driving input ===== */
 const keys=new Set();
-addEventListener('keydown',e=>{
+const steeringPointers=new Map();
+let boostPointer=null;
+
+function isHybridDrive(){
+  return activeMode.drive==='hybrid';
+}
+
+function resetDriveInput(){
+  keys.clear();
+  steeringPointers.clear();
+  boostPointer=null;
+  mobileBoostHeld=false;
+}
+
+function canDrive(){
+  return started && !paused && roundState==='playing' && player.alive;
+}
+
+function makeSnapButton(anchor,side,label){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='round turnControl';
+  button.style.display='none';
+  button.style.touchAction='manipulation';
+  button.setAttribute('aria-label',label+' 90 degrees');
+  const text=document.createElement('span');
+  text.className='turnLabel';
+  text.textContent=label+' 90°';
+  button.appendChild(text);
+  anchor.parentNode.insertBefore(button,anchor);
+  button.addEventListener('click',()=>{
+    if(canDrive() && isHybridDrive()) doTurn(player,side);
+  });
+  return button;
+}
+
+const snapLeft=makeSnapButton(btnLeft,-1,'SNAP LEFT');
+const snapRight=makeSnapButton(btnRight,1,'SNAP RIGHT');
+
+function syncDriveControls(){
+  const hybrid=isHybridDrive();
+  for(const button of [snapLeft,snapRight]){
+    button.style.display=hybrid?'':'none';
+  }
+  btnLeft.setAttribute('aria-label',hybrid?'Hold to steer left':'Turn left');
+  btnRight.setAttribute('aria-label',hybrid?'Hold to steer right':'Turn right');
+  btnLeft.style.touchAction=hybrid?'none':'';
+  btnRight.style.touchAction=hybrid?'none':'';
+}
+
+window.addEventListener('keydown',e=>{
+  if(!started || paused || e.ctrlKey || e.altKey || e.metaKey) return;
+  const left=e.code==='ArrowLeft' || e.code==='KeyA';
+  const right=e.code==='ArrowRight' || e.code==='KeyD';
+  const snap=e.code==='KeyQ' || e.code==='KeyE';
+  const boost=e.code==='ShiftLeft' || e.code==='ShiftRight';
+  if(!left && !right && !snap && !boost) return;
+  if(left || right || snap) e.preventDefault();
   keys.add(e.code);
-  if(!started || roundState!=='playing') return;
-  if(e.repeat) return;
-  if(e.code==='ArrowLeft' || e.code==='KeyA') doTurn(player,-1);
-  if(e.code==='ArrowRight'|| e.code==='KeyD') doTurn(player, 1);
+  if(!canDrive() || e.repeat) return;
+  if(isHybridDrive()){
+    if(snap) doTurn(player,e.code==='KeyQ'?-1:1);
+  }else if(left || right){
+    doTurn(player,left?-1:1);
+  }
 });
-addEventListener('keyup',e=>{ keys.delete(e.code); });
-btnLeft.addEventListener('click', ()=>{ if(started && roundState==='playing') doTurn(player,-1); });
-btnRight.addEventListener('click', ()=>{ if(started && roundState==='playing') doTurn(player, 1); });
+window.addEventListener('keyup',e=>keys.delete(e.code));
 
-btnBoost.addEventListener('touchstart', ()=>{ if(started) mobileBoostHeld=true; }, {passive:true});
-btnBoost.addEventListener('touchend', ()=>{ mobileBoostHeld=false; }, {passive:true});
-btnBoost.addEventListener('click', ()=>{ 
-    // MODIFIED: Check for 'pre_round' state to start the match
-    if(roundState==='pre_round') startRound(false); 
+function bindSteering(button,side){
+  button.addEventListener('pointerdown',e=>{
+    if(!canDrive() || !isHybridDrive() || e.button!==0) return;
+    steeringPointers.set(e.pointerId,side);
+    button.setPointerCapture(e.pointerId);
+  });
+  const release=e=>steeringPointers.delete(e.pointerId);
+  for(const event of ['pointerup','pointercancel','lostpointercapture']){
+    button.addEventListener(event,release);
+  }
+  button.addEventListener('click',()=>{
+    if(canDrive() && !isHybridDrive()) doTurn(player,side);
+  });
+}
+bindSteering(btnLeft,-1);
+bindSteering(btnRight,1);
+
+btnBoost.style.touchAction='none';
+btnBoost.addEventListener('pointerdown',e=>{
+  if(!started || paused || e.button!==0 || boostPointer!==null) return;
+  boostPointer=e.pointerId;
+  mobileBoostHeld=true;
+  btnBoost.setPointerCapture(e.pointerId);
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+  btnBoost.addEventListener(event,e=>{
+    if(e.pointerId!==boostPointer) return;
+    boostPointer=null;
+    mobileBoostHeld=false;
+  });
+}
+btnBoost.addEventListener('click',()=>{
+  if(started && !paused && roundState==='pre_round') startRound(false);
 });
 
-/* Turn & boost (with minimal anti-spin) */
-const MIN_TRAVEL_BETWEEN_TURNS = 3.0;
-const NO_REPEAT_SIDE_TIME = 0.45;
-function doTurn(ship, dir, force=false){
-  if(!ship.alive || ((paused || roundState!=='playing') && !force)) return;
-  if(ship.distSinceTurn < MIN_TRAVEL_BETWEEN_TURNS && !force) return;
-  if(ship.turnCD>0 && !force) return;
+window.addEventListener('blur',resetDriveInput);
+window.addEventListener('pagehide',resetDriveInput);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) resetDriveInput();
+});
 
-  if(ship.lastTurnSide===dir && ship._repeatTimer>0 && !force) return;
-  ship.lastTurnSide = dir;
-  ship._repeatTimer = NO_REPEAT_SIDE_TIME;
+/* ===== Exact snap-turn and continuous steering ===== */
+const MIN_TRAVEL_BETWEEN_TURNS=3.0;
+const NO_REPEAT_SIDE_TIME=0.45;
+const FLUID_TURN_RATE=2.1;
+const MAX_BANK=0.22;
 
-  ship.turnCD = 0.2;
-  const d = ship.dir;
-  const ang = (dir<0? -Math.PI/2 : Math.PI/2);
-  const nx = Math.round(Math.cos(ang)*d.x - Math.sin(ang)*d.z);
-  const nz = Math.round(Math.sin(ang)*d.x + Math.cos(ang)*d.z);
-  const newDir = new THREE.Vector3(Math.sign(nx),0,Math.sign(nz));
+function doTurn(ship,dir,force=false){
+  if(dir!==-1 && dir!==1) return false;
+  if(!ship.alive || ((paused || roundState!=='playing') && !force)) return false;
+  if(ship.distSinceTurn<MIN_TRAVEL_BETWEEN_TURNS && !force) return false;
+  if(ship.turnCD>0 && !force) return false;
+  if(ship.lastTurnSide===dir && ship._repeatTimer>0 && !force) return false;
 
-  if(ship._lastDrop && ship.pos.distanceTo(ship._lastDrop)>0.02){
+  ship.lastTurnSide=dir;
+  ship._repeatTimer=NO_REPEAT_SIDE_TIME;
+  ship.turnCD=0.2;
+
+  if(ship._lastDrop &&
+     (isHybridDrive() || ship.pos.distanceTo(ship._lastDrop)>0.02)){
     flushTrail(ship);
   }
-  ship.dir.copy(newDir);
-  ship.distSinceTurn = 0;
-  
-  if(ship === player) {
-      player.lastTurnDir = dir;
-      player.lastTurnTime = performance.now();
+  ship.dir.copy(rot90(ship.dir,dir));
+  ship.distSinceTurn=0;
+
+  if(ship===player){
+    player.lastTurnDir=dir;
+    player.lastTurnTime=performance.now();
+    if(isHybridDrive()){
+      player._snapFrame=true;
+      player.bank=0;
+    }
   }
+  return true;
+}
+
+function applyHybridSteering(dt){
+  const held=[...steeringPointers.values()];
+  const left=keys.has('KeyA') || keys.has('ArrowLeft') || held.includes(-1);
+  const right=keys.has('KeyD') || keys.has('ArrowRight') || held.includes(1);
+  let turn=Number(right)-Number(left);
+  if(player._snapFrame){
+    player._snapFrame=false;
+    turn=0;
+  }
+  if(turn!==0 && dt>0){
+    flushTrail(player);
+    const angle=turn*FLUID_TURN_RATE*dt;
+    const x=player.dir.x, z=player.dir.z;
+    const c=Math.cos(angle), sn=Math.sin(angle);
+    player.dir.set(c*x-sn*z,0,sn*x+c*z).normalize();
+  }
+  const target=-turn*MAX_BANK;
+  player.bank+=(target-player.bank)*(1-Math.exp(-10*dt));
+}
+
+function updateHybridBoost(boosting,dt){
+  const target=boosting?1.8:1;
+  const rate=boosting?2.4:3.2;
+  const delta=target-player.boost;
+  player.boost+=Math.sign(delta)*Math.min(Math.abs(delta),rate*dt);
 }
 
 /* ===== Geometry & robust collisions ===== */
@@ -2583,10 +2713,7 @@ function edgeMarginPenalty(pos, dir){
 }
 
 function rot90(v,dir){
-  const ang = (dir<0? -Math.PI/2 : Math.PI/2);
-  const nx = Math.round(Math.cos(ang)*v.x - Math.sin(ang)*v.z);
-  const nz = Math.round(Math.sin(ang)*v.x + Math.cos(ang)*v.z);
-  return new THREE.Vector3(Math.sign(nx),0,Math.sign(nz));
+  return new THREE.Vector3(-dir*v.z,0,dir*v.x);
 }
 function willHitSoon(pos,dir,dist,owner){
   const step=1.0;
@@ -2616,6 +2743,7 @@ function updateShipVisual(ent){
   const mesh=ent.ship;
   mesh.position.copy(ent.pos).add(new THREE.Vector3(0,0.6,0));
   mesh.rotation.y=Math.atan2(-ent.dir.x,-ent.dir.z);
+  mesh.rotation.z=ent.bank||0;
 
   const thrust=THREE.MathUtils.clamp((ent.boost-1)/0.8,0,1);
   const exhaust=mesh.userData.exhaustMaterial;
@@ -2808,8 +2936,11 @@ function startRound(resetScores=false){
   player.pos.set(-20, ARENA.y, 0); player.dir.set(1,0,0);
   ai.pos.set(20, ARENA.y, 0); ai.dir.set(-1,0,0);
   player.alive=ai.alive=true;
-  player.speed=26; ai.speed=31; 
-  player.boost=1.8; ai.boost=1; // Start with boost on for the first frame
+  player.speed=26; ai.speed=31;
+  player.boost=isHybridDrive()?1:1.8; ai.boost=1;
+  player.bank=ai.bank=0;
+  player._snapFrame=false;
+  steeringPointers.clear();
   player.turnCD=ai.turnCD=0;
   player.distSinceTurn=ai.distSinceTurn=0;
   player.lastTurnSide=ai.lastTurnSide=0;
@@ -2818,7 +2949,7 @@ function startRound(resetScores=false){
   player.movedSinceSpawn = 0; ai.movedSinceSpawn = 0;
   player.lastTurnDir = 0;
   player.lastTurnTime = 0;
-  
+
   updateShipVisual(ai);
   if(resetScores){ youWins=aiWins=0; youWinsEl.textContent=0; aiWinsEl.textContent=0; round=1; roundEl.textContent=1; }
   // MODIFIED: Removed setBanner call
@@ -2830,16 +2961,14 @@ function updateClassic(dt){
   if(started && !paused){
     const boosting = keys.has('ShiftLeft') || keys.has('ShiftRight') || mobileBoostHeld;
 
-    if(boosting){
-        // MODIFIED: Check for 'pre_round' state to start the match
-        if(roundState==='pre_round'){
-            startRound(youWins==0 && aiWins==0); // Start the round (reset scores only if no points yet)
-            player.boost=1.8; // Maintain boost since the button is held
-        } else {
-            player.boost=1.8; // Maintain boost during playing
-        }
-    } else if(player.boost > 1.0){
-        player.boost=1.0;
+    if(boosting && roundState==='pre_round'){
+      startRound(youWins===0 && aiWins===0);
+    }
+    const hybrid=isHybridDrive();
+    if(hybrid){
+      if(roundState==='playing') updateHybridBoost(boosting,dt);
+    }else{
+      player.boost=boosting?1.8:1;
     }
 
     if(roundState==='playing'){
@@ -2855,6 +2984,7 @@ function updateClassic(dt){
       player.turnCD=Math.max(0,player.turnCD-dt);
       ai.turnCD=Math.max(0,ai.turnCD-dt);
 
+      if(hybrid) applyHybridSteering(dt);
       aiThink(dt);
 
       const pv = player.dir.clone().multiplyScalar(player.speed*player.boost*dt);
@@ -2933,6 +3063,14 @@ const modeRegistry=new Map([
   ['classic',{
     title:'Classic Arena',
     worldId:'classic',
+    drive:'classic',
+    update:updateClassic,
+    radar:drawRadar
+  }],
+  ['dynamics',{
+    title:'Dynamics Test Arena',
+    worldId:'classic',
+    drive:'hybrid',
     update:updateClassic,
     radar:drawRadar
   }]
@@ -2947,6 +3085,21 @@ for(const [id,mode] of modeRegistry){
   option.textContent=mode.title;
   modeSelect.appendChild(option);
 }
+
+function syncLaunchDriveInfo(){
+  const hybrid=modeRegistry.get(modeSelect.value)?.drive==='hybrid';
+  const info=document.querySelector('.modeDescription');
+  const controls=document.querySelector('.launchControls');
+  if(info) info.textContent=hybrid?
+    'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':
+    'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
+  if(controls) controls.textContent=hybrid?
+    'A/D or arrows: steer · Q/E: snap 90° · SHIFT/BOOST · V: view · T: trail':
+    'A/D or arrows: turn 90° · SHIFT/BOOST · V: view · T: trail';
+}
+modeSelect.addEventListener('change',syncLaunchDriveInfo);
+syncLaunchDriveInfo();
+syncDriveControls();
 
 /* ===== Frame diagnostics: measured, not estimated ===== */
 const performancePanel=document.getElementById('performancePanel');
@@ -3054,13 +3207,6 @@ function hitIsOnlySelf(prev,curr,owner){
   return hitOwn;
 }
 
-/* Prevent repeat spam on keys */
-window.addEventListener('keydown',(e)=>{
-  if(!started||paused||roundState!=='playing') return;
-  if(e.repeat) return;
-  if(e.code==='ArrowLeft' || e.code==='KeyA') doTurn(player,-1);
-  if(e.code==='ArrowRight'|| e.code==='KeyD') doTurn(player, 1);
-});
 
 /* ===== Utility ===== */
 function cssNumber(px){ return parseFloat(px)||0; }
