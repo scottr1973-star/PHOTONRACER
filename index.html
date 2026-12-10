@@ -1793,6 +1793,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     const light=new THREE.PointLight(q.color,95,42,2);
     light.position.set(q.cx,7,q.cz);environment.add(light);
   }
+  /* ===== CP2.8.2: Architecture and ceiling-junction rails ===== */
   let wallSerial=0;
   function wall(axis,fixed,a,b,gate=false){
     const count=gate?1:Math.ceil((b-a)/12);
@@ -1801,50 +1802,154 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       const x=axis==='x'?t:fixed,z=axis==='x'?fixed:t;
       const q=factorySectorIndex(x,z),inside=fixed===0,mat=gate?gateMat:inside?steel:panelMats[q];
       const w=axis==='x'?len:1.4,d=axis==='x'?1.4:len;
-      box('factory-wall-'+wallSerial++,x,z,w,10,d,mat);
-      if(inside){
-        for(const side of [-1,1]){
-          const nx=x+(axis==='z'?side*0.74:0),nz=z+(axis==='x'?side*0.74:0);
-          const tint=factorySectorIndex(nx,nz);
-          box('',nx,nz,axis==='x'?len:0.09,0.14,axis==='x'?0.09:len,neon[tint],3.8,false);
-        }
-      }else box('',x,z,axis==='x'?len:1.54,0.14,axis==='x'?1.54:len,neon[q],3.8,false);
-      box('',x,z,axis==='x'?len:1.64,0.24,axis==='x'?1.64:len,dark,9.5,false);
+      box('factory-wall-'+wallSerial++,x,z,w,11.5,d,mat);
+      for(const side of (inside?[-1,1]:[-Math.sign(fixed)])){
+        const nx=x+(axis==='z'?side*0.76:0),nz=z+(axis==='x'?side*0.76:0);
+        const tint=factorySectorIndex(nx,nz);
+        box('',nx,nz,axis==='x'?len:0.12,0.16,axis==='x'?0.12:len,neon[tint],11.40,false);
+      }
+      if(!gate&&i%2===0){
+        const rw=axis==='x'?0.72:1.94,rd=axis==='x'?1.94:0.72;
+        box('wall-support-'+wallSerial++,x,z,rw,11.28,rd,steel);
+      }
     }
   }
-  // North gate remains physically closed in this release.
-  wall('x',-119.3,-120,52);wall('x',-119.3,52,68,true);wall('x',-119.3,68,120);
-  wall('x',119.3,-120,120);wall('z',-119.3,-118.6,118.6);wall('z',119.3,-118.6,118.6);
+  wall('x',-119.3,-120,0);wall('x',-119.3,0,52);
+  wall('x',-119.3,52,68,true);wall('x',-119.3,68,120);
+  wall('x',119.3,-120,0);wall('x',119.3,0,120);
+  for(const fixed of [-119.3,119.3]){
+    wall('z',fixed,-118.6,0);wall('z',fixed,0,118.6);
+  }
   for(const axis of ['x','z']){
     wall(axis,0,-118.6,-68);wall(axis,0,-52,-0.7);
     wall(axis,0,0.7,52);wall(axis,0,68,118.6);
   }
-  box('factory-center',0,0,1.4,10,1.4,steel);
+  box('factory-center',0,0,1.4,11.5,1.4,steel);
   for(const axis of ['x','z'])for(const t of [-60,60]){
     const x=axis==='x'?t:0,z=axis==='x'?0:t;
-    box('',x,z,axis==='x'?16:1.4,1,axis==='x'?1.4:16,steel,9.5,false);
+    box('',x,z,axis==='x'?16:1.4,2.5,axis==='x'?1.4:16,steel,10.25,false);
+    for(const side of [-1,1]){
+      const nx=x+(axis==='z'?side*0.76:0),nz=z+(axis==='x'?side*0.76:0);
+      box('',nx,nz,axis==='x'?16:0.12,0.16,axis==='x'?0.12:16,neon[factorySectorIndex(nx,nz)],11.40,false);
+    }
   }
-  // An on-foot-only room, with a 1.6-unit doorway facing south.
   box('office-north',-94,-100,16,4,1,concrete);
   box('office-west',-102,-93,1,4,14,concrete);
   box('office-east',-86,-93,1,4,14,concrete);
   box('office-south-a',-98.4,-86,7.2,4,1,concrete);
   box('office-south-b',-89.6,-86,7.2,4,1,concrete);
+  const armor=surface(root+'brushed_armor_panel.png',0x687783,0.78,0.25);
+  const vent=surface(root+'industrial_vent_panel.png',0x3f4a50,0.82,0.18);
+  const hazard=surface(root+'hazard_diamond_plate.png',0xa48237,0.87,0.12);
+  const cargo=surface(root+'corrugated_steel_rust.png',0x746b56,0.9,0.1);
+  const cylinder=new THREE.CylinderGeometry(0.5,0.5,1,16);
+  const pipeX=cylinder.clone();pipeX.rotateZ(Math.PI/2);
+  const pipeZ=cylinder.clone();pipeZ.rotateX(Math.PI/2);
+  function detail(x,z,w,h,d,mat,y){box('',x,z,w,h,d,mat,y,false);}
   for(let i=0;i<4;i++){
     const q=FACTORY_SECTORS[i];
     for(const [dx,dz,w,h,d] of [[-24,-12,8,3,5],[24,14,10,4,6],[-20,27,6,2.5,8],[27,-25,4,5,4]]){
-      box('equipment-'+wallSerial++,q.cx+dx,q.cz+dz,w,h,d,i===2?steel:concrete);
-      box('',q.cx+dx,q.cz+dz,w,0.1,d,neon[i],h+0.06,false);
+      const x=q.cx+dx,z=q.cz+dz;
+      box('equipment-'+wallSerial++,x,z,w,0.45,d,steel);
+      detail(x,z,w*0.94,0.15,d*0.94,hazard,0.52);
+      if(i===0){
+        detail(x,z,w*0.84,h*0.55,d*0.78,armor,0.6+h*0.275);
+        detail(x-w*0.24,z,w*0.21,h*0.84,d*0.65,vent,0.6+h*0.42);
+        detail(x+w*0.2,z,w*0.29,h*0.7,d*0.64,steel,0.6+h*0.35);
+        detail(x,z+d*0.405,w*0.40,0.25,0.12,neon[i],0.6+h*0.32);
+        batch(pipeX,dark,x,0.9+h*0.82,z,w*0.70,0.24,0.24);
+      }else if(i===1){
+        detail(x,z,w*0.79,0.35,d*0.74,vent,0.8);
+        for(const sx of [-1,1])for(const sz of [-1,1])detail(x+sx*w*0.36,z+sz*d*0.32,0.28,h,0.28,armor,0.6+h/2);
+        for(const sz of [-1,1])detail(x,z+sz*d*0.32,w*0.82,0.36,0.38,steel,h+0.6);
+        detail(x,z,w*0.34,0.75,d*0.50,armor,1.35);
+        detail(x,z+d*0.32,w*0.74,0.14,0.42,neon[i],h+0.31);
+      }else if(i===2){
+        const diameter=Math.min(w*0.58,d*0.76);
+        batch(cylinder,armor,x,0.6+h*0.5,z,diameter,h,diameter);
+        for(const sy of [0.15,0.48,0.81])batch(cylinder,neon[i],x,0.6+h*sy,z,diameter*1.07,0.12,diameter*1.07);
+        batch(cylinder,dark,x,h+0.73,z,diameter*0.85,0.25,diameter*0.85);
+        detail(x+w*0.37,z,w*0.16,h*0.55,d*0.56,vent,0.6+h*0.275);
+      }else{
+        for(const sx of [-1,1]){
+          const xx=x+sx*w*0.23;
+          detail(xx,z,w*0.43,h*0.43,d*0.82,cargo,0.6+h*0.215);
+          detail(xx,z,w*0.39,h*0.43,d*0.76,steel,0.6+h*0.66);
+          for(const sz of [-1,1])detail(xx,z+sz*d*0.416,w*0.37,0.14,0.09,neon[i],0.6+h*0.3);
+        }
+      }
     }
   }
-  // Roof and overhead support beams are above the playable clearance.
+  /* ===== CP2.8.2: Ceiling, conduits and lighting ===== */
+  const roof=surface(root+'corrugated_steel_rust.png',0x59616a,0.94,0.08);
+  roof.emissive.setHex(0x353d46);roof.emissiveIntensity=0.65;
+  const ceilingGeo=new THREE.PlaneGeometry(12,12);ceilingGeo.rotateX(Math.PI/2);
+  const whiteLight=new THREE.MeshBasicMaterial({color:0xd9f2ff,toneMapped:false});
   box('',0,0,240,0.5,240,dark,11.8,false);
-  for(let z=-108;z<=108;z+=24)box('',0,z,238,0.6,0.65,steel,11.1,false);
+  for(let z=0;z<20;z++)for(let x=0;x<20;x++)batch(ceilingGeo,roof,-114+x*12,11.52,-114+z*12,1,1,1,((x+z)%2)*Math.PI/2);
+  for(let t=-108;t<=108;t+=24){
+    detail(0,t,238,0.65,0.65,steel,10.95);
+    detail(t,0,0.6,0.5,238,steel,10.55);
+  }
+  for(let i=0;i<4;i++){
+    const q=FACTORY_SECTORS[i];
+    for(const dx of [-42,-14,14,42])for(const dz of [-42,-14,14,42]){
+      const x=q.cx+dx,z=q.cz+dz;
+      detail(x,z,8.6,0.32,1.05,dark,10.2);
+      detail(x,z,8.2,0.09,0.64,whiteLight,10.0);
+      detail(x,z-0.44,8.2,0.1,0.10,neon[i],10.02);
+    }
+    for(const dx of [-36,36]){
+      batch(pipeZ,steel,q.cx+dx,10.0,q.cz,0.55,0.55,112);
+      for(const dz of [-42,-14,14,42])detail(q.cx+dx,q.cz+dz,0.85,0.22,0.85,armor,10.35);
+    }
+    for(const dz of [-36,36])detail(q.cx,q.cz+dz,6,0.35,3,vent,10.4);
+  }
+  environment.add(new THREE.HemisphereLight(0xc3d8ec,0x34383c,0.62));
+  /* ===== CP2.8.2: Physical wayfinding ===== */
+  const signGeo=new THREE.PlaneGeometry(1,1);
+  function signMaterial(title,subtitle,color){
+    const c=document.createElement('canvas');c.width=768;c.height=192;
+    const ctx=c.getContext('2d');
+    ctx.fillStyle='#101a23';ctx.fillRect(0,0,768,192);
+    ctx.strokeStyle=color;ctx.lineWidth=8;ctx.strokeRect(8,8,752,176);
+    ctx.fillStyle=color;ctx.fillRect(22,22,10,148);ctx.fillRect(736,22,10,148);
+    ctx.textAlign='center';ctx.fillStyle='#eef9ff';ctx.font='bold 48px sans-serif';ctx.fillText(title,384,90,690);
+    ctx.fillStyle=color;ctx.font='bold 25px sans-serif';ctx.fillText(subtitle,384,139,690);
+    const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+    return new THREE.MeshBasicMaterial({map:tex,toneMapped:false});
+  }
+  const dept=FACTORY_SECTORS.map(q=>signMaterial(q.id+' / '+q.name,'INDUSTRIAL COMPLEX',q.color));
+  function sign(mat,x,y,z,w,h,angle){batch(signGeo,mat,x,y,z,w,h,1,angle);}
+  for(const t of [-60,60]){
+    detail(t,0,10.4,2.2,1.4,dark,8.3);
+    detail(0,t,1.4,2.2,10.4,dark,8.3);
+    sign(dept[factorySectorIndex(t,1)],t,8.3,-0.72,10,2,Math.PI);
+    sign(dept[factorySectorIndex(t,-1)],t,8.3,0.72,10,2,0);
+    sign(dept[factorySectorIndex(1,t)],-0.72,8.3,t,10,2,-Math.PI/2);
+    sign(dept[factorySectorIndex(-1,t)],0.72,8.3,t,10,2,Math.PI/2);
+  }
+  const exitSign=signMaterial('NORTH EXIT','GATE 01 / INDUSTRIAL DISTRICT','#f2b64d');
+  sign(exitSign,60,8.1,-118.56,13,2.25,0);
+  const officeSign=signMaterial('MAINTENANCE','PEDESTRIAN ACCESS','#00d7ed');
+  detail(-94,-86,3.3,0.82,1,dark,3.15);
+  sign(officeSign,-94,3.15,-85.47,3.25,0.76,0);
+  const highVoltage=surface('images/04_signage/hazards/high_voltage.png',0xe2ad3b,0.85,0.02);
+  sign(highVoltage,-36,5.3,0.73,3,3,0);
+  const authority=surface('images/04_signage/factions/establishment_emblem.png',0x8596a4,0.8,0.08);
+  sign(authority,-60,6.2,-118.30,5,5,0);
+  const floorMark=new THREE.MeshBasicMaterial({color:0x8197a1,transparent:true,opacity:0.5,depthWrite:false});
+  const markGeo=new THREE.PlaneGeometry(1,1);markGeo.rotateX(-Math.PI/2);
+  for(const t of [-60,60])for(let k=-110;k<=110;k+=8){
+    batch(markGeo,floorMark,t,0.006,k,0.12,1,3.8);
+    batch(markGeo,floorMark,k,0.007,t,3.8,1,0.12);
+  }
   for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
     const mesh=new THREE.InstancedMesh(geo,mat,matrices.length);
     matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
     mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();environment.add(mesh);
   }
+  buildFactoryActors(environment,steel);
   return obstacles;
 }
 
@@ -2664,7 +2769,8 @@ function addWallSegment(owner,a,b){
 }
 
 function flushTrail(ent){
-  if(started&&activeMode.city&&!city.trailEnabled){ent._lastDrop=null;return;}
+  // Exploration emits real rear-position segments after accepted motion.
+  if(started&&activeMode.city){ent._lastDrop=null;return;}
   if(ent._lastDrop)addWallSegment(ent===player?'player':'ai',ent._lastDrop,ent.pos);
   ent._lastDrop=ent.pos.clone();
 }
@@ -2711,7 +2817,9 @@ function syncTrailButton(){
 
 function setTrailMode(ent,next){
   if(next===ent.trailMode) return;
-  if(roundState==='playing' && ent.alive) flushTrail(ent);
+  if(started&&activeMode.city){
+    if(ent===player)cityBreakTrail();
+  }else if(roundState==='playing' && ent.alive) flushTrail(ent);
   ent.trailMode=next;
   if(ent===player) syncTrailButton();
 }
@@ -3434,6 +3542,94 @@ const FACTORY_SECTORS=[
   {id:'Q4',name:'SHIPPING',color:'#f2b64d',cx:60,cz:60}
 ];
 function factorySectorIndex(x,z){return (z>=0?2:0)+(x>=0?1:0);}
+/* ===== CP2.8.2: Ambient actor registry ===== */
+const factoryActors=[];
+function buildFactoryActors(environment,steel){
+  factoryActors.length=0;
+  const cube=new THREE.BoxGeometry(1,1,1);
+  const sphere=new THREE.SphereGeometry(0.5,12,8);
+  const cyl=new THREE.CylinderGeometry(0.5,0.5,1,12);
+  const mat=(color,metalness=0)=>new THREE.MeshStandardMaterial({color,metalness,roughness:0.76});
+  const cloth=mat(0x35434d),vest=mat(0xb98631),skin=mat(0x98745b),rubber=mat(0x171c23),metal=mat(0x8497a1,0.2);
+  const lamp=new THREE.MeshBasicMaterial({color:0xffb84e,toneMapped:false});
+  const scanner=new THREE.MeshBasicMaterial({color:0xff4242,toneMapped:false});
+  function part(parent,geo,material,x,y,z,w,h,d){
+    const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(w,h,d);parent.add(m);return m;
+  }
+  const worker=new THREE.Group();worker.name='NPC / maintenance technician';
+  part(worker,cube,cloth,0,0.87,0,0.40,0.25,0.27);
+  part(worker,cube,vest,0,1.18,0,0.44,0.49,0.30);
+  for(const x of [-0.12,0.12]){
+    part(worker,cube,cloth,x,0.48,0,0.17,0.67,0.21);
+    part(worker,cube,rubber,x,0.10,0.035,0.21,0.20,0.32);
+  }
+  for(const x of [-0.29,0.29]){
+    part(worker,sphere,cloth,x,1.34,0,0.21,0.22,0.22);
+    part(worker,cube,cloth,x,1.10,0,0.16,0.42,0.18);
+    part(worker,sphere,skin,x,0.85,0,0.15,0.18,0.15);
+  }
+  part(worker,sphere,skin,0,1.64,0,0.27,0.32,0.27);
+  part(worker,sphere,metal,0,1.73,-0.015,0.34,0.25,0.34);
+  part(worker,cube,metal,0,1.69,0.09,0.38,0.05,0.31);
+  for(const z of [-0.157,0.157])part(worker,cube,lamp,0,1.14,z,0.36,0.045,0.015);
+  environment.add(worker);
+  factoryActors.push({id:'maintenance-01',kind:'human',mesh:worker,pos:worker.position,radius:0.48});
+  const rover=new THREE.Group();rover.name='NPC / security patrol rover';
+  part(rover,cube,rubber,0,0.32,0,1.34,0.40,1.68);
+  part(rover,cube,steel,0,0.64,0,1.42,0.48,1.72);
+  part(rover,cube,metal,0,0.91,-0.12,1.10,0.16,1.32);
+  for(const x of [-0.72,0.72])for(const z of [-0.58,0.58]){
+    part(rover,cyl,rubber,x,0.30,z,0.56,0.28,0.56).rotation.z=Math.PI/2;
+    part(rover,cyl,metal,x*1.20,0.30,z,0.28,0.06,0.28).rotation.z=Math.PI/2;
+  }
+  for(const z of [-0.866,0.866])part(rover,cube,lamp,0,0.70,z,1.08,0.09,0.025);
+  part(rover,cyl,metal,0,1.06,-0.12,0.54,0.22,0.54);
+  const turret=new THREE.Group();turret.position.set(0,1.20,-0.12);rover.add(turret);
+  part(turret,cube,steel,0,0,0,0.76,0.31,0.58);
+  part(turret,cube,rubber,0,0,0.301,0.64,0.20,0.035);
+  part(turret,cube,scanner,0,0,0.327,0.43,0.08,0.025);
+  part(rover,cyl,metal,0.40,1.16,-0.56,0.045,0.55,0.045);
+  part(rover,sphere,lamp,0.40,1.45,-0.56,0.10,0.10,0.10);
+  const route=[[-48,-60],[-48,-20],[-15,-20],[-15,-98],[-48,-98]].map(([x,z])=>new THREE.Vector3(x,0,z));
+  environment.add(rover);
+  factoryActors.push({id:'security-01',kind:'robot',mesh:rover,pos:rover.position,radius:1.35,turret,route,next:1,wait:0,phase:0});
+  resetFactoryActors();
+}
+function resetFactoryActors(){
+  for(const actor of factoryActors){
+    if(actor.kind==='human'){
+      actor.pos.set(-43,0,-46);actor.mesh.rotation.set(0,Math.PI/2,0);
+    }else{
+      actor.pos.copy(actor.route[0]);actor.next=1;actor.wait=0.8;actor.phase=0;
+      actor.mesh.rotation.set(0,0,0);actor.turret.rotation.y=0;
+    }
+  }
+}
+function factoryCircleClear(a,b,pos,radius){
+  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
+  const t=len>0?THREE.MathUtils.clamp(((pos.x-a.x)*dx+(pos.z-a.z)*dz)/len,0,1):0;
+  return Math.hypot(a.x+t*dx-pos.x,a.z+t*dz-pos.z)>radius;
+}
+function factoryActorClear(a,b,pad,ignore=null){
+  return factoryActors.every(actor=>actor===ignore||factoryCircleClear(a,b,actor.pos,actor.radius+pad));
+}
+function updateFactoryActors(dt){
+  for(const actor of factoryActors){
+    if(actor.kind!=='robot')continue;
+    actor.phase+=dt;actor.turret.rotation.y=Math.sin(actor.phase*1.8)*0.62;
+    if(actor.wait>0){actor.wait=Math.max(0,actor.wait-dt);continue;}
+    const delta=actor.route[actor.next].clone().sub(actor.pos),dist=delta.length();
+    if(dist<0.015){actor.next=(actor.next+1)%actor.route.length;actor.wait=0.85;continue;}
+    const b=actor.pos.clone().addScaledVector(delta,Math.min(dist,2.6*dt)/dist);
+    if(!cityStaticClear(actor.pos,b,actor.radius)||!cityShipClear(actor.pos,b,player,actor.radius)||
+       !cityShipClear(actor.pos,b,ai,actor.radius)||!factoryActorClear(actor.pos,b,actor.radius,actor)||
+       (city.walking&&!factoryCircleClear(actor.pos,b,city.walkPos,actor.radius+0.35))||
+       !cityTrailClear(actor.pos,b,actor.radius)){
+      actor.wait=0.3;continue;
+    }
+    actor.mesh.rotation.y=Math.atan2(delta.x,delta.z);actor.pos.copy(b);
+  }
+}
 const city={walking:false,mapOpen:false,trailEnabled:false,throttle:0,
   walkPos:new THREE.Vector3(),walkDir:new THREE.Vector3(1,0,0),yaw:Math.PI/2,pitch:0,
   walkPointers:new Map(),lookPointer:null,impactCD:0,lastBarCount:-1};
@@ -3478,8 +3674,78 @@ function cityShipClear(a,b,ent,pad){
   const t=len>0?THREE.MathUtils.clamp(((ent.pos.x-a.x)*dx+(ent.pos.z-a.z)*dz)/len,0,1):0;
   return Math.hypot(a.x+t*dx-ent.pos.x,a.z+t*dz-ent.pos.z)>2.05+pad;
 }
+/* ===== CP2.8.3: Rear-mounted exploration energy barriers ===== */
+const CITY_TRAIL_REAR=1.65;
+const CITY_TRAIL_MERGE_LENGTH=1.2;
+const CITY_TRAIL_MERGE_MS=250;
+function cityBreakTrail(){
+  city.trailTip=null;city.trailOpen=null;player._lastDrop=null;
+}
+function cityRearPoint(pos){
+  return pos.clone().addScaledVector(player.dir,-CITY_TRAIL_REAR);
+}
+function cityPointSegmentDistanceSq(p,a,b){
+  const dx=b.x-a.x,dz=b.z-a.z;
+  const lenSq=dx*dx+dz*dz;
+  const t=lenSq>0?THREE.MathUtils.clamp(((p.x-a.x)*dx+(p.z-a.z)*dz)/lenSq,0,1):0;
+  const x=p.x-a.x-t*dx,z=p.z-a.z-t*dz;
+  return x*x+z*z;
+}
+function citySegmentDistanceSq(a,b,c,d){
+  const ux=b.x-a.x,uz=b.z-a.z,vx=d.x-c.x,vz=d.z-c.z;
+  const wx=c.x-a.x,wz=c.z-a.z,den=ux*vz-uz*vx;
+  if(den!==0){
+    const t=(wx*vz-wz*vx)/den,s=(wx*uz-wz*ux)/den;
+    if(t>=0&&t<=1&&s>=0&&s<=1)return 0;
+  }
+  return Math.min(cityPointSegmentDistanceSq(a,c,d),cityPointSegmentDistanceSq(b,c,d),
+    cityPointSegmentDistanceSq(c,a,b),cityPointSegmentDistanceSq(d,a,b));
+}
 function cityTrailClear(a,b,pad){
-  return !allLogicalSegments().some(s=>s.expiresAt>trailClockMs && segSegMinDist2D(a,b,s.a,s.b)<=s.halfWidth+pad);
+  const minX=Math.min(a.x,b.x),maxX=Math.max(a.x,b.x);
+  const minZ=Math.min(a.z,b.z),maxZ=Math.max(a.z,b.z);
+  for(const ent of [player,ai])for(const s of ent.walls){
+    if(s.expiresAt<=trailClockMs)continue;
+    const radius=s.halfWidth+pad;
+    if(Math.max(s.a.x,s.b.x)<minX-radius||Math.min(s.a.x,s.b.x)>maxX+radius||
+       Math.max(s.a.z,s.b.z)<minZ-radius||Math.min(s.a.z,s.b.z)>maxZ+radius)continue;
+    if(citySegmentDistanceSq(a,b,s.a,s.b)<=radius*radius)return false;
+  }
+  return true;
+}
+function cityAppendTrail(a,b){
+  const dx=b.x-a.x,dz=b.z-a.z,len=Math.hypot(dx,dz);
+  if(len<0.01)return false;
+  const open=city.trailOpen;
+  if(open&&open.mode===player.trailMode&&open.expiresAt>trailClockMs&&
+     trailClockMs-open.createdAt<=CITY_TRAIL_MERGE_MS&&open.b.distanceToSquared(a)<1e-12){
+    const ox=open.b.x-open.a.x,oz=open.b.z-open.a.z,oldLen=Math.hypot(ox,oz);
+    const total=Math.hypot(b.x-open.a.x,b.z-open.a.z);
+    if(total<=CITY_TRAIL_MERGE_LENGTH&&ox*dx+oz*dz>0&&
+       Math.abs(ox*dz-oz*dx)<=1e-7*oldLen*len){
+      open.b.copy(b);
+      open.mesh.position.set((open.a.x+b.x)/2,ARENA.y,(open.a.z+b.z)/2);
+      open.mesh.scale.x=total/open.cityBaseLength;
+      open.mesh.rotation.y=Math.atan2(open.a.z-b.z,b.x-open.a.x);
+      return true;
+    }
+  }
+  const seg=addWallSegment('player',a,b);
+  if(!seg)return false;
+  seg.cityBaseLength=len;city.trailOpen=seg;
+  return true;
+}
+function cityEmitTrail(prev,curr){
+  if(!city.trailEnabled)return;
+  const start=cityRearPoint(prev),end=cityRearPoint(curr);
+  let tip=city.trailTip||start;
+  // Never connect a rotated emitter across the head or in front of the ship.
+  const ahead=(tip.x-curr.x)*player.dir.x+(tip.z-curr.z)*player.dir.z;
+  const clearance=HEAD_RADIUS+wallHalf;
+  if(ahead>1e-8||cityPointSegmentDistanceSq(curr,tip,end)<=clearance*clearance){
+    cityBreakTrail();tip=start;
+  }
+  city.trailTip=cityAppendTrail(tip,end)?end:tip;
 }
 function citySetWalking(value){
   city.walking=value;city.mapOpen=false;resetDriveInput();city.throttle=0;player.speed=0;player.boost=1;player.bank=0;
@@ -3493,10 +3759,10 @@ function cityAccessShip(){
   if(!cityReady())return;
   if(city.walking){
     const approach=city.walkPos.clone().sub(player.pos).normalize().multiplyScalar(2.2).add(player.pos);
-    if(city.walkPos.distanceTo(player.pos)>5 || !cityStaticClear(city.walkPos,player.pos,0.25)||!cityShipClear(city.walkPos,player.pos,ai,0.25)||!cityTrailClear(city.walkPos,approach,0.25)){
+    if(city.walkPos.distanceTo(player.pos)>5 || !cityStaticClear(city.walkPos,player.pos,0.25)||!cityShipClear(city.walkPos,player.pos,ai,0.25)||!factoryActorClear(city.walkPos,player.pos,0.25)||!cityTrailClear(city.walkPos,approach,0.25)){
       cityTell('Approach your parked ship.');return;
     }
-    if(city.trailEnabled)player._lastDrop=player.pos.clone();
+    cityBreakTrail();
     citySetWalking(false);cityTell('Ship control restored.');return;
   }
   if(player.speed>0.05 || city.throttle>0.001){cityTell('Reduce throttle to zero before exiting.');return;}
@@ -3504,8 +3770,8 @@ function cityAccessShip(){
   for(const dir of [side,side.clone().negate(),player.dir,player.dir.clone().negate()]){
     const p=player.pos.clone().addScaledVector(dir,3.2);
     const edge=player.pos.clone().addScaledVector(dir,2.2);
-    if(!cityStaticClear(player.pos,p,0.4)||!cityShipClear(player.pos,p,ai,0.4)||!cityTrailClear(edge,p,0.4))continue;
-    if(city.trailEnabled)flushTrail(player);
+    if(!cityStaticClear(player.pos,p,0.4)||!cityShipClear(player.pos,p,ai,0.4)||!factoryActorClear(player.pos,p,0.4)||!cityTrailClear(edge,p,0.4))continue;
+    cityBreakTrail();
     city.walkPos.copy(p);city.yaw=Math.atan2(player.dir.x,player.dir.z);city.pitch=0;
     city.walkDir.copy(player.dir);citySetWalking(true);cityTell('Ship parked. Explore on foot.');return;
   }
@@ -3513,9 +3779,8 @@ function cityAccessShip(){
 }
 function cityToggleTrail(){
   if(!cityReady()||city.walking)return;
-  if(city.trailEnabled)flushTrail(player);
+  cityBreakTrail();
   city.trailEnabled=!city.trailEnabled;
-  player._lastDrop=city.trailEnabled?player.pos.clone():null;
   citySyncHud();cityTell(city.trailEnabled?'Energy barrier armed.':'Energy barrier off.');
 }
 function cityToggleMap(){
@@ -3575,10 +3840,11 @@ function updateCityCamera(){
   }
 }
 function resetCity(){
-  clearWalls();resetDriveInput();city.walking=false;city.mapOpen=false;city.trailEnabled=false;city.throttle=0;city.impactCD=0;
+  clearWalls();cityBreakTrail();resetDriveInput();city.walking=false;city.mapOpen=false;city.trailEnabled=false;city.throttle=0;city.impactCD=0;
   player.pos.set(-60,ARENA.y,-60);player.dir.set(1,0,0);player.speed=0;player.boost=1;player.bank=0;player.alive=true;
   player.distSinceTurn=0;player.turnCD=0;player._repeatTimer=0;player._snapFrame=false;player.lastTurnSide=0;player.trailMode='permanent';
   ai.pos.set(-60,ARENA.y,-72);ai.dir.set(1,0,0);ai.speed=0;ai.boost=1;ai.bank=0;ai.alive=true;
+  resetFactoryActors();
   roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
   btnRestart.textContent='Restart Exploration';cityTell('W/S or throttle: speed. Stop to exit.');
 }
@@ -3596,7 +3862,7 @@ function updateCity(dt){
       if(move.lengthSq()>0){
         move.normalize().multiplyScalar((held('ShiftLeft')||held('ShiftRight')?7:3.5)*dt);
         const a=city.walkPos.clone(),b=a.clone().add(move);
-        if(cityStaticClear(a,b,0.35)&&cityShipClear(a,b,player,0.35)&&cityShipClear(a,b,ai,0.35)&&cityTrailClear(a,b,0.35))city.walkPos.copy(b);
+        if(cityStaticClear(a,b,0.35)&&cityShipClear(a,b,player,0.35)&&cityShipClear(a,b,ai,0.35)&&factoryActorClear(a,b,0.35)&&cityTrailClear(a,b,0.35))city.walkPos.copy(b);
       }
     }
   }else{
@@ -3610,16 +3876,17 @@ function updateCity(dt){
     player.turnCD=Math.max(0,player.turnCD-dt);player._repeatTimer=Math.max(0,player._repeatTimer-dt);
     applyHybridSteering(dt);
     const a=player.pos.clone(),b=a.clone().addScaledVector(player.dir,player.speed*player.boost*dt);
+    let moved=false;
     if(a.distanceToSquared(b)>1e-8){
-      if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&!sweptHitsAnyWall(a,b,'player',trailClockMs)){
-        player.pos.copy(b);player.distSinceTurn+=a.distanceTo(b);
-        if(city.trailEnabled)dropTrailVisual(player,a,b);
+      if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&factoryActorClear(a,b,2.05)&&cityTrailClear(a,b,HEAD_RADIUS)){
+        player.pos.copy(b);player.distSinceTurn+=a.distanceTo(b);moved=true;
+        if(city.trailEnabled)cityEmitTrail(a,b);
       }else{
         city.throttle=0;player.speed=0;player.boost=1;
         if(city.impactCD===0){sfxCollision();city.impactCD=0.5;cityTell('Obstacle — propulsion stopped.');}
       }
     }
-    if(city.trailEnabled&&player.speed===0&&player._lastDrop&&player._lastDrop.distanceTo(player.pos)>0.01)flushTrail(player);
+    if(!moved||!city.trailEnabled)cityBreakTrail();
     const ratio=player.speed*player.boost/26;
     cityText(spdEl,ratio.toFixed(2)+'x');
     document.getElementById('velocityPanel').classList.toggle('boosting',ratio>1);
@@ -3631,6 +3898,7 @@ function updateCity(dt){
       document.querySelectorAll('.velocityBars i').forEach((bar,i)=>{bar.style.background=i<lit?(i>=7?'#ffbb55':'#0edcf3'):'#263c4b';bar.style.boxShadow='none';});
     }
   }
+  updateFactoryActors(dt);
   updateCityCamera();citySyncHud();setHumFreq();
 }
 
