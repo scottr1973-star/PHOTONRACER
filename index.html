@@ -1022,6 +1022,41 @@
       display:none;
     }
   }
+  /* ===== CP2.8.1: Factory propulsion and walker HUD ===== */
+  #cityActions,#cityThrottle,#walkerHud{display:none}
+  #host.cityMode .scoreboard,#host.cityMode .roundReading{display:none}
+  #host.cityMode #cityActions{
+    display:block;position:absolute;z-index:90;
+    left:max(15px,env(safe-area-inset-left));top:calc(max(18px,env(safe-area-inset-top)) + 46px);
+    max-width:min(250px,48vw);pointer-events:none;
+  }
+  #citySector{margin-bottom:5px;text-shadow:0 1px 5px #000}
+  .cityActionRow{display:flex;gap:5px;flex-wrap:wrap}
+  .cityActionRow .btn{pointer-events:auto;font-size:9px;letter-spacing:.6px;padding:5px 8px;min-height:32px}
+  #cityNotice{font-size:10px;line-height:1.35;margin-top:5px;color:#e1f0f9;text-shadow:0 1px 4px #000,0 1px 4px #000}
+  #host.cityMode #cityThrottle{display:block;width:100%;height:24px;margin:2px 0 0;accent-color:#00cde5;pointer-events:auto;touch-action:none}
+  #host.cityMode:not(.cityWalking) #cityMap{display:none}
+  #host.cityWalking #mobileControls,#host.cityWalking #btnView,#host.cityWalking #btnTrail,#host.cityWalking #cityDeploy{display:none}
+  #host.cityWalking:not(.cityMapOpen) #radarWrap{display:none}
+  #host.cityWalking #walkerHud{display:block;position:absolute;inset:0;z-index:70;pointer-events:none}
+  #walkerCrosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:20px monospace;color:#dbfaff;text-shadow:0 1px 4px #000}
+  #walkerControls{position:absolute;left:max(15px,env(safe-area-inset-left));bottom:max(15px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,clamp(36px,6vw,54px));gap:5px}
+  #walkerControls .btn{pointer-events:auto;padding:5px;min-height:42px;font-size:12px;touch-action:none}
+  #walkerControls .btn:nth-child(1){grid-area:1/2}
+  #walkerControls .btn:nth-child(2){grid-area:2/1}
+  #walkerControls .btn:nth-child(3){grid-area:2/2}
+  #walkerControls .btn:nth-child(4){grid-area:2/3}
+  #walkerControls .btn:nth-child(5){grid-area:1/3;font-size:10px}
+  #walkerStatus{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));font-size:10px;line-height:1.6;color:#d0e6ee;max-width:42vw}
+  #walkerStatus strong{font-size:11px;color:#b6f6e8}
+  #host.cityMapOpen #walkerCrosshair,#host.cityMapOpen #walkerControls,#host.cityMapOpen #walkerStatus{display:none}
+  #host.cityMapOpen #radarWrap{width:min(78vw,66vh,480px);bottom:50%;transform:translate(-50%,50%);z-index:85;padding:8px}
+  @media(max-width:600px),(max-height:480px){
+    #host.cityMode #cityActions{left:max(7px,env(safe-area-inset-left));top:calc(max(9px,env(safe-area-inset-top)) + 35px)}
+    #cityNotice{font-size:9px}
+    #walkerControls{left:max(7px,env(safe-area-inset-left));bottom:max(7px,env(safe-area-inset-bottom))}
+    #walkerStatus{right:max(7px,env(safe-area-inset-right));bottom:max(7px,env(safe-area-inset-bottom))}
+  }
 </style>
 </head>
 <body>
@@ -1519,6 +1554,7 @@ const worldManager=(()=>{
     const group=new THREE.Group();
     group.name='EnvironmentLayer/'+id;
     const obstacles=Object.freeze(build(group,active.bounds));
+    if(id==='factory')active.environment.children.forEach(child=>{child.visible=false;});
     active.environment.add(group);
     active.layer={id,group,obstacles};
     return obstacles;
@@ -1559,7 +1595,7 @@ worldManager.register('classic',environment=>{
 
 const ARENA=worldManager.mount('classic');
 /* ===== CP2.7: Industrial environmental proving ground ===== */
-worldManager.registerLayer('industrial-test',(environment,bounds)=>{
+function buildIndustrialLayer(environment,bounds,factory=false){
   const obstacles=[];
   const loader=new THREE.TextureLoader();
   const textureCache=new Map();
@@ -1634,6 +1670,7 @@ worldManager.registerLayer('industrial-test',(environment,bounds)=>{
     return mesh;
   }
 
+  if(factory)return buildFactoryEnvironment(environment,bounds,surface,obstacles);
   const concrete=surface(paths.concrete,0x777b7e,0.88,0.02);
   const steel=surface(paths.steel,0x3c4249,0.68,0.35);
   const asphalt=surface(paths.asphalt,0x252a30,0.72,0.05,20,20);
@@ -1699,7 +1736,117 @@ worldManager.registerLayer('industrial-test',(environment,bounds)=>{
   }
 
   return obstacles;
-});
+}
+worldManager.registerLayer('industrial-test',(env,bounds)=>buildIndustrialLayer(env,bounds));
+worldManager.registerLayer('factory',(env,bounds)=>buildIndustrialLayer(env,bounds,true));
+
+/* ===== CP2.8.1: Batched industrial factory ===== */
+function buildFactoryEnvironment(environment,bounds,surface,obstacles){
+  bounds.half=120;
+  const root='images/01_materials/';
+  const floorMats=[
+    surface(root+'asphalt_standard.png',0x343940,0.96,0.01),
+    surface(root+'asphalt_cracked.png',0x33363b,0.94,0.01),
+    surface(root+'asphalt_wet.png',0x30343a,0.88,0.02)
+  ];
+  const panelMats=[
+    surface(root+'architectural_panels/v04_cyan_hex_panel.png',0x354a58,0.78,0.15),
+    surface(root+'architectural_panels/v04_rust_armor_panel.png',0x53414d,0.78,0.15),
+    surface(root+'emerald_city/v04_green_bulkhead.png',0x304c41,0.78,0.15),
+    surface(root+'architectural_panels/v04_amber_rib_panel.png',0x514638,0.78,0.15)
+  ];
+  const steel=surface(root+'rusted_steel_plate.png',0x404851,0.86,0.15);
+  const gateMat=surface('images/02_facades/security_gate.png',0x39454c,0.86,0.15);
+  const concrete=surface(root+'architectural_panels/v04_concrete_panel.png',0x51575c,0.94,0.02);
+  const dark=new THREE.MeshStandardMaterial({color:0x29333b,roughness:0.88,metalness:0.12});
+  const neon=FACTORY_SECTORS.map(s=>new THREE.MeshBasicMaterial({color:s.color,toneMapped:false}));
+  const batches=new Map();
+  const boxGeo=new THREE.BoxGeometry(1,1,1);
+  const tileGeo=new THREE.PlaneGeometry(12,12);
+  tileGeo.rotateX(-Math.PI/2);
+  const temp=new THREE.Object3D();
+  function batch(geo,mat,x,y,z,w=1,h=1,d=1,angle=0){
+    let byMat=batches.get(geo);
+    if(!byMat){byMat=new Map();batches.set(geo,byMat);}
+    let matrices=byMat.get(mat);
+    if(!matrices){matrices=[];byMat.set(mat,matrices);}
+    temp.position.set(x,y,z);temp.rotation.set(0,angle,0);temp.scale.set(w,h,d);
+    temp.updateMatrix();matrices.push(temp.matrix.clone());
+  }
+  function box(id,x,z,w,h,d,mat,y=h/2,solid=true){
+    batch(boxGeo,mat,x,y,z,w,h,d);
+    if(solid) obstacles.push(Object.freeze({id,minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2}));
+  }
+  function hash(x,z,salt){
+    let n=Math.imul(x+101,73856093)^Math.imul(z+103,19349663)^Math.imul(salt,83492791);
+    n=Math.imul(n^(n>>>16),0x45d9f3b);return (n^(n>>>16))>>>0;
+  }
+  for(let z=0;z<20;z++)for(let x=0;x<20;x++){
+    const r=hash(x,z,1)%100;
+    batch(tileGeo,floorMats[r<76?0:r<96?1:2],-114+x*12,-0.035,-114+z*12,1,1,1,(hash(x,z,2)%4)*Math.PI/2);
+  }
+  for(let i=0;i<4;i++){
+    const q=FACTORY_SECTORS[i];
+    const grid=new THREE.GridHelper(120,24,q.color,q.color);
+    grid.material.transparent=true;grid.material.opacity=0.10;grid.material.depthWrite=false;
+    grid.position.set(q.cx,0.012,q.cz);environment.add(grid);
+    const light=new THREE.PointLight(q.color,95,42,2);
+    light.position.set(q.cx,7,q.cz);environment.add(light);
+  }
+  let wallSerial=0;
+  function wall(axis,fixed,a,b,gate=false){
+    const count=gate?1:Math.ceil((b-a)/12);
+    for(let i=0;i<count;i++){
+      const len=(b-a)/count,t=a+(i+0.5)*len;
+      const x=axis==='x'?t:fixed,z=axis==='x'?fixed:t;
+      const q=factorySectorIndex(x,z),inside=fixed===0,mat=gate?gateMat:inside?steel:panelMats[q];
+      const w=axis==='x'?len:1.4,d=axis==='x'?1.4:len;
+      box('factory-wall-'+wallSerial++,x,z,w,10,d,mat);
+      if(inside){
+        for(const side of [-1,1]){
+          const nx=x+(axis==='z'?side*0.74:0),nz=z+(axis==='x'?side*0.74:0);
+          const tint=factorySectorIndex(nx,nz);
+          box('',nx,nz,axis==='x'?len:0.09,0.14,axis==='x'?0.09:len,neon[tint],3.8,false);
+        }
+      }else box('',x,z,axis==='x'?len:1.54,0.14,axis==='x'?1.54:len,neon[q],3.8,false);
+      box('',x,z,axis==='x'?len:1.64,0.24,axis==='x'?1.64:len,dark,9.5,false);
+    }
+  }
+  // North gate remains physically closed in this release.
+  wall('x',-119.3,-120,52);wall('x',-119.3,52,68,true);wall('x',-119.3,68,120);
+  wall('x',119.3,-120,120);wall('z',-119.3,-118.6,118.6);wall('z',119.3,-118.6,118.6);
+  for(const axis of ['x','z']){
+    wall(axis,0,-118.6,-68);wall(axis,0,-52,-0.7);
+    wall(axis,0,0.7,52);wall(axis,0,68,118.6);
+  }
+  box('factory-center',0,0,1.4,10,1.4,steel);
+  for(const axis of ['x','z'])for(const t of [-60,60]){
+    const x=axis==='x'?t:0,z=axis==='x'?0:t;
+    box('',x,z,axis==='x'?16:1.4,1,axis==='x'?1.4:16,steel,9.5,false);
+  }
+  // An on-foot-only room, with a 1.6-unit doorway facing south.
+  box('office-north',-94,-100,16,4,1,concrete);
+  box('office-west',-102,-93,1,4,14,concrete);
+  box('office-east',-86,-93,1,4,14,concrete);
+  box('office-south-a',-98.4,-86,7.2,4,1,concrete);
+  box('office-south-b',-89.6,-86,7.2,4,1,concrete);
+  for(let i=0;i<4;i++){
+    const q=FACTORY_SECTORS[i];
+    for(const [dx,dz,w,h,d] of [[-24,-12,8,3,5],[24,14,10,4,6],[-20,27,6,2.5,8],[27,-25,4,5,4]]){
+      box('equipment-'+wallSerial++,q.cx+dx,q.cz+dz,w,h,d,i===2?steel:concrete);
+      box('',q.cx+dx,q.cz+dz,w,0.1,d,neon[i],h+0.06,false);
+    }
+  }
+  // Roof and overhead support beams are above the playable clearance.
+  box('',0,0,240,0.5,240,dark,11.8,false);
+  for(let z=-108;z<=108;z+=24)box('',0,z,238,0.6,0.65,steel,11.1,false);
+  for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
+    const mesh=new THREE.InstancedMesh(geo,mat,matrices.length);
+    matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
+    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();environment.add(mesh);
+  }
+  return obstacles;
+}
 
 
 /* ===== Photon Racer: Sculpted Anti-Gravity Vehicle ===== */
@@ -2379,31 +2526,27 @@ let mobileBoostHeld = false;
 /* ===== Splash / Start (stable) ===== */
 function reallyRemove(el){ try{ el.style.display='none'; el.remove(); }catch{} }
 function beginGameOnce(){
-  if(started) return;
-
+  if(started)return;
   const selected=modeRegistry.get(modeSelect.value);
-  if(!selected) return;
-
+  if(!selected)return;
   worldManager.mount(selected.worldId);
-  if(selected.layerId) worldManager.mountLayer(selected.layerId);
+  if(selected.layerId)worldManager.mountLayer(selected.layerId);
   activeMode=selected;
-  resetDriveInput();
-  syncDriveControls();
+  resetDriveInput();syncDriveControls();
   cameraDirector.set(document.getElementById('viewSelect').value);
-
   started=true;
-  startOverlay.style.display='none';
-  reallyRemove(startOverlay);
+  startOverlay.style.display='none';reallyRemove(startOverlay);
+  if(selected.city)resetCity();else roundState='pre_round';
   audioStart();
-  roundState='pre_round';
 }
-btnStart.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); beginGameOnce(); });
+btnStart.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();beginGameOnce();});
 btnHow.addEventListener('click',()=>{
-  const hybrid=modeRegistry.get(modeSelect.value)?.drive==='hybrid';
-  alert((hybrid?
-    'A/D or arrows: hold to steer. Q/E: snap 90 degrees. On-screen SNAP buttons turn 90 degrees.':
-    'A/D or arrows: turn 90 degrees.')+
-    '\nShift/BOOST: accelerate. V: view. T: trail. Trap the Runner. First to three wins.');
+  const selected=modeRegistry.get(modeSelect.value);
+  if(selected?.city){
+    alert('Factory: W/S or Up/Down adjusts throttle. A/D steers, Q/E snaps 90°. SHIFT boosts moving ships. V changes view. G deploys energy barriers, T changes trail type. Stop, then F exits or enters the nearby ship. On foot: WASD moves, drag the view to look, SHIFT runs, M opens the map. Touch controls are available.');return;
+  }
+  const hybrid=selected?.drive==='hybrid';
+  alert((hybrid?'A/D or arrows: hold to steer. Q/E: snap 90 degrees. On-screen SNAP buttons turn 90 degrees.':'A/D or arrows: turn 90 degrees.')+'\nShift/BOOST: accelerate. V: view. T: trail. Trap the Runner. First to three wins.');
 });
 startOverlay.addEventListener('click', (e)=>{ if(e.target===startOverlay) beginGameOnce(); }, {passive:true});
 startOverlay.addEventListener('touchstart', (e)=>{ if(e.target===startOverlay){ e.preventDefault(); beginGameOnce(); } }, {passive:false});
@@ -2411,7 +2554,12 @@ startOverlay.addEventListener('touchstart', (e)=>{ if(e.target===startOverlay){ 
 /* ===== Pause / Fullscreen ===== */
 btnPause.onclick=()=>{ if(!started) return; paused=!paused; resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; };
 btnResume.onclick=()=>{ paused=false; pauseOverlay.style.display='none'; };
-btnRestart.onclick=()=>{ resetDriveInput(); youWins=aiWins=0; round=1; youWinsEl.textContent=0; aiWinsEl.textContent=0; roundEl.textContent=1; startRound(true); paused=false; pauseOverlay.style.display='none'; };
+btnRestart.onclick=()=>{
+  resetDriveInput();
+  if(activeMode.city)resetCity();
+  else{youWins=aiWins=0;round=1;youWinsEl.textContent=0;aiWinsEl.textContent=0;roundEl.textContent=1;startRound(true);}
+  paused=false;pauseOverlay.style.display='none';
+};
 btnFull.onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.(); };
 
 /* ===== CP1.2: Shared energy trail lifecycle ===== */
@@ -2516,9 +2664,8 @@ function addWallSegment(owner,a,b){
 }
 
 function flushTrail(ent){
-  if(ent._lastDrop){
-    addWallSegment(ent===player?'player':'ai',ent._lastDrop,ent.pos);
-  }
+  if(started&&activeMode.city&&!city.trailEnabled){ent._lastDrop=null;return;}
+  if(ent._lastDrop)addWallSegment(ent===player?'player':'ai',ent._lastDrop,ent.pos);
   ent._lastDrop=ent.pos.clone();
 }
 
@@ -2570,7 +2717,7 @@ function setTrailMode(ent,next){
 }
 
 function togglePlayerTrail(){
-  if(!started || paused ||
+  if(!started || paused || (activeMode.city&&city.walking) ||
      (roundState!=='playing' && roundState!=='pre_round')) return;
   setTrailMode(player,player.trailMode==='permanent'?'temporary':'permanent');
 }
@@ -2592,14 +2739,12 @@ function isHybridDrive(){
 }
 
 function resetDriveInput(){
-  keys.clear();
-  steeringPointers.clear();
-  boostPointer=null;
-  mobileBoostHeld=false;
+  keys.clear();steeringPointers.clear();boostPointer=null;mobileBoostHeld=false;
+  if(started&&activeMode.city){city.walkPointers.clear();city.lookPointer=null;}
 }
 
 function canDrive(){
-  return started && !paused && roundState==='playing' && player.alive;
+  return started && !paused && roundState==='playing' && player.alive && (!activeMode.city||!city.walking);
 }
 
 function makeSnapButton(anchor,side,label){
@@ -2702,7 +2847,7 @@ const MAX_BANK=0.22;
 function doTurn(ship,dir,force=false){
   if(dir!==-1 && dir!==1) return false;
   if(!ship.alive || ((paused || roundState!=='playing') && !force)) return false;
-  if(ship.distSinceTurn<MIN_TRAVEL_BETWEEN_TURNS && !force) return false;
+  if(ship.distSinceTurn<MIN_TRAVEL_BETWEEN_TURNS && !force && !activeMode.city) return false;
   if(ship.turnCD>0 && !force) return false;
   if(ship.lastTurnSide===dir && ship._repeatTimer>0 && !force) return false;
 
@@ -3018,6 +3163,7 @@ const cameraDirector=(()=>{
   }
 
   function toggle(){
+    if(started&&activeMode.city&&city.walking)return;
     set(mode==='first'?'third':'first');
   }
 
@@ -3072,29 +3218,52 @@ addEventListener('resize',resize); resize();
 /* ===== Radar (persistent trails) ===== */
 const RADAR = { sizeIndex: 0, sizes: [140, 160, 200], maxSeg: 5000 };
 function drawRadar(){
-  const s = radarCanvas.width, ctx = radarCtx;
+  const inCity=started && activeMode.city;
+  if(inCity && city.walking && !city.mapOpen)return;
+  const full=inCity && city.walking && city.mapOpen;
+  const q=inCity?citySector():null;
+  const color=q?q.color:'#00e0ff';
+  const size=full?280:140;
+  if(inCity && radarCanvas.width!==size)radarCanvas.width=radarCanvas.height=size;
+  const s=radarCanvas.width,ctx=radarCtx;
+  if(inCity){
+    const title=document.querySelector('.radarTitle');
+    const name=full?'FACTORY MAP':q.id+' / '+q.name;
+    if(title.textContent!==name||city.radarColor!==color){
+      cityText(title,name);city.radarColor=color;
+      document.getElementById('radarWrap').style.borderTopColor=color;radarCanvas.style.borderColor=color;
+      const legend=document.querySelector('.radarLegend span:last-child');
+      cityText(legend,city.walking?'● PARKED':'● SHIP');legend.style.color=city.walking?'#ffcf70':'#ff42c8';
+    }
+  }
   ctx.clearRect(0,0,s,s);
-  ctx.fillStyle = 'rgba(5,10,18,0.85)'; ctx.fillRect(0,0,s,s);
-  ctx.save(); ctx.globalAlpha = 0.35; ctx.strokeStyle = '#00e0ff'; ctx.lineWidth = 1;
-  const cells = 8;
+  ctx.fillStyle='rgba(5,10,18,0.85)';ctx.fillRect(0,0,s,s);
+  ctx.save();ctx.globalAlpha=0.35;ctx.strokeStyle=color;ctx.lineWidth=1;
+  const cells=full?16:8;
   for(let i=1;i<cells;i++){
-    const x = (i/cells)*s;
-    ctx.beginPath(); ctx.moveTo(x,0); ctx.lineTo(x,s); ctx.stroke();
-    ctx.beginPath(); ctx.moveTo(0,x); ctx.lineTo(s,x); ctx.stroke();
+    const x=(i/cells)*s;
+    ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,s);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,x);ctx.lineTo(s,x);ctx.stroke();
   }
   ctx.restore();
-  ctx.strokeStyle = 'rgba(0,224,255,0.8)'; ctx.lineWidth = 2; ctx.strokeRect(1,1,s-2,s-2);
-
-  const half = ARENA.half;
-  const WX = x => ( (x + half) / (2*half) ) * s;
-  const WZ = z => ( (z + half) / (2*half) ) * s;
-  ctx.save();
-  ctx.fillStyle='rgba(255,181,78,0.62)';
+  ctx.strokeStyle=inCity?color:'rgba(0,224,255,0.8)';ctx.lineWidth=2;ctx.strokeRect(1,1,s-2,s-2);
+  const half=inCity&&!full?60:ARENA.half;
+  const cx=inCity&&!full?q.cx:0,cz=inCity&&!full?q.cz:0;
+  const WX=x=>((x-cx+half)/(2*half))*s;
+  const WZ=z=>((z-cz+half)/(2*half))*s;
+  if(full){
+    for(const sector of FACTORY_SECTORS){
+      ctx.strokeStyle=sector.color;ctx.lineWidth=2;
+      ctx.strokeRect(WX(sector.cx-60)+1,WZ(sector.cz-60)+1,s/2-2,s/2-2);
+      ctx.font='11px sans-serif';ctx.fillStyle=sector.color;
+      ctx.fillText(sector.id,WX(sector.cx-60)+7,WZ(sector.cz-60)+14);
+    }
+  }
+  ctx.save();ctx.fillStyle='rgba(255,181,78,0.62)';
   for(const o of worldManager.obstacles){
     ctx.fillRect(WX(o.minX),WZ(o.minZ),Math.max(1,WX(o.maxX)-WX(o.minX)),Math.max(1,WZ(o.maxZ)-WZ(o.minZ)));
   }
   ctx.restore();
-
   function drawTrail(list,owner){
     const start=Math.max(0,list.length-RADAR.maxSeg);
     ctx.lineWidth=2;
@@ -3114,16 +3283,19 @@ function drawRadar(){
   drawTrail(player.walls,'player');
   drawTrail(ai.walls,'ai');
 
-  function drawBlip(ent, color){
-    const x = WX(ent.pos.x), z = WZ(ent.pos.z);
-    ctx.fillStyle = color; ctx.strokeStyle = 'white'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(x,z,5,0,Math.PI*2); ctx.fill(); ctx.stroke();
-    const tipX = WX(ent.pos.x + ent.dir.x*4);
-    const tipZ = WZ(ent.pos.z + ent.dir.z*4);
-    ctx.strokeStyle = color; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x,z); ctx.lineTo(tipX,tipZ); ctx.stroke();
+  function drawBlip(ent,color){
+    const x=WX(ent.pos.x),z=WZ(ent.pos.z);
+    if(inCity&&(x<0||x>s||z<0||z>s))return;
+    ctx.fillStyle=color;ctx.strokeStyle='white';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(x,z,5,0,Math.PI*2);ctx.fill();ctx.stroke();
+    const tipX=WX(ent.pos.x+ent.dir.x*4),tipZ=WZ(ent.pos.z+ent.dir.z*4);
+    ctx.strokeStyle=color;ctx.lineWidth=2;
+    ctx.beginPath();ctx.moveTo(x,z);ctx.lineTo(tipX,tipZ);ctx.stroke();
   }
-  drawBlip(player,'#00f0ff'); drawBlip(ai,'#ff3ad2');
+  if(inCity&&city.walking){
+    drawBlip(player,'#ffcf70');drawBlip({pos:city.walkPos,dir:city.walkDir},'#00f0ff');
+  }else drawBlip(player,'#00f0ff');
+  drawBlip(ai,'#ff3ad2');
 }
 
 /* ===== Round control ===== */
@@ -3254,49 +3426,234 @@ function updateClassic(dt){
   }
 }
 
+/* ===== CP2.8.1: Shared factory exploration state ===== */
+const FACTORY_SECTORS=[
+  {id:'Q1',name:'PRODUCTION',color:'#00d7ed',cx:-60,cz:-60},
+  {id:'Q2',name:'ASSEMBLY',color:'#ee48bf',cx:60,cz:-60},
+  {id:'Q3',name:'POWER SYSTEMS',color:'#27d899',cx:-60,cz:60},
+  {id:'Q4',name:'SHIPPING',color:'#f2b64d',cx:60,cz:60}
+];
+function factorySectorIndex(x,z){return (z>=0?2:0)+(x>=0?1:0);}
+const city={walking:false,mapOpen:false,trailEnabled:false,throttle:0,
+  walkPos:new THREE.Vector3(),walkDir:new THREE.Vector3(1,0,0),yaw:Math.PI/2,pitch:0,
+  walkPointers:new Map(),lookPointer:null,impactCD:0,lastBarCount:-1};
+const cityHost=document.getElementById('host');
+const cityActions=document.createElement('div');
+cityActions.id='cityActions';
+cityActions.innerHTML='<div id="citySector" class="instrumentLabel"></div><div class="cityActionRow"><button class="btn" id="cityAccess" type="button">EXIT SHIP</button><button class="btn" id="cityDeploy" type="button">TRAIL OFF</button><button class="btn" id="cityMap" type="button">MAP</button></div><div id="cityNotice"></div>';
+cityHost.appendChild(cityActions);
+const throttle=document.createElement('input');
+throttle.id='cityThrottle';throttle.type='range';throttle.min='0';throttle.max='100';throttle.step='1';throttle.value='0';throttle.setAttribute('aria-label','Cruising throttle');
+document.getElementById('velocityPanel').appendChild(throttle);
+const walkerHud=document.createElement('div');walkerHud.id='walkerHud';
+walkerHud.innerHTML='<div id="walkerCrosshair" aria-hidden="true">+</div><div id="walkerControls"><button class="btn" data-walk="KeyW" aria-label="Walk forward">▲</button><button class="btn" data-walk="KeyA" aria-label="Strafe left">◀</button><button class="btn" data-walk="KeyS" aria-label="Walk backward">▼</button><button class="btn" data-walk="KeyD" aria-label="Strafe right">▶</button><button class="btn" data-walk="ShiftLeft">RUN</button></div><div id="walkerStatus" class="instrument"><div class="instrumentLabel">PERSONAL SYSTEMS</div><strong>ON FOOT / UNARMED</strong><div id="walkerRange"></div><div>Drag view to look</div></div>';
+cityHost.appendChild(walkerHud);
+const cityAccess=document.getElementById('cityAccess'),cityDeploy=document.getElementById('cityDeploy'),cityMap=document.getElementById('cityMap');
+const cityNotice=document.getElementById('cityNotice');
+function cityReady(){return started && activeMode.city && !paused;}
+function cityText(el,value){if(el.textContent!==value)el.textContent=value;}
+function cityTell(message){cityText(cityNotice,message);}
+function citySector(){const p=city.walking?city.walkPos:player.pos;return FACTORY_SECTORS[factorySectorIndex(p.x,p.z)];}
+function citySyncHud(){
+  cityHost.classList.toggle('cityWalking',city.walking);
+  cityHost.classList.toggle('cityMapOpen',city.walking && city.mapOpen);
+  cityText(cityAccess,city.walking?'ENTER SHIP':'EXIT SHIP');
+  cityText(cityDeploy,city.trailEnabled?'TRAIL ON':'TRAIL OFF');
+  cityText(cityMap,city.mapOpen?'CLOSE MAP':'MAP');
+  const requested=String(Math.round(city.throttle*100));
+  if(throttle.value!==requested)throttle.value=requested;
+  const q=citySector(),label=document.getElementById('citySector');
+  if(label.textContent!==q.id+' / '+q.name){label.textContent=q.id+' / '+q.name;label.style.color=q.color;}
+  if(city.walking)cityText(document.getElementById('walkerRange'),'PARKED SHIP '+city.walkPos.distanceTo(player.pos).toFixed(1)+' u');
+}
+function cityStaticClear(a,b,pad){
+  const limit=ARENA.half-pad;
+  if(Math.abs(b.x)>=limit||Math.abs(b.z)>=limit)return false;
+  const minX=Math.min(a.x,b.x)-pad,maxX=Math.max(a.x,b.x)+pad;
+  const minZ=Math.min(a.z,b.z)-pad,maxZ=Math.max(a.z,b.z)+pad;
+  return !worldManager.obstacles.some(o=>o.maxX>=minX&&o.minX<=maxX&&o.maxZ>=minZ&&o.minZ<=maxZ&&segmentHitsObstacle(a,b,o,pad));
+}
+function cityShipClear(a,b,ent,pad){
+  const dx=b.x-a.x,dz=b.z-a.z,len=dx*dx+dz*dz;
+  const t=len>0?THREE.MathUtils.clamp(((ent.pos.x-a.x)*dx+(ent.pos.z-a.z)*dz)/len,0,1):0;
+  return Math.hypot(a.x+t*dx-ent.pos.x,a.z+t*dz-ent.pos.z)>2.05+pad;
+}
+function cityTrailClear(a,b,pad){
+  return !allLogicalSegments().some(s=>s.expiresAt>trailClockMs && segSegMinDist2D(a,b,s.a,s.b)<=s.halfWidth+pad);
+}
+function citySetWalking(value){
+  city.walking=value;city.mapOpen=false;resetDriveInput();city.throttle=0;player.speed=0;player.boost=1;player.bank=0;
+  player.ship.visible=value || cameraDirector.mode==='third';
+  document.getElementById('cockpit').style.display=value?'none':cameraDirector.mode==='third'?'none':'';
+  if(value){camera.fov=76;camera.updateProjectionMatrix();trailChaseFade.value=0;}
+  else cameraDirector.set(cameraDirector.mode);
+  citySyncHud();updateCityCamera();
+}
+function cityAccessShip(){
+  if(!cityReady())return;
+  if(city.walking){
+    const approach=city.walkPos.clone().sub(player.pos).normalize().multiplyScalar(2.2).add(player.pos);
+    if(city.walkPos.distanceTo(player.pos)>5 || !cityStaticClear(city.walkPos,player.pos,0.25)||!cityShipClear(city.walkPos,player.pos,ai,0.25)||!cityTrailClear(city.walkPos,approach,0.25)){
+      cityTell('Approach your parked ship.');return;
+    }
+    if(city.trailEnabled)player._lastDrop=player.pos.clone();
+    citySetWalking(false);cityTell('Ship control restored.');return;
+  }
+  if(player.speed>0.05 || city.throttle>0.001){cityTell('Reduce throttle to zero before exiting.');return;}
+  const side=new THREE.Vector3(-player.dir.z,0,player.dir.x);
+  for(const dir of [side,side.clone().negate(),player.dir,player.dir.clone().negate()]){
+    const p=player.pos.clone().addScaledVector(dir,3.2);
+    const edge=player.pos.clone().addScaledVector(dir,2.2);
+    if(!cityStaticClear(player.pos,p,0.4)||!cityShipClear(player.pos,p,ai,0.4)||!cityTrailClear(edge,p,0.4))continue;
+    if(city.trailEnabled)flushTrail(player);
+    city.walkPos.copy(p);city.yaw=Math.atan2(player.dir.x,player.dir.z);city.pitch=0;
+    city.walkDir.copy(player.dir);citySetWalking(true);cityTell('Ship parked. Explore on foot.');return;
+  }
+  cityTell('No safe exit space. Move the ship.');
+}
+function cityToggleTrail(){
+  if(!cityReady()||city.walking)return;
+  if(city.trailEnabled)flushTrail(player);
+  city.trailEnabled=!city.trailEnabled;
+  player._lastDrop=city.trailEnabled?player.pos.clone():null;
+  citySyncHud();cityTell(city.trailEnabled?'Energy barrier armed.':'Energy barrier off.');
+}
+function cityToggleMap(){
+  if(!cityReady()||!city.walking)return;
+  city.mapOpen=!city.mapOpen;resetDriveInput();citySyncHud();
+}
+cityAccess.addEventListener('click',cityAccessShip);cityDeploy.addEventListener('click',cityToggleTrail);cityMap.addEventListener('click',cityToggleMap);
+throttle.addEventListener('input',()=>{if(cityReady()&&!city.walking)city.throttle=Number(throttle.value)/100;});
+for(const button of walkerHud.querySelectorAll('[data-walk]')){
+  button.addEventListener('pointerdown',e=>{
+    if(!cityReady()||!city.walking||city.mapOpen||e.button!==0)return;
+    e.preventDefault();city.walkPointers.set(e.pointerId,button.dataset.walk);button.setPointerCapture(e.pointerId);
+  });
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,e=>city.walkPointers.delete(e.pointerId));
+}
+canvas.addEventListener('pointerdown',e=>{
+  if(!cityReady()||!city.walking||city.mapOpen||city.lookPointer!==null||e.button!==0)return;
+  city.lookPointer=e.pointerId;city.lookX=e.clientX;city.lookY=e.clientY;canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{
+  if(city.lookPointer!==e.pointerId||!cityReady()||!city.walking||city.mapOpen)return;
+  city.yaw-=(e.clientX-city.lookX)*0.004;
+  city.pitch=THREE.MathUtils.clamp(city.pitch-(e.clientY-city.lookY)*0.004,-1.2,1.2);
+  city.lookX=e.clientX;city.lookY=e.clientY;
+});
+for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(city.lookPointer===e.pointerId)city.lookPointer=null;});
+window.addEventListener('keydown',e=>{
+  if(!cityReady()||e.ctrlKey||e.altKey||e.metaKey)return;
+  if(['KeyW','KeyS','ArrowUp','ArrowDown'].includes(e.code)){e.preventDefault();keys.add(e.code);}
+  if(e.repeat)return;
+  if(e.code==='KeyF'){e.preventDefault();cityAccessShip();}
+  if(e.code==='KeyM'){e.preventDefault();cityToggleMap();}
+  if(e.code==='KeyG'){e.preventDefault();cityToggleTrail();}
+});
+function updateCityCamera(){
+  updateShipVisual(player);updateShipVisual(ai);
+  if(city.walking){
+    city.walkDir.set(Math.sin(city.yaw),0,Math.cos(city.yaw));
+    camera.position.copy(city.walkPos).add(new THREE.Vector3(0,1.65,0));
+    const look=new THREE.Vector3(city.walkDir.x*Math.cos(city.pitch),Math.sin(city.pitch),city.walkDir.z*Math.cos(city.pitch));
+    camera.lookAt(camera.position.clone().add(look));return;
+  }
+  cameraDirector.update();
+  if(cameraDirector.mode==='first'){
+    camera.position.copy(player.pos).add(new THREE.Vector3(0,1.0,0));
+    camera.lookAt(camera.position.clone().addScaledVector(player.dir,20));return;
+  }
+  const target=camera.position.clone(),anchor=player.pos.clone().add(new THREE.Vector3(0,0.6,0));
+  if(!cityStaticClear(anchor,target,0.25)){
+    let low=0,high=1;
+    for(let i=0;i<10;i++){
+      const t=(low+high)/2,p=anchor.clone().lerp(target,t);
+      if(cityStaticClear(anchor,p,0.25))low=t;else high=t;
+    }
+    camera.position.copy(anchor.clone().lerp(target,low*0.92));
+    camera.lookAt(anchor.clone().addScaledVector(player.dir,3));
+  }
+}
+function resetCity(){
+  clearWalls();resetDriveInput();city.walking=false;city.mapOpen=false;city.trailEnabled=false;city.throttle=0;city.impactCD=0;
+  player.pos.set(-60,ARENA.y,-60);player.dir.set(1,0,0);player.speed=0;player.boost=1;player.bank=0;player.alive=true;
+  player.distSinceTurn=0;player.turnCD=0;player._repeatTimer=0;player._snapFrame=false;player.lastTurnSide=0;player.trailMode='permanent';
+  ai.pos.set(-60,ARENA.y,-72);ai.dir.set(1,0,0);ai.speed=0;ai.boost=1;ai.bank=0;ai.alive=true;
+  roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
+  btnRestart.textContent='Restart Exploration';cityTell('W/S or throttle: speed. Stop to exit.');
+}
+function updateCity(dt){
+  if(!started||paused)return;
+  trailClockMs+=dt*1000;updateTrailLifetimes();city.impactCD=Math.max(0,city.impactCD-dt);
+  const held=key=>keys.has(key)||[...city.walkPointers.values()].includes(key);
+  if(city.walking){
+    if(!city.mapOpen){
+      city.yaw+=(Number(held('ArrowLeft'))-Number(held('ArrowRight')))*1.7*dt;
+      const forward=new THREE.Vector3(Math.sin(city.yaw),0,Math.cos(city.yaw));
+      const right=new THREE.Vector3(-forward.z,0,forward.x);
+      const move=forward.multiplyScalar(Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown')))
+        .addScaledVector(right,Number(held('KeyD'))-Number(held('KeyA')));
+      if(move.lengthSq()>0){
+        move.normalize().multiplyScalar((held('ShiftLeft')||held('ShiftRight')?7:3.5)*dt);
+        const a=city.walkPos.clone(),b=a.clone().add(move);
+        if(cityStaticClear(a,b,0.35)&&cityShipClear(a,b,player,0.35)&&cityShipClear(a,b,ai,0.35)&&cityTrailClear(a,b,0.35))city.walkPos.copy(b);
+      }
+    }
+  }else{
+    const brake=held('KeyS')||held('ArrowDown');
+    const accel=held('KeyW')||held('ArrowUp');
+    city.throttle=THREE.MathUtils.clamp(city.throttle+(Number(accel&&!brake)-Number(brake))*0.7*dt,0,1);
+    const boosting=!brake&&(held('ShiftLeft')||held('ShiftRight')||mobileBoostHeld);
+    updateHybridBoost(boosting,dt);
+    const desired=26*city.throttle,delta=desired-player.speed;
+    player.speed+=Math.sign(delta)*Math.min(Math.abs(delta),(delta<0?32:16)*dt);
+    player.turnCD=Math.max(0,player.turnCD-dt);player._repeatTimer=Math.max(0,player._repeatTimer-dt);
+    applyHybridSteering(dt);
+    const a=player.pos.clone(),b=a.clone().addScaledVector(player.dir,player.speed*player.boost*dt);
+    if(a.distanceToSquared(b)>1e-8){
+      if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&!sweptHitsAnyWall(a,b,'player',trailClockMs)){
+        player.pos.copy(b);player.distSinceTurn+=a.distanceTo(b);
+        if(city.trailEnabled)dropTrailVisual(player,a,b);
+      }else{
+        city.throttle=0;player.speed=0;player.boost=1;
+        if(city.impactCD===0){sfxCollision();city.impactCD=0.5;cityTell('Obstacle — propulsion stopped.');}
+      }
+    }
+    if(city.trailEnabled&&player.speed===0&&player._lastDrop&&player._lastDrop.distanceTo(player.pos)>0.01)flushTrail(player);
+    const ratio=player.speed*player.boost/26;
+    cityText(spdEl,ratio.toFixed(2)+'x');
+    document.getElementById('velocityPanel').classList.toggle('boosting',ratio>1);
+    document.getElementById('propulsionPanel').classList.toggle('boosting',ratio>1);
+    cityText(document.getElementById('boostState'),player.speed<0.05?'HOVER':ratio>1?'BOOST':ratio<0.35?'PRECISION':'CRUISE');
+    const lit=Math.ceil(ratio/1.8*12);
+    if(lit!==city.lastBarCount){
+      city.lastBarCount=lit;
+      document.querySelectorAll('.velocityBars i').forEach((bar,i)=>{bar.style.background=i<lit?(i>=7?'#ffbb55':'#0edcf3'):'#263c4b';bar.style.boxShadow='none';});
+    }
+  }
+  updateCityCamera();citySyncHud();setHumFreq();
+}
+
 /* ===== Game-mode registry ===== */
 const modeRegistry=new Map([
-  ['classic',{
-    title:'Classic Arena',
-    worldId:'classic',
-    drive:'classic',
-    update:updateClassic,
-    radar:drawRadar
-  }],
-  ['dynamics',{
-    title:'Dynamics Test Arena',
-    worldId:'classic',
-    layerId:'industrial-test',
-    drive:'hybrid',
-    update:updateClassic,
-    radar:drawRadar
-  }]
+  ['classic',{title:'Classic Arena',worldId:'classic',drive:'classic',update:updateClassic,radar:drawRadar}],
+  ['dynamics',{title:'Dynamics Test Arena',worldId:'classic',layerId:'industrial-test',drive:'hybrid',update:updateClassic,radar:drawRadar}],
+  ['city',{title:'Photon City — Industrial Complex',worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}]
 ]);
-
 let activeMode=modeRegistry.get('classic');
 const modeSelect=document.getElementById('modeSelect');
-
 for(const [id,mode] of modeRegistry){
-  const option=document.createElement('option');
-  option.value=id;
-  option.textContent=mode.title;
-  modeSelect.appendChild(option);
+  const option=document.createElement('option');option.value=id;option.textContent=mode.title;modeSelect.appendChild(option);
 }
-
 function syncLaunchDriveInfo(){
-  const hybrid=modeRegistry.get(modeSelect.value)?.drive==='hybrid';
-  const info=document.querySelector('.modeDescription');
-  const controls=document.querySelector('.launchControls');
-  if(info) info.textContent=hybrid?
-    'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':
-    'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
-  if(controls) controls.textContent=hybrid?
-    'A/D or arrows: steer · Q/E: snap 90° · SHIFT/BOOST · V: view · T: trail':
-    'A/D or arrows: turn 90° · SHIFT/BOOST · V: view · T: trail';
+  const selected=modeRegistry.get(modeSelect.value),hybrid=selected?.drive==='hybrid';
+  const info=document.querySelector('.modeDescription'),controls=document.querySelector('.launchControls');
+  if(info)info.textContent=selected?.city?'PHOTON CITY / INDUSTRIAL COMPLEX — Drive, park and explore the factory.':hybrid?'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
+  if(controls)controls.textContent=selected?.city?'W/S: throttle · A/D: steer · Q/E: snap · F: exit/enter · M: personal map':hybrid?'A/D or arrows: steer · Q/E: snap 90° · SHIFT/BOOST · V: view · T: trail':'A/D or arrows: turn 90° · SHIFT/BOOST · V: view · T: trail';
+  btnStart.textContent=selected?.city?'ENTER FACTORY':'START MATCH';
 }
 modeSelect.addEventListener('change',syncLaunchDriveInfo);
-syncLaunchDriveInfo();
-syncDriveControls();
+syncLaunchDriveInfo();syncDriveControls();
 
 /* ===== Frame diagnostics: measured, not estimated ===== */
 const performancePanel=document.getElementById('performancePanel');
