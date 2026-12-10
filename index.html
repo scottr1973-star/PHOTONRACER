@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
-<title>Photon Racer — First-Person Neon + Radar (EVASION AI • Solid Trails)</title>
+<title>Photon Racer — Futuristic Racing and Survival</title>
 
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#060910">
@@ -24,80 +24,1004 @@
   #host{position:fixed;inset:0;overflow:hidden}
   canvas.webgl{display:block;width:100%;height:100%;touch-action:none}
 
-  #hudTop{position:absolute;left:12px;top:12px;display:flex;gap:10px;z-index:60;pointer-events:none}
-  .pill{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.12);
-        border-radius:999px;padding:6px 10px;font-weight:800;backdrop-filter:blur(3px)}
-  #topRight{position:absolute;right:10px;top:10px;display:flex;gap:8px;z-index:60}
-  .btn{appearance:none;border:0;border-radius:12px;padding:8px 12px;background:rgba(255,255,255,.12);
-       color:var(--fg);font-weight:800;cursor:pointer;backdrop-filter:blur(3px);
-       /* Fix: Prevent text selection */
-       -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;}
-  .btn:active{transform:scale(.98)}
+  /* ===== Photon Racer Professional HUD ===== */
 
-  #cockpit{position:absolute;inset:0;pointer-events:none;z-index:50}
-  #cockpit svg{width:100%;height:100%}
-  .ck{fill:none;stroke:var(--hud);stroke-width:2.5;opacity:.85;filter:drop-shadow(0 0 6px rgba(0,224,255,.6))}
-  .reticle{stroke-width:1.6;opacity:.9}
+  .instrument{
+    box-sizing:border-box;
+    background:
+      linear-gradient(
+        155deg,
+        rgba(32,49,63,.97),
+        rgba(13,23,34,.98) 45%,
+        rgba(5,12,20,.98)
+      );
+    border:1px solid #3c596d;
+    border-radius:5px;
+    box-shadow:
+      inset 0 1px 0 rgba(174,213,231,.24),
+      inset 0 -2px 0 rgba(0,0,0,.35),
+      0 5px 16px rgba(0,0,0,.42);
+    padding:10px 12px;
+  }
 
-  .overlay{position:absolute;inset:0;display:grid;place-items:center;background:rgba(0,0,0,.55);
-           backdrop-filter:blur(6px);z-index:9999;pointer-events:auto}
-  .card{background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.12);
-        border-radius:16px;padding:20px 24px;text-align:center;max-width:560px}
-  .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+  .instrumentLabel{
+    color:#9ab4c5;
+    font-size:9px;
+    font-weight:700;
+    letter-spacing:1.5px;
+    line-height:1.3;
+    white-space:nowrap;
+  }
 
-  #mobileControls{position:absolute;inset:0;pointer-events:none;z-index:70}
-  
-  #turnBtns{position:absolute;left:10px;bottom:10px;display:flex;gap:10px;pointer-events:auto}
-  
-  #rightMobileBtns{
+  /* ===== Upper HUD ===== */
+
+  #hudTop{
     position:absolute;
-    right:10px;
-    bottom:10px;
+    top:18px;
+    top:max(18px,env(safe-area-inset-top));
+    left:15px;
+    right:15px;
+    display:grid;
+    grid-template-columns:1fr auto 1fr;
+    align-items:start;
+    gap:8px;
+    z-index:60;
+    pointer-events:none;
+  }
+
+  .identity{
+    grid-column:1;
+    justify-self:start;
+    border-left:3px solid #00d6ec;
+    min-width:125px;
+  }
+
+  .gameBrand{
+    color:#e0f5ff;
+    font-weight:900;
+    font-size:13px;
+    letter-spacing:1.4px;
+    white-space:nowrap;
+  }
+
+  .gameBrand span{
+    color:#25cce0;
+  }
+
+  .roundReading{
+    color:#8fa9b8;
+    font-size:9px;
+    font-weight:700;
+    letter-spacing:2px;
+    margin-top:7px;
+  }
+
+  .roundReading strong{
+    color:#ffffff;
+    font-size:16px;
+    margin-left:6px;
+    font-variant-numeric:tabular-nums;
+  }
+
+  .scoreboard{
+    grid-column:2;
     display:flex;
-    flex-direction:column;
-    gap:10px;
+    align-items:center;
+    justify-content:center;
+    gap:16px;
+    padding:8px 18px;
+    text-align:center;
+    border-top:2px solid #688494;
+  }
+
+  .scorePlayer{
+    min-width:48px;
+    color:#00e4f5;
+  }
+
+  .scoreOpponent{
+    min-width:48px;
+    color:#ff42c8;
+  }
+
+  .scorePlayer .instrumentLabel{
+    color:#00e4f5;
+  }
+
+  .scoreOpponent .instrumentLabel{
+    color:#ff42c8;
+  }
+
+  .scoreboard strong{
+    display:block;
+    font-size:29px;
+    line-height:32px;
+    font-weight:900;
+    font-variant-numeric:tabular-nums;
+  }
+
+  .scorePlayer strong{
+    text-shadow:0 0 10px #00e4f54d;
+  }
+
+  .scoreOpponent strong{
+    text-shadow:0 0 10px #ff42c84d;
+  }
+
+  .scoreVersus{
+    color:#7893a5;
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:1px;
+  }
+
+  /* ===== Common buttons ===== */
+
+  .btn,
+  .round,
+  #btnBoost{
+    appearance:none;
+    box-sizing:border-box;
+    border:1px solid #526e80;
+    border-radius:5px;
+    color:#d9f5ff;
+    background:
+      linear-gradient(
+        180deg,
+        #3c5364 0%,
+        #2a3e4f 40%,
+        #172735 100%
+      );
+    box-shadow:
+      inset 0 1px 0 rgba(255,255,255,.15),
+      inset 0 -2px 0 rgba(0,0,0,.3),
+      0 3px 6px rgba(0,0,0,.4);
+    font-family:inherit;
+    font-weight:800;
+    cursor:pointer;
+    touch-action:none;
+    -webkit-user-select:none;
+    user-select:none;
+    -webkit-touch-callout:none;
+    -webkit-tap-highlight-color:transparent;
+  }
+
+  .btn{
+    min-height:38px;
+    padding:8px 14px;
+  }
+
+  .btn:active,
+  .round:active,
+  #btnBoost:active{
+    transform:translateY(1px);
+    filter:brightness(1.25);
+    box-shadow:
+      inset 0 2px 5px rgba(0,0,0,.4);
+  }
+
+  .btn:focus-visible,
+  .round:focus-visible,
+  #btnBoost:focus-visible{
+    outline:2px solid #00e0ff;
+    outline-offset:2px;
+  }
+
+  #topRight{
+    position:absolute;
+    top:18px;
+    top:max(18px,env(safe-area-inset-top));
+    right:15px;
+    display:flex;
+    gap:7px;
+    z-index:65;
+  }
+
+  .hudAction{
+    width:42px;
+    height:42px;
+    display:grid;
+    place-items:center;
+    padding:8px;
+  }
+
+  .hudAction svg{
+    width:22px;
+    height:22px;
+    display:block;
+  }
+
+  /* ===== Cockpit framing ===== */
+
+  #cockpit{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:50;
+  }
+
+  #cockpit svg{
+    width:100%;
+    height:100%;
+    display:block;
+  }
+
+  /* ===== Start and pause overlays ===== */
+
+  .overlay{
+    position:absolute;
+    inset:0;
+    display:grid;
+    place-items:center;
+    padding:12px;
+    box-sizing:border-box;
+    background:rgba(2,7,13,.76);
+    backdrop-filter:blur(6px);
+    z-index:9999;
     pointer-events:auto;
   }
 
-  .round{width:72px;height:72px;border-radius:999px;border:0;background:rgba(255,255,255,.12);color:var(--fg);
-         font-weight:900;letter-spacing:.6px;box-shadow:0 6px 14px rgba(0,0,0,.35);
-         /* Fix: Prevent text selection */
-         -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;}
-  #btnLeft::before{content:"⟲";font-size:30px}
-  #btnRight::before{content:"⟳";font-size:30px}
-  
-  #btnBoost{
-    width:64px;
-    height:64px;
-    border-radius:999px;border:0;
-    background:linear-gradient(180deg,#ffd35a,#ff9e3d);
-    color:#081017;font-weight:900;letter-spacing:.6px;pointer-events:auto;
-    /* Fix: Prevent text selection highlighting */
-    -webkit-user-select: none;
-    user-select: none;
-    -webkit-touch-callout: none;
+  .card{
+    box-sizing:border-box;
+    width:min(100%,560px);
+    max-height:95%;
+    overflow:auto;
+    background:
+      linear-gradient(
+        155deg,
+        #233746,
+        #101c29 40%,
+        #080f18
+      );
+    border:1px solid #547486;
+    border-top:3px solid #16bfd6;
+    border-radius:8px;
+    padding:24px 28px;
+    text-align:center;
+    box-shadow:
+      inset 0 1px 0 #ffffff20,
+      0 15px 60px #0009;
   }
 
-  #banner{
-    position:absolute;left:50%;top:14%;transform:translateX(-50%);
-    background:var(--banner);border:1px solid rgba(255,255,255,.15);
-    border-radius:12px;padding:10px 14px;font-weight:900;letter-spacing:.6px;
-    z-index:80;display:none;text-align:center;min-width:220px
+  .card h1{
+    margin:0 0 16px;
+    color:#e0f7ff;
+    font-size:clamp(23px,5vw,34px);
+    font-weight:900;
+    letter-spacing:3px;
+    text-shadow:0 0 16px #00dfff40;
   }
-  #banner.win{color:var(--win)} #banner.lose{color:var(--lose)} #banner.info{color:#bde0ff}
+
+  .card h2{
+    color:#e0f7ff;
+    text-transform:uppercase;
+    letter-spacing:3px;
+  }
+
+  .card p{
+    color:#b9ccda;
+    line-height:1.6;
+  }
+
+  .row{
+    display:flex;
+    gap:10px;
+    justify-content:center;
+    flex-wrap:wrap;
+  }
+
+  /* ===== Lower dashboard ===== */
+
+  #mobileControls{
+    position:absolute;
+    inset:0;
+    pointer-events:none;
+    z-index:70;
+  }
+
+  #turnBtns,
+  #rightMobileBtns{
+    position:absolute;
+    bottom:15px;
+    bottom:max(15px,env(safe-area-inset-bottom));
+    width:150px;
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    pointer-events:none;
+  }
+
+  #turnBtns{
+    left:15px;
+    left:max(15px,env(safe-area-inset-left));
+  }
+
+  #rightMobileBtns{
+    right:15px;
+    right:max(15px,env(safe-area-inset-right));
+  }
+
+  .velocity{
+    border-left:3px solid #00d6ec;
+  }
+
+  .velocityReading{
+    color:#dcfaff;
+    font-size:36px;
+    line-height:48px;
+    font-weight:900;
+    letter-spacing:1px;
+    font-variant-numeric:tabular-nums;
+    text-shadow:0 0 10px #00d7ff40;
+  }
+
+  .velocityBars{
+    display:flex;
+    gap:3px;
+    height:7px;
+    padding:0 2px 2px;
+  }
+
+  .velocityBars i{
+    display:block;
+    flex:1;
+    background:#263c4b;
+    transform:skew(-12deg);
+    border-radius:1px;
+    transition:background .12s ease;
+  }
+
+  .velocityBars i:nth-child(-n+7){
+    background:#0edcf3;
+    box-shadow:0 0 4px #0edcf355;
+  }
+
+  .velocity.boosting
+  .velocityBars i:nth-child(n+8){
+    background:#ffbb55;
+    box-shadow:0 0 5px #ffbb5566;
+  }
+
+  .velocity.boosting .velocityReading{
+    color:#ffcf78;
+    text-shadow:0 0 12px #ffbb5544;
+  }
+
+  .propulsion{
+    border-right:3px solid #e5a747;
+  }
+
+  #boostState{
+    color:#f9c76e;
+    font-size:20px;
+    font-weight:900;
+    letter-spacing:1px;
+    margin:5px 0 7px;
+    line-height:24px;
+  }
+
+  .propulsion.boosting #boostState{
+    color:#ffe2a6;
+    text-shadow:0 0 10px #ffbb5577;
+  }
+
+  #btnBoost{
+    display:block;
+    width:100%;
+    height:34px;
+    color:#24180b;
+    background:
+      linear-gradient(
+        180deg,
+        #ffe09b 0%,
+        #efb958 40%,
+        #bc7726 100%
+      );
+    border-color:#ffda91;
+    font-size:12px;
+    font-weight:900;
+    letter-spacing:1.8px;
+    pointer-events:auto;
+  }
+
+  .propulsion.boosting #btnBoost{
+    background:
+      linear-gradient(
+        180deg,
+        #fff1bc,
+        #ffc14b 45%,
+        #e69b28
+      );
+    box-shadow:
+      inset 0 1px 0 #ffffff55,
+      0 0 12px #ffbb5566;
+  }
+
+  .round.turnControl{
+    width:100%;
+    height:46px;
+    display:flex;
+    justify-content:center;
+    align-items:center;
+    gap:12px;
+    pointer-events:auto;
+  }
+
+  .turnIcon{
+    color:#bcefff;
+    font-size:19px;
+    line-height:1;
+  }
+
+  .turnLabel{
+    font-size:10px;
+    font-weight:900;
+    letter-spacing:2px;
+  }
+
+  /* ===== Tactical radar ===== */
 
   #radarWrap{
     position:absolute;
+    bottom:15px;
+    bottom:max(15px,env(safe-area-inset-bottom));
     left:50%;
-    bottom:10px;
     transform:translateX(-50%);
+    width:154px;
+    padding:6px;
     z-index:80;
+    border-top:2px solid #26bfd7;
+    pointer-events:none;
   }
-  #radarCanvas{width:140px;height:140px;border-radius:10px;background:rgba(0,0,0,.5);
-               border:1px solid rgba(255,255,255,.2);backdrop-filter:blur(3px)}
+
+  .radarTitle{
+    color:#b0ceda;
+    text-align:center;
+    font-size:8px;
+    font-weight:700;
+    letter-spacing:1.6px;
+    padding:3px 0 6px;
+    white-space:nowrap;
+  }
+
+  #radarCanvas{
+    width:100%;
+    height:auto;
+    aspect-ratio:1;
+    display:block;
+    box-sizing:border-box;
+    border:1px solid #305c6d;
+    border-radius:2px;
+    background:#040e18;
+  }
+
+  .radarLegend{
+    display:flex;
+    justify-content:space-between;
+    color:#00e2f5;
+    padding:5px 2px 1px;
+    font-size:8px;
+    font-weight:800;
+    letter-spacing:.6px;
+  }
+
+  .radarLegend span:last-child{
+    color:#ff42c8;
+  }
+
+  /* ===== Match notification banner ===== */
+
+  #banner{
+    position:absolute;
+    left:50%;
+    top:18%;
+    transform:translateX(-50%);
+    box-sizing:border-box;
+    min-width:220px;
+    max-width:90%;
+    padding:12px 20px;
+    border:1px solid #52768a;
+    border-top:2px solid #00cde5;
+    border-radius:5px;
+    background:
+      linear-gradient(
+        160deg,
+        #243746f2,
+        #09131df5
+      );
+    box-shadow:0 6px 22px #0008;
+    color:#e0f5ff;
+    font-weight:900;
+    letter-spacing:1.1px;
+    text-align:center;
+    z-index:80;
+    display:none;
+    pointer-events:none;
+  }
+
+  #banner.win{
+    color:var(--win);
+    border-top-color:var(--win);
+  }
+
+  #banner.lose{
+    color:var(--lose);
+    border-top-color:var(--lose);
+  }
+
+  #banner.info{
+    color:#bde0ff;
+  }
+
+  /* ===== Compact mobile layout ===== */
+
+  @media(max-width:600px){
+
+    #hudTop{
+      left:7px;
+      right:7px;
+      top:9px;
+      top:max(9px,env(safe-area-inset-top));
+      gap:4px;
+    }
+
+    .instrument{
+      padding:7px 8px;
+    }
+
+    .identity{
+      min-width:0;
+    }
+
+    .gameBrand{
+      font-size:10px;
+      letter-spacing:.5px;
+    }
+
+    .roundReading{
+      font-size:8px;
+      letter-spacing:1px;
+      margin-top:5px;
+    }
+
+    .roundReading strong{
+      font-size:13px;
+      margin-left:3px;
+    }
+
+    .scoreboard{
+      gap:8px;
+      padding:6px 9px;
+    }
+
+    .scorePlayer,
+    .scoreOpponent{
+      min-width:32px;
+    }
+
+    .scoreboard strong{
+      font-size:23px;
+      line-height:27px;
+    }
+
+    .instrumentLabel{
+      font-size:8px;
+      letter-spacing:.7px;
+    }
+
+    .scoreVersus{
+      font-size:8px;
+    }
+
+    #topRight{
+      top:9px;
+      top:max(9px,env(safe-area-inset-top));
+      right:7px;
+      gap:5px;
+    }
+
+    .hudAction{
+      width:34px;
+      height:38px;
+      padding:6px;
+    }
+
+    .hudAction svg{
+      width:19px;
+      height:19px;
+    }
+
+    #turnBtns,
+    #rightMobileBtns{
+      width:min(115px,30vw);
+      bottom:9px;
+      bottom:max(9px,env(safe-area-inset-bottom));
+      gap:6px;
+    }
+
+    #turnBtns{
+      left:7px;
+      left:max(7px,env(safe-area-inset-left));
+    }
+
+    #rightMobileBtns{
+      right:7px;
+      right:max(7px,env(safe-area-inset-right));
+    }
+
+    .velocityReading{
+      font-size:29px;
+      line-height:37px;
+    }
+
+    .velocityBars{
+      gap:2px;
+      height:6px;
+    }
+
+    #boostState{
+      font-size:16px;
+      line-height:20px;
+      margin:4px 0 5px;
+    }
+
+    #btnBoost{
+      height:34px;
+      font-size:11px;
+      letter-spacing:1px;
+    }
+
+    .round.turnControl{
+      height:48px;
+      gap:7px;
+    }
+
+    .turnLabel{
+      font-size:9px;
+      letter-spacing:1px;
+    }
+
+    .turnIcon{
+      font-size:16px;
+    }
+
+    #radarWrap{
+      width:min(120px,32vw);
+      padding:5px;
+      bottom:9px;
+      bottom:max(9px,env(safe-area-inset-bottom));
+    }
+
+    .radarTitle{
+      font-size:7px;
+      letter-spacing:.6px;
+      padding:2px 0 5px;
+    }
+
+    .radarLegend{
+      font-size:7px;
+      letter-spacing:0;
+    }
+
+    .card{
+      padding:18px;
+    }
+
+    #banner{
+      top:20%;
+      font-size:13px;
+    }
+
+  }
+
+  /* ===== Narrow phone displays ===== */
+
+  @media(max-width:380px){
+
+    #hudTop{
+      grid-template-columns:1fr auto 76px;
+    }
+
+    .gameBrand{
+      font-size:9px;
+      letter-spacing:0;
+    }
+
+    .scoreboard{
+      gap:5px;
+      padding:6px;
+    }
+
+    .scoreOpponent .instrumentLabel{
+      font-size:7px;
+      letter-spacing:0;
+    }
+
+    .hudAction{
+      width:32px;
+    }
+
+    #turnBtns,
+    #rightMobileBtns{
+      width:29vw;
+    }
+
+  }
+
+  /* ===== Landscape and short screens ===== */
+
+  @media(max-height:480px){
+
+    #hudTop,
+    #topRight{
+      top:7px;
+      top:max(7px,env(safe-area-inset-top));
+    }
+
+    #turnBtns,
+    #rightMobileBtns{
+      width:125px;
+      gap:5px;
+      bottom:7px;
+      bottom:max(7px,env(safe-area-inset-bottom));
+    }
+
+    .velocityReading{
+      font-size:28px;
+      line-height:34px;
+    }
+
+    .round.turnControl{
+      height:42px;
+    }
+
+    #radarWrap{
+      width:112px;
+      bottom:7px;
+      bottom:max(7px,env(safe-area-inset-bottom));
+    }
+
+    #banner{
+      top:23%;
+    }
+
+  }
+
+  @media(max-height:480px) and (max-width:600px){
+
+    #turnBtns,
+    #rightMobileBtns{
+      width:min(112px,29vw);
+    }
+
+    #radarWrap{
+      width:min(105px,32vw);
+    }
+
+  }
 
   #err{position:fixed;left:8px;bottom:8px;max-width:92%;background:#200;padding:8px 10px;color:#fbb;border:1px solid #a33;border-radius:8px;
        font:12px/1.3 monospace;display:none;z-index:10000;white-space:pre-wrap}
+  /* ===== Unified game launcher ===== */
+  .launchCard{
+    width:min(100%,560px);
+    background:
+      radial-gradient(ellipse at top,#143a4b88,transparent 55%),
+      linear-gradient(155deg,#1c3040,#0b1420 55%,#060d16);
+    padding:clamp(16px,4vw,30px);
+    border-top:3px solid #25def2;
+  }
+
+  .launchEyebrow{
+    color:#8eb4c8;
+    font-size:9px;
+    font-weight:800;
+    letter-spacing:2px;
+  }
+
+  .launchCard h1{
+    margin:9px 0 4px;
+    font-style:italic;
+    letter-spacing:clamp(1px,1vw,4px);
+    font-size:clamp(27px,6vw,44px);
+  }
+
+  .launchCard h1 span{color:#35d9eb}
+
+  .launchSubtitle{
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:2px;
+    color:#89afbf;
+  }
+
+  .gameSetup{
+    display:grid;
+    gap:7px;
+    text-align:left;
+    margin:20px 0;
+    padding:14px;
+    border:1px solid #345567;
+    border-left:3px solid #16c6d9;
+    border-radius:4px;
+    background:#060f19aa;
+  }
+
+  .gameSetup label{
+    color:#9fc0d1;
+    font-size:10px;
+    font-weight:800;
+    letter-spacing:1.5px;
+  }
+
+  .gameSetup select{
+    width:100%;
+    box-sizing:border-box;
+    color:#e5f6ff;
+    background:#182c3b;
+    border:1px solid #4c7085;
+    border-radius:4px;
+    font:inherit;
+    font-weight:700;
+    padding:10px;
+    min-height:42px;
+  }
+
+  .gameSetup option{
+    background:#152634;
+    color:#e5f6ff;
+  }
+
+  .gameSetup select:focus-visible{
+    outline:2px solid #00e0ff;
+    outline-offset:2px;
+  }
+
+  .card .modeDescription{
+    font-size:12px;
+    margin:3px 0 12px;
+    color:#a9c8d9;
+  }
+
+  .launchActions .btn{
+    flex:1 1 130px;
+    letter-spacing:1px;
+  }
+
+  .launchActions .launchPrimary{
+    color:#06161c;
+    border-color:#92f3ff;
+    background:linear-gradient(#9bf4ff,#2dc0db);
+  }
+
+  .card .launchControls{
+    margin:15px 0 0;
+    color:#90aebf;
+    font-size:11px;
+  }
+
+  /* ===== Camera switch and diagnostics ===== */
+  #topRight{
+    display:grid;
+    grid-template-columns:repeat(2,42px);
+    justify-items:stretch;
+    right:max(15px,env(safe-area-inset-right));
+  }
+
+  #btnView,
+  #btnTrail{
+    grid-column:1/-1;
+    min-height:30px;
+    padding:4px;
+    font-size:10px;
+    letter-spacing:1px;
+  }
+
+  #btnView[aria-pressed="true"],
+  #btnTrail[aria-pressed="true"]{
+    color:#72efff;
+    border-color:#32c5dc;
+  }
+
+  #performancePanel{
+    position:absolute;
+    left:max(15px,env(safe-area-inset-left));
+    top:calc(max(18px,env(safe-area-inset-top)) + 74px);
+    z-index:61;
+    pointer-events:none;
+    white-space:pre-line;
+    font:11px/1.45 monospace;
+    color:#b9f4ff;
+    background:#07131dea;
+  }
+
+  #performancePanel[hidden]{
+    display:none;
+  }
+
+  @media(max-width:600px){
+    #topRight{
+      grid-template-columns:repeat(2,34px);
+      right:max(7px,env(safe-area-inset-right));
+    }
+
+    #performancePanel{
+      left:7px;
+      top:calc(max(9px,env(safe-area-inset-top)) + 65px);
+      font-size:10px;
+    }
+  }
+
+  @media(max-width:380px){
+    #topRight{
+      grid-template-columns:repeat(2,32px);
+    }
+  }
+
+  @media(max-height:480px){
+    .launchCard{
+      padding:12px 18px;
+    }
+
+    .launchCard h1{
+      font-size:26px;
+      margin:5px 0;
+    }
+
+    .gameSetup{
+      margin:10px 0;
+      padding:8px;
+      gap:4px;
+    }
+
+    .gameSetup select{
+      min-height:36px;
+      padding:6px;
+    }
+
+    .card .modeDescription{
+      margin:0 0 4px;
+    }
+
+    .card .launchControls{
+      margin:7px 0 0;
+    }
+  }
+
+  @media(max-height:480px) and (min-width:560px){
+    .gameSetup{
+      grid-template-columns:1fr 1fr;
+    }
+
+    .gameSetup label[for="modeSelect"]{
+      grid-area:1/1;
+    }
+
+    .gameSetup label[for="viewSelect"]{
+      grid-area:1/2;
+    }
+
+    #modeSelect{
+      grid-area:2/1;
+    }
+
+    #viewSelect{
+      grid-area:2/2;
+    }
+
+    .gameSetup .modeDescription{
+      grid-column:1/-1;
+      grid-row:3;
+    }
+  }
+
+  @media(max-height:340px){
+    .launchCard .launchEyebrow,
+    .launchCard .launchSubtitle,
+    .launchCard .modeDescription{
+      display:none;
+    }
+  }
 </style>
 </head>
 <body>
@@ -105,41 +1029,292 @@
   <canvas id="game" class="webgl"></canvas>
 
   <div id="hudTop">
-    <div class="pill">Round: <span id="round">1</span></div>
-    <div class="pill">You: <span id="youWins">0</span> • AI: <span id="aiWins">0</span></div>
-    <div class="pill">Speed: <span id="spd">1.0x</span></div>
+
+    <div class="instrument identity">
+
+      <div class="gameBrand">
+        PHOTON<span> RACER</span>
+      </div>
+
+      <div class="roundReading">
+        ROUND <strong id="round">1</strong>
+      </div>
+
+    </div>
+
+    <div class="instrument scoreboard">
+
+      <div class="scorePlayer">
+        <div class="instrumentLabel">PLAYER</div>
+        <strong id="youWins">0</strong>
+      </div>
+
+      <div class="scoreVersus">VS</div>
+
+      <div class="scoreOpponent">
+        <div class="instrumentLabel">OPPONENT</div>
+        <strong id="aiWins">0</strong>
+      </div>
+
+    </div>
+
   </div>
 
   <div id="topRight">
-    <button id="btnPause" class="btn">Pause</button>
-    <button id="btnFull" class="btn">Fullscreen</button>
+    <button id="btnPause" class="btn hudAction"
+            title="Pause" aria-label="Pause">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M7 5H10V19H7Z M14 5H17V19H14Z"
+              fill="currentColor"/>
+      </svg>
+    </button>
+
+    <button id="btnFull" class="btn hudAction"
+            title="Fullscreen" aria-label="Fullscreen">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M9 4H4V9 M15 4H20V9
+                 M4 15V20H9 M20 15V20H15"
+              fill="none" stroke="currentColor" stroke-width="2"/>
+      </svg>
+    </button>
+
+    <button id="btnView" class="btn" type="button"
+            aria-pressed="false"
+            aria-label="Switch to third-person (V)">VIEW 1</button>
+    <button id="btnTrail" class="btn" type="button"
+            aria-pressed="false"
+            aria-label="Permanent trail. Switch with T.">TRAIL PERM</button>
   </div>
 
-  <div id="radarWrap">
-    <canvas id="radarCanvas" width="140" height="140"></canvas>
+  <div id="performancePanel" class="instrument" hidden></div>
+
+  <div id="radarWrap" class="instrument">
+
+    <div class="radarTitle">TACTICAL RADAR</div>
+
+    <canvas id="radarCanvas"
+            width="140"
+            height="140"></canvas>
+
+    <div class="radarLegend">
+      <span>● YOU</span>
+      <span>● AI</span>
+    </div>
+
   </div>
 
   <div id="cockpit" aria-hidden="true">
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none">
-      <path class="ck" d="M2,12 C18,2 82,2 98,12" />
-      <path class="ck" d="M4,14 L4,36" />
-      <path class="ck" d="M96,14 L96,36" />
-      <path class="ck" d="M4,36 C4,46 10,52 20,56" />
-      <path class="ck" d="M96,36 C96,46 90,52 80,56" />
-      <circle class="ck reticle" cx="50" cy="56" r="5"/>
-      <path class="ck reticle" d="M45,56 h-6 M61,56 h6 M50,51 v-6 M50,61 v6"/>
+
+    <svg viewBox="0 0 900 510"
+         preserveAspectRatio="none">
+
+      <defs>
+
+        <linearGradient id="cockpitMetal"
+                        x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#405460"/>
+          <stop offset=".22" stop-color="#203440"/>
+          <stop offset=".55" stop-color="#101c27"/>
+          <stop offset="1" stop-color="#050a11"/>
+        </linearGradient>
+
+        <linearGradient id="cockpitEdge"
+                        x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#15d8ef"/>
+          <stop offset=".48" stop-color="#58717d"/>
+          <stop offset=".52" stop-color="#58717d"/>
+          <stop offset="1" stop-color="#f13ebc"/>
+        </linearGradient>
+
+        <linearGradient id="cockpitHighlight"
+                        x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#90b6c9"/>
+          <stop offset="1" stop-color="#253643"/>
+        </linearGradient>
+
+      </defs>
+
+      <!-- Upper structural frame -->
+
+      <path
+        d="M0 0H900V20H710L665 37H235L190 20H0Z"
+        fill="url(#cockpitMetal)"
+        stroke="#416878"
+        stroke-width="1.4"/>
+
+      <path
+        d="M0 20H190L235 37H665L710 20H900"
+        fill="none"
+        stroke="url(#cockpitHighlight)"
+        stroke-width="1"/>
+
+      <!-- Shortened left structural support -->
+
+      <path
+        d="M0 100L26 115L41 196L31 280L0 314Z"
+        fill="url(#cockpitMetal)"
+        stroke="#33768a"
+        stroke-width="1.4"/>
+
+      <path
+        d="M26 115L41 196L31 280"
+        fill="none"
+        stroke="#00d8ed"
+        stroke-width="1.6"
+        opacity=".85"/>
+
+      <path
+        d="M8 135L19 151L27 198L20 258"
+        fill="none"
+        stroke="#6c8b9b"
+        stroke-width=".8"/>
+
+      <!-- Shortened right structural support -->
+
+      <path
+        d="M900 100L874 115L859 196L869 280L900 314Z"
+        fill="url(#cockpitMetal)"
+        stroke="#754667"
+        stroke-width="1.4"/>
+
+      <path
+        d="M874 115L859 196L869 280"
+        fill="none"
+        stroke="#f13ebc"
+        stroke-width="1.6"
+        opacity=".85"/>
+
+      <path
+        d="M892 135L881 151L873 198L880 258"
+        fill="none"
+        stroke="#6c8b9b"
+        stroke-width=".8"/>
+
+      <!-- Lower dashboard structure -->
+
+      <path
+        d="M0 510V447L69 393L172 376L264 421
+           H636L728 376L831 393L900 447V510Z"
+        fill="url(#cockpitMetal)"
+        stroke="#46778b"
+        stroke-width="1.5"/>
+
+      <path
+        d="M0 448L74 401L170 387L255 431
+           H645L730 387L826 401L900 448"
+        fill="none"
+        stroke="url(#cockpitEdge)"
+        stroke-width="2"/>
+
+      <path
+        d="M4 487L91 434H183L239 469
+           H661L717 434H809L896 487"
+        fill="none"
+        stroke="#526e80"
+        stroke-width="1"
+        opacity=".6"/>
+
+      <!-- Lower metallic panel seams -->
+
+      <path
+        d="M205 510V478L252 445H330
+           M695 510V478L648 445H570"
+        fill="none"
+        stroke="#567786"
+        stroke-width="1"
+        opacity=".45"/>
+
+      <!-- Central targeting instrumentation -->
+
+      <g fill="none"
+         stroke="#74e3ef"
+         opacity=".7">
+
+        <path
+          d="M396 229H426
+             M474 229H504
+             M450 193V212
+             M450 246V265"
+          stroke-width="1.4"/>
+
+        <path
+          d="M435 215H465L475 229
+             L465 243H435L425 229Z"
+          stroke-width="1"/>
+
+        <circle
+          cx="450" cy="229" r="2"
+          fill="#b6faff"
+          stroke="none"/>
+
+        <!-- Compact peripheral instruments -->
+
+        <path
+          d="M71 162H82V184
+             M71 296H82V274
+             M829 162H818V184
+             M829 296H818V274"
+          stroke-width="1"/>
+
+      </g>
+
+      <g stroke="#547e8d"
+         stroke-width=".9"
+         opacity=".55">
+
+        <path
+          d="M91 178H99
+             M91 198H96
+             M91 218H99
+             M91 238H96
+             M91 258H99
+             M91 278H96
+
+             M809 178H801
+             M809 198H804
+             M809 218H801
+             M809 238H804
+             M809 258H801
+             M809 278H804"/>
+
+      </g>
+
     </svg>
+
   </div>
 
   <div id="startOverlay" class="overlay" aria-modal="true" role="dialog">
-    <div class="card">
-      <h1>PHOTON RACER</h1>
-      <p>The AI is now a **Runner** (evades you). You are the **Hunter** (trap the AI).</p>
-      <div class="row" style="margin-top:10px">
-        <button id="btnStart" class="btn" autofocus>Start</button>
-        <button id="btnHow" class="btn">How to Play</button>
+    <div class="card launchCard">
+      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION</div>
+      <h1>PHOTON<span> RACER</span></h1>
+      <div class="launchSubtitle">FUTURISTIC RACING &amp; SURVIVAL</div>
+
+      <div class="gameSetup">
+        <label for="modeSelect">GAME MODE</label>
+        <select id="modeSelect"></select>
+
+        <p class="modeDescription">
+          CLASSIC ARENA / CHASE &amp; EVADE<br>
+          Trap the Runner using solid light trails.
+          First to three wins takes the match.
+        </p>
+
+        <label for="viewSelect">CAMERA PERSPECTIVE</label>
+        <select id="viewSelect">
+          <option value="first">First-person cockpit</option>
+          <option value="third">Third-person chase</option>
+        </select>
       </div>
-      <p style="opacity:.8;font-size:12px;margin-top:8px">Controls: ←/→ or A/D. **Press SHIFT or BOOST button (1.8x) to start the round.**</p>
+
+      <div class="row launchActions">
+        <button id="btnStart" class="btn launchPrimary" autofocus>START MATCH</button>
+        <button id="btnHow" class="btn">HOW TO PLAY</button>
+      </div>
+
+      <p class="launchControls">
+        A/D or arrows to turn · SHIFT / BOOST to start and accelerate<br>
+        V / VIEW changes perspective · T / TRAIL changes trail type
+      </p>
     </div>
   </div>
 
@@ -149,18 +1324,61 @@
       <div class="row">
         <button id="btnResume" class="btn">Resume</button>
         <button id="btnRestart" class="btn">Restart Match</button>
+        <button id="btnDiagnostics" class="btn" aria-pressed="false">Show diagnostics</button>
       </div>
     </div>
   </div>
 
   <div id="mobileControls">
+
     <div id="turnBtns">
-      <button id="btnLeft" class="round" aria-label="Turn Left"></button>
+
+      <div id="velocityPanel" class="instrument velocity">
+        <div class="instrumentLabel">VELOCITY</div>
+
+        <div class="velocityReading">
+          <span id="spd">1.0x</span>
+        </div>
+
+        <div class="velocityBars" aria-hidden="true">
+          <i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i>
+          <i></i><i></i><i></i><i></i>
+        </div>
+      </div>
+
+      <button id="btnLeft"
+              class="round turnControl"
+              aria-label="Turn Left">
+        <span class="turnIcon">◀</span>
+        <span class="turnLabel">LEFT</span>
+      </button>
+
     </div>
+
     <div id="rightMobileBtns">
-      <button id="btnBoost">BOOST</button>
-      <button id="btnRight" class="round" aria-label="Turn Right"></button>
+
+      <div id="propulsionPanel" class="instrument propulsion">
+
+        <div class="instrumentLabel">PROPULSION</div>
+
+        <div id="boostState">READY</div>
+
+        <button id="btnBoost" aria-label="Boost">
+          BOOST
+        </button>
+
+      </div>
+
+      <button id="btnRight"
+              class="round turnControl"
+              aria-label="Turn Right">
+        <span class="turnLabel">RIGHT</span>
+        <span class="turnIcon">▶</span>
+      </button>
+
     </div>
+
   </div>
 
   <div id="banner" class="info">Ready</div>
@@ -208,71 +1426,679 @@ scene.fog=new THREE.Fog(0x03060c,120,1400);
 const world=new THREE.Group(); scene.add(world);
 const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,0.05,4000);
 
-/* Lights */
-scene.add(new THREE.HemisphereLight(0x88ccff,0x001015,0.95));
-const dl=new THREE.DirectionalLight(0xffffff,0.7); dl.position.set(4,18,10); scene.add(dl);
+/* Lights and shared procedural reflection environment */
+scene.add(new THREE.HemisphereLight(0xb9dfff,0x354250,1.15));
+const dl=new THREE.DirectionalLight(0xfff5e6,1.7);
+dl.position.set(4,18,10);
+scene.add(dl);
+const fillLight=new THREE.DirectionalLight(0x85c9ff,0.8);
+fillLight.position.set(-8,5,-10);
+scene.add(fillLight);
 
-/* Arena */
-const ARENA = { half: 60, y: 0 };
-const grid=new THREE.GridHelper(ARENA.half*2, 60*2, 0x00ffff, 0x00ffff);
-grid.material.transparent=true; grid.material.opacity=0.24;
-grid.position.y = ARENA.y; world.add(grid);
-const borderMat = new THREE.LineBasicMaterial({ color:0x00ffff, transparent:true, opacity:0.8 });
-const borderGeo = new THREE.BufferGeometry().setFromPoints([
-  new THREE.Vector3(-ARENA.half, ARENA.y+0.01, -ARENA.half),
-  new THREE.Vector3( ARENA.half, ARENA.y+0.01, -ARENA.half),
-  new THREE.Vector3( ARENA.half, ARENA.y+0.01,  ARENA.half),
-  new THREE.Vector3(-ARENA.half, ARENA.y+0.01,  ARENA.half),
-  new THREE.Vector3(-ARENA.half, ARENA.y+0.01, -ARENA.half),
-]);
-const border=new THREE.Line(borderGeo, borderMat); world.add(border);
+function buildVehicleReflectionEnvironment(){
+  const studio=new THREE.Scene();
+  studio.background=new THREE.Color(0x4a5666);
+  function panel(w,h,x,y,z,color,intensity){
+    const material=new THREE.MeshBasicMaterial({
+      color:new THREE.Color(color).multiplyScalar(intensity),
+      side:THREE.DoubleSide,
+      toneMapped:false
+    });
+    const light=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);
+    light.position.set(x,y,z);
+    light.lookAt(0,0,0);
+    studio.add(light);
+  }
+  panel(12,4,0,7,0,0xe6f4ff,2.1);
+  panel(4,9,-7,2,0,0xc4e5ff,1.5);
+  panel(3,8,7,1,0,0xffedd4,1.35);
+  panel(10,2,0,2,-8,0xe8f2ff,1.25);
+  panel(12,12,0,-5,0,0x536579,0.65);
 
-/* ===== Ship builder (Updated to new design) ===== */
+  const pmrem=new THREE.PMREMGenerator(renderer);
+  try{
+    return pmrem.fromScene(studio,0.04,0.1,50);
+  }finally{
+    studio.traverse(obj=>{
+      if(obj.isMesh){
+        obj.geometry.dispose();
+        obj.material.dispose();
+      }
+    });
+    pmrem.dispose();
+  }
+}
+
+const vehicleReflectionTarget=buildVehicleReflectionEnvironment();
+scene.environment=vehicleReflectionTarget.texture;
+
+/* ===== World registry and Classic environment ===== */
+const worldManager=(()=>{
+  const definitions=new Map();
+  let active=null;
+
+  function register(id,build){
+    if(definitions.has(id)) throw new Error('Duplicate world: '+id);
+    definitions.set(id,build);
+  }
+
+  function mount(id){
+    if(active){
+      if(active.id===id) return active.bounds;
+      throw new Error('World transition requires a mode teardown');
+    }
+
+    const build=definitions.get(id);
+    if(!build) throw new Error('Unknown world: '+id);
+
+    const environment=new THREE.Group();
+    environment.name='Environment/'+id;
+
+    const bounds=build(environment);
+    world.add(environment);
+    active={id,environment,bounds};
+
+    return bounds;
+  }
+
+  /* ===== CP2.7: Environmental layer registry ===== */
+  const layerDefinitions=new Map();
+  const emptyObstacles=Object.freeze([]);
+  function registerLayer(id,build){
+    if(layerDefinitions.has(id)) throw new Error('Duplicate layer: '+id);
+    layerDefinitions.set(id,build);
+  }
+  function mountLayer(id){
+    if(!active) throw new Error('Mount a world before its environment layer');
+    if(active.layer){
+      if(active.layer.id===id) return active.layer.obstacles;
+      throw new Error('Layer transition requires teardown');
+    }
+    const build=layerDefinitions.get(id);
+    if(!build) throw new Error('Unknown environment layer: '+id);
+    const group=new THREE.Group();
+    group.name='EnvironmentLayer/'+id;
+    const obstacles=Object.freeze(build(group,active.bounds));
+    active.environment.add(group);
+    active.layer={id,group,obstacles};
+    return obstacles;
+  }
+  return {
+    register,mount,registerLayer,mountLayer,
+    get obstacles(){return active?.layer?.obstacles||emptyObstacles;}
+  };
+})();
+
+worldManager.register('classic',environment=>{
+  const bounds={half:60,y:0};
+
+  const grid=new THREE.GridHelper(
+    bounds.half*2,60*2,0x00ffff,0x00ffff
+  );
+  grid.material.transparent=true;
+  grid.material.opacity=0.24;
+  grid.position.y=bounds.y;
+  environment.add(grid);
+
+  const borderMat=new THREE.LineBasicMaterial({
+    color:0x00ffff,transparent:true,opacity:0.8
+  });
+
+  const borderGeo=new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(-bounds.half,bounds.y+0.01,-bounds.half),
+    new THREE.Vector3( bounds.half,bounds.y+0.01,-bounds.half),
+    new THREE.Vector3( bounds.half,bounds.y+0.01, bounds.half),
+    new THREE.Vector3(-bounds.half,bounds.y+0.01, bounds.half),
+    new THREE.Vector3(-bounds.half,bounds.y+0.01,-bounds.half)
+  ]);
+
+  environment.add(new THREE.Line(borderGeo,borderMat));
+
+  return bounds;
+});
+
+const ARENA=worldManager.mount('classic');
+/* ===== CP2.7: Industrial environmental proving ground ===== */
+worldManager.registerLayer('industrial-test',(environment,bounds)=>{
+  const obstacles=[];
+  const loader=new THREE.TextureLoader();
+  const textureCache=new Map();
+  const paths={
+    asphalt:'images/01_materials/asphalt_wet.png',
+    concrete:'images/01_materials/concrete_slab.png',
+    steel:'images/01_materials/rusted_steel_plate.png',
+    barrier:'images/06_props/concrete_road_barrier.png',
+    crate:'images/06_props/cargo_crate.png',
+    bollard:'images/06_props/illuminated_bollard.png',
+    facade:'images/02_facades/mechanical_wall_pipes.png',
+    line:'images/05_road_markings/lines/white_solid.png',
+    arrow:'images/05_road_markings/arrows/turn_left.png'
+  };
+
+  function useTexture(path,rx,ry,apply){
+    const key=path+'|'+rx+'|'+ry;
+    const cached=textureCache.get(key);
+    if(cached){
+      if(cached.state==='ready') apply(cached.texture);
+      else if(cached.state==='loading') cached.users.push(apply);
+      return;
+    }
+    const entry={state:'loading',texture:null,users:[apply]};
+    textureCache.set(key,entry);
+    loader.load(path,texture=>{
+      texture.colorSpace=THREE.SRGBColorSpace;
+      if(rx!==1 || ry!==1){
+        texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+        texture.repeat.set(rx,ry);
+      }
+      texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      texture.needsUpdate=true;
+      entry.texture=texture;
+      entry.state='ready';
+      for(const user of entry.users) user(texture);
+      entry.users.length=0;
+      console.info('[Photon assets] READY '+path);
+    },undefined,()=>{
+      entry.state='failed';
+      entry.users.length=0;
+      console.warn('[Photon assets] FAILED '+path);
+    });
+  }
+
+  function surface(path,color,roughness,metalness,rx=1,ry=1){
+    const material=new THREE.MeshStandardMaterial({color,roughness,metalness});
+    useTexture(path,rx,ry,texture=>{
+      material.map=texture;
+      material.color.setHex(0xffffff);
+      material.needsUpdate=true;
+    });
+    return material;
+  }
+
+  function overlay(path,w,h,x,y,z,face,cutout=true){
+    const material=new THREE.MeshStandardMaterial({
+      color:0xffffff,roughness:0.85,metalness:0.05,
+      alphaTest:cutout?0.25:0
+    });
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),material);
+    mesh.position.set(x,y,z);
+    if(face==='ground') mesh.rotation.x=-Math.PI/2;
+    else if(face==='back') mesh.rotation.y=Math.PI;
+    mesh.visible=false;
+    environment.add(mesh);
+    useTexture(path,1,1,texture=>{
+      material.map=texture;
+      material.needsUpdate=true;
+      mesh.visible=true;
+    });
+    return mesh;
+  }
+
+  const concrete=surface(paths.concrete,0x777b7e,0.88,0.02);
+  const steel=surface(paths.steel,0x3c4249,0.68,0.35);
+  const asphalt=surface(paths.asphalt,0x252a30,0.72,0.05,20,20);
+  const floor=new THREE.Mesh(
+    new THREE.PlaneGeometry(bounds.half*2,bounds.half*2),asphalt
+  );
+  floor.rotation.x=-Math.PI/2;
+  floor.position.y=bounds.y-0.035;
+  environment.add(floor);
+
+  function block(id,x,z,w,h,d,material){
+    const mesh=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),material);
+    mesh.name=id;
+    mesh.position.set(x,bounds.y+h/2,z);
+    environment.add(mesh);
+    obstacles.push(Object.freeze({
+      id,minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2
+    }));
+    return mesh;
+  }
+
+  function faces(path,x,z,d,w,h,offsetX=0,cutout=true){
+    for(const side of [-1,1]){
+      overlay(path,w,h,x+offsetX,bounds.y+h/2,
+        z+side*(d/2+0.008),side===1?'front':'back',cutout);
+    }
+  }
+
+  [[-32,-14],[32,14]].forEach(([x,z],i)=>{
+    block('barrier-'+i,x,z,5.2,2.2,1.6,concrete);
+    faces(paths.barrier,x,z,1.6,5.0,2.15);
+  });
+
+  [[-9,23],[-20,23],[9,-23],[20,-23]].forEach(([x,z],i)=>{
+    block('crate-'+i,x,z,3.5,2.25,2.5,steel);
+    faces(paths.crate,x,z,2.5,3.4,2.2);
+  });
+
+  const lamp=new THREE.MeshStandardMaterial({
+    color:0x55eac9,emissive:0x19dcb0,emissiveIntensity:2,
+    roughness:0.35,metalness:0.1
+  });
+  [[-14,-12],[-14,12],[14,-12],[14,12]].forEach(([x,z],i)=>{
+    block('bollard-'+i,x,z,0.9,1.55,0.9,steel);
+    faces(paths.bollard,x,z,0.9,0.76,1.52);
+    const cap=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.22,0.9),lamp);
+    cap.position.set(x,bounds.y+1.66,z);
+    environment.add(cap);
+  });
+
+  [[-32,34],[32,-34]].forEach(([x,z],i)=>{
+    block('wall-'+i,x,z,6.4,4.8,1.2,steel);
+    for(const dx of [-1.6,1.6]){
+      faces(paths.facade,x,z,1.2,3.2,4.8,dx,false);
+    }
+  });
+
+  for(const z of [-5,5]){
+    overlay(paths.line,34,1.06,0,bounds.y+0.025,z,'ground');
+  }
+  for(const [x,z] of [[-18,8],[18,-8]]){
+    overlay(paths.arrow,3.2,3.5,x,bounds.y+0.025,z,'ground');
+  }
+
+  return obstacles;
+});
+
+
+/* ===== Photon Racer: Sculpted Anti-Gravity Vehicle ===== */
 function buildShip(colorHex){
-  const g=new THREE.Group();
-  const bodyMat=new THREE.MeshStandardMaterial({color:colorHex, metalness:0.2, roughness:0.4});
-  
-  const NEON_GREEN = 0x39ff14;
-  const cockpitMat=new THREE.MeshBasicMaterial({color:NEON_GREEN, transparent:true, opacity:0.8, blending:THREE.AdditiveBlending});
+  const g = new THREE.Group();
 
-  const neonMat=new THREE.MeshBasicMaterial({color:colorHex, transparent:true, opacity:0.95, blending:THREE.AdditiveBlending});
+  const armor=new THREE.MeshStandardMaterial({
+    color:0x62788b, metalness:0.62, roughness:0.32,
+    envMapIntensity:1.25
+  });
+  const titanium=new THREE.MeshStandardMaterial({
+    color:0xa1b2c2, metalness:0.78, roughness:0.27,
+    envMapIntensity:1.3
+  });
+  const carbon=new THREE.MeshStandardMaterial({
+    color:0x26303c, metalness:0.24, roughness:0.48,
+    envMapIntensity:0.8
+  });
+  const glass=new THREE.MeshPhysicalMaterial({
+    color:0x244969, metalness:0.32, roughness:0.16,
+    clearcoat:1, clearcoatRoughness:0.08,
+    envMapIntensity:1.15
+  });
+  const neon=new THREE.MeshStandardMaterial({
+    color:colorHex, emissive:colorHex, emissiveIntensity:1.6,
+    metalness:0.15, roughness:0.25
+  });
+  const core=new THREE.MeshBasicMaterial({
+    color:new THREE.Color(colorHex).lerp(new THREE.Color(0xffffff),0.65)
+  });
+  const seam=new THREE.MeshStandardMaterial({
+    color:0x080c12, roughness:0.7
+  });
 
-  // Main Body (Sleek Capsule)
-  const bodyGeo = new THREE.CapsuleGeometry(0.4, 2.2, 8, 16);
-  const body = new THREE.Mesh(bodyGeo, bodyMat);
-  body.rotation.x = Math.PI/2; 
-  body.position.set(0, 0.6, 0);
+  const exhaustMaterial=new THREE.ShaderMaterial({
+    uniforms:{
+      uTime:{value:0},
+      uBoost:{value:0},
+      uColor:{value:new THREE.Color(colorHex)}
+    },
+    vertexShader:`
+      varying vec2 vUv;
+      void main(){
+        vUv=uv;
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);
+      }`,
+    fragmentShader:`
+      uniform float uTime;
+      uniform float uBoost;
+      uniform vec3 uColor;
+      varying vec2 vUv;
+      void main(){
+        float fade=pow(max(0.0,1.0-vUv.y),1.8);
+        float pulse=0.84+0.16*sin(vUv.y*24.0-uTime*25.0);
+        vec3 hot=mix(uColor,vec3(1.0),0.55*fade);
+        gl_FragColor=vec4(hot,fade*pulse*(0.36+0.32*uBoost));
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+    transparent:true,
+    depthWrite:false,
+    blending:THREE.AdditiveBlending,
+    side:THREE.DoubleSide
+  });
+  g.userData.exhaustMaterial=exhaustMaterial;
+  g.userData.exhausts=[];
 
-  // Cockpit/Canopy (Transparent/darker front section)
-  const canopyGeo = new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI);
-  const canopy = new THREE.Mesh(canopyGeo, cockpitMat);
-  canopy.position.set(0, 0.85, 0.6);
-  canopy.rotation.x = Math.PI/2;
+  function mesh(geometry, material, x=0, y=0, z=0){
+    const obj = new THREE.Mesh(geometry, material);
+    obj.position.set(x,y,z);
+    g.add(obj);
+    return obj;
+  }
 
-  // Wings/Stabilizers (Simple flat boxes for side profile)
-  const wingGeo = new THREE.BoxGeometry(0.1, 0.05, 1.8);
-  const wing = new THREE.Mesh(wingGeo, bodyMat);
-  wing.position.set(0.6, 0.6, 0.1);
-  wing.rotation.y = Math.PI/2;
-  
-  const wing2 = new THREE.Mesh(wingGeo, bodyMat);
-  wing2.position.set(-0.6, 0.6, 0.1);
-  wing2.rotation.y = Math.PI/2;
+  function box(w,h,d,x,y,z,material){
+    return mesh(
+      new THREE.BoxGeometry(w,h,d),
+      material,x,y,z
+    );
+  }
 
-  // Engine Glow (Rear)
-  const glow = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), neonMat);
-  glow.rotation.x = Math.PI/2;
-  glow.position.set(0, 0.45, -1.2);
-  
-  // Outline (Black edge for definition)
-  const outline=new THREE.LineSegments(new THREE.EdgesGeometry(bodyGeo),
-                      new THREE.LineBasicMaterial({color:0x000000, opacity:0.9, transparent:true}));
-  outline.position.y=0.6;
+  function loft(rings, material){
+    const positions = [];
+    const count = rings[0].length;
 
+    function triangle(a,b,c){
+      positions.push(...a,...b,...c);
+    }
 
-  g.add(body, canopy, wing, wing2, glow, outline);
+    for(let j=0;j<rings.length-1;j++){
+      for(let i=0;i<count;i++){
+        const k = (i+1)%count;
+        triangle(rings[j][i],rings[j][k],rings[j+1][k]);
+        triangle(rings[j][i],rings[j+1][k],rings[j+1][i]);
+      }
+    }
+
+    for(let i=1;i<count-1;i++){
+      triangle(rings[0][0],rings[0][i+1],rings[0][i]);
+      const end = rings[rings.length-1];
+      triangle(end[0],end[i],end[i+1]);
+    }
+
+    const geo = new THREE.BufferGeometry();
+
+    geo.setAttribute(
+      'position',
+      new THREE.Float32BufferAttribute(positions,3)
+    );
+
+    geo.computeVertexNormals();
+    geo.computeBoundingSphere();
+
+    return mesh(geo,material);
+  }
+
+  function section(z,w,b,t,x=0){
+    return [
+      [x-w*0.72,b,z],
+      [x+w*0.72,b,z],
+      [x+w,b+0.07,z],
+      [x+w,t-0.07,z],
+      [x+w*0.72,t,z],
+      [x-w*0.72,t,z],
+      [x-w,t-0.07,z],
+      [x-w,b+0.07,z]
+    ];
+  }
+
+  function panel(points,thickness,material){
+    const low = points.map(
+      p=>[p[0],p[1]-thickness,p[2]]
+    );
+
+    const high = points.map(
+      p=>[p[0],p[1],p[2]]
+    );
+
+    return loft([low,high],material);
+  }
+
+  function strip(points,width,material){
+    for(let i=0;i<points.length-1;i++){
+      const a = new THREE.Vector3(...points[i]);
+      const b = new THREE.Vector3(...points[i+1]);
+      const delta = b.clone().sub(a);
+
+      const light = mesh(
+        new THREE.BoxGeometry(
+          width,width,delta.length()+0.012
+        ),
+        material
+      );
+
+      light.position.copy(a).add(b).multiplyScalar(0.5);
+
+      light.quaternion.setFromUnitVectors(
+        new THREE.Vector3(0,0,1),
+        delta.normalize()
+      );
+    }
+  }
+
+  /* Low-profile structural underbody */
+
+  loft([
+    section(-1.66,0.09,0.11,0.26),
+    section(-1.10,0.40,0.08,0.30),
+    section(-0.10,0.62,0.06,0.34),
+    section( 0.90,0.65,0.06,0.34),
+    section( 1.46,0.48,0.10,0.29)
+  ],carbon);
+
+  /* Sculpted primary metallic chassis */
+
+  loft([
+    section(-1.72,0.065,0.21,0.29),
+    section(-1.38,0.22,0.18,0.37),
+    section(-0.78,0.44,0.17,0.49),
+    section( 0.00,0.59,0.16,0.55),
+    section( 0.74,0.63,0.16,0.53),
+    section( 1.35,0.48,0.18,0.40)
+  ],armor);
+
+  /* Raised armored nose */
+
+  panel([
+    [-0.065,0.30,-1.73],
+    [ 0.065,0.30,-1.73],
+    [ 0.30,0.48,-0.65],
+    [-0.30,0.48,-0.65]
+  ],0.045,titanium);
+
+  /* Sculpted cockpit canopy */
+
+  loft([
+    section(-0.88,0.10,0.46,0.48),
+    section(-0.54,0.23,0.48,0.65),
+    section(-0.12,0.30,0.52,0.80),
+    section( 0.35,0.31,0.52,0.79),
+    section( 0.68,0.23,0.50,0.66),
+    section( 0.93,0.14,0.43,0.49)
+  ],glass);
+
+  /* Twin wing assemblies and propulsion units */
+
+  for(const s of [-1,1]){
+
+    /* Swept structural wing */
+
+    panel([
+      [s*0.35,0.38,-0.88],
+      [s*0.87,0.27,-0.32],
+      [s*1.22,0.21, 0.70],
+      [s*1.17,0.25, 1.25],
+      [s*0.50,0.40, 0.95]
+    ],0.13,carbon);
+
+    /* Layered upper wing armor */
+
+    panel([
+      [s*0.40,0.44,-0.77],
+      [s*0.83,0.34,-0.25],
+      [s*1.15,0.28, 0.72],
+      [s*1.09,0.32, 1.13],
+      [s*0.54,0.45, 0.87]
+    ],0.065,armor);
+
+    /* Metallic wing reinforcement */
+
+    panel([
+      [s*0.63,0.40,-0.30],
+      [s*0.84,0.36,-0.12],
+      [s*1.13,0.30, 0.73],
+      [s*0.98,0.34, 0.65]
+    ],0.035,titanium);
+
+    /* Integrated wing lighting */
+
+    strip([
+      [s*0.48,0.455,-0.61],
+      [s*0.86,0.365,-0.12],
+      [s*1.16,0.310, 0.73],
+      [s*1.10,0.345, 1.13]
+    ],0.032,neon);
+
+    /* Longitudinal chassis lighting */
+
+    strip([
+      [s*0.10,0.315,-1.53],
+      [s*0.25,0.405,-1.05],
+      [s*0.46,0.515,-0.38],
+      [s*0.57,0.555, 0.36]
+    ],0.027,neon);
+
+    /* Cockpit perimeter lighting */
+
+    strip([
+      [s*0.10,0.490,-0.88],
+      [s*0.23,0.500,-0.54],
+      [s*0.30,0.535,-0.12],
+      [s*0.31,0.535, 0.35],
+      [s*0.23,0.515, 0.68],
+      [s*0.14,0.460, 0.93]
+    ],0.014,neon);
+
+    /* Recessed lateral intake housing */
+
+    box(
+      0.32,0.10,0.44,
+      s*0.68,0.385,0.33,carbon
+    );
+
+    for(let i=0;i<5;i++){
+      box(
+        0.29,0.025,0.026,
+        s*0.68,0.447,0.17+i*0.075,
+        titanium
+      );
+    }
+
+    /* Independent rear propulsion housing */
+
+    const x = s*0.48;
+
+    loft([
+      section(0.42,0.16,0.13,0.38,x),
+      section(0.82,0.25,0.10,0.47,x),
+      section(1.30,0.28,0.09,0.49,x),
+      section(1.58,0.24,0.12,0.44,x)
+    ],armor);
+
+    /* Dark exhaust recess */
+
+    loft([
+      section(1.575,0.205,0.15,0.41,x),
+      section(1.60,0.205,0.15,0.41,x)
+    ],carbon);
+
+    /* Luminous exhaust aperture */
+
+    loft([
+      section(1.602,0.164,0.185,0.375,x),
+      section(1.615,0.164,0.185,0.375,x)
+    ],neon);
+
+    box(
+      0.225,0.075,0.012,
+      x,0.28,1.623,core
+    );
+
+    const exhaustGeo=new THREE.CylinderGeometry(0.025,0.115,0.9,16,1,true);
+    exhaustGeo.rotateX(Math.PI/2);
+    exhaustGeo.translate(0,0,0.45);
+    const plume=mesh(exhaustGeo,exhaustMaterial,x,0.28,1.64);
+    g.userData.exhausts.push(plume);
+
+    /* Exhaust reinforcement bars */
+
+    box(
+      0.025,0.16,0.025,
+      x-0.075,0.28,1.635,carbon
+    );
+
+    box(
+      0.025,0.16,0.025,
+      x+0.075,0.28,1.635,carbon
+    );
+
+    /* Rear stabilizer fin */
+
+    panel([
+      [s*0.83,0.35,0.51],
+      [s*0.93,0.57,0.86],
+      [s*0.97,0.55,1.22],
+      [s*0.85,0.34,1.22]
+    ],0.045,titanium);
+
+    strip([
+      [s*0.93,0.58,0.86],
+      [s*0.97,0.56,1.22]
+    ],0.025,neon);
+
+    /* Body panel seams */
+
+    strip([
+      [s*0.39,0.48,-0.48],
+      [s*0.52,0.54,0.06],
+      [s*0.56,0.54,0.43]
+    ],0.013,seam);
+
+    /* Underside anti-gravity emitters */
+
+    box(
+      0.32,0.07,0.85,
+      s*0.48,0.045,0.42,carbon
+    );
+
+    box(
+      0.22,0.025,0.68,
+      s*0.48,0.001,0.42,neon
+    );
+
+  }
+
+  /* Illuminated central nose detail */
+
+  strip([
+    [-0.064,0.312,-1.70],
+    [0,0.322,-1.74],
+    [0.064,0.312,-1.70]
+  ],0.028,neon);
+
+  /* Central rear structural assembly */
+
+  box(0.32,0.19,0.24,0,0.25,1.35,carbon);
+
+  for(let i=0;i<4;i++){
+    box(
+      0.22,0.018,0.025,
+      0,0.20+i*0.035,1.478,titanium
+    );
+  }
+
+  /* Ensure consistent surface visibility */
+
+  g.traverse(obj=>{
+    if(obj.isMesh){
+      obj.material.side = THREE.DoubleSide;
+    }
+  });
+
+  /* Match the existing vehicle placement */
+
+  g.position.set(0,0,0);
+
   return g;
 }
+
 
 /* ===== Game State ===== */
 const player = {
@@ -295,45 +2121,252 @@ const ai = {
   distSinceTurn: 0, lastTurnSide: 0,
   movedSinceSpawn: 0
 };
-world.add(ai.ship);
-player.ship.visible = false;
+world.add(player.ship,ai.ship);
+player.ship.visible=false;
 
-/* ===== Audio ===== */
+/* ===== Audio and Application Lifecycle ===== */
+
 let audioCtx=null, master=null, humP=null, humAI=null;
+let audioPageInactive=false;
+
+function audioShutdown(){
+  const oldContext=audioCtx;
+  const oldMaster=master;
+  const oldPlayerMotor=humP;
+  const oldOpponentMotor=humAI;
+
+  audioCtx=null;
+  master=null;
+  humP=null;
+  humAI=null;
+
+  if(oldMaster){
+    try{
+      oldMaster.gain.cancelScheduledValues(
+        oldContext.currentTime
+      );
+
+      oldMaster.gain.setValueAtTime(
+        0,oldContext.currentTime
+      );
+    }catch(e){}
+
+    try{
+      oldMaster.disconnect();
+    }catch(e){}
+  }
+
+  if(oldPlayerMotor){
+    try{oldPlayerMotor.stop();}catch(e){}
+    try{oldPlayerMotor.disconnect();}catch(e){}
+  }
+
+  if(oldOpponentMotor){
+    try{oldOpponentMotor.stop();}catch(e){}
+    try{oldOpponentMotor.disconnect();}catch(e){}
+  }
+
+  if(oldContext && oldContext.state!=='closed'){
+    try{
+      oldContext.close().catch(()=>{});
+    }catch(e){}
+  }
+}
+
 function audioStart(){
-  if(audioCtx) return;
+  if(document.hidden || audioPageInactive) return;
+
+  if(audioCtx && audioCtx.state==='closed'){
+    audioShutdown();
+  }
+
+  if(audioCtx){
+    if(audioCtx.state!=='running'){
+      try{
+        audioCtx.resume().catch(()=>{});
+      }catch(e){}
+    }
+
+    return;
+  }
+
   try{
-    audioCtx = new (window.AudioContext||window.webkitAudioContext)();
-    master = audioCtx.createGain(); master.gain.value=0.55; master.connect(audioCtx.destination);
-    humP = audioCtx.createOscillator(); humP.type='sawtooth';
-    const hP=audioCtx.createGain(); hP.gain.value=0.06; humP.connect(hP).connect(master); humP.start();
-    humAI = audioCtx.createOscillator(); humAI.type='sawtooth';
-    const hA=audioCtx.createGain(); hA.gain.value=0.035; humAI.connect(hA).connect(master); humAI.start();
-  }catch(e){}
+    const AudioEngine=
+      window.AudioContext || window.webkitAudioContext;
+
+    if(!AudioEngine) return;
+
+    audioCtx=new AudioEngine();
+
+    master=audioCtx.createGain();
+    master.gain.value=0.55;
+    master.connect(audioCtx.destination);
+
+    humP=audioCtx.createOscillator();
+    humP.type='sawtooth';
+
+    humP.frequency.value=
+      110+player.speed*player.boost*2.6;
+
+    const hP=audioCtx.createGain();
+    hP.gain.value=0.06;
+
+    humP.connect(hP).connect(master);
+    humP.start();
+
+    humAI=audioCtx.createOscillator();
+    humAI.type='sawtooth';
+
+    humAI.frequency.value=
+      100+ai.speed*ai.boost*2.2;
+
+    const hA=audioCtx.createGain();
+    hA.gain.value=0.035;
+
+    humAI.connect(hA).connect(master);
+    humAI.start();
+
+    if(audioCtx.state!=='running'){
+      audioCtx.resume().catch(()=>{});
+    }
+
+  }catch(e){
+    audioShutdown();
+  }
 }
+
 function setHumFreq(){
-  if(!audioCtx) return;
-  const fP = 110 + player.speed*player.boost*2.6;
-  const fA = 100 + ai.speed*ai.boost*2.2;
-  if(humP) humP.frequency.setTargetAtTime(fP, audioCtx.currentTime, 0.05);
-  if(humAI) humAI.frequency.setTargetAtTime(fA, audioCtx.currentTime, 0.05);
+  if(!audioCtx || document.hidden ||
+     audioPageInactive || audioCtx.state!=='running'){
+    return;
+  }
+
+  const fP=110+player.speed*player.boost*2.6;
+  const fA=100+ai.speed*ai.boost*2.2;
+
+  if(humP){
+    humP.frequency.setTargetAtTime(
+      fP,audioCtx.currentTime,0.05
+    );
+  }
+
+  if(humAI){
+    humAI.frequency.setTargetAtTime(
+      fA,audioCtx.currentTime,0.05
+    );
+  }
 }
+
 function sfxCollision(){
-  if(!audioCtx) return;
+  if(!audioCtx || !master || document.hidden ||
+     audioPageInactive || audioCtx.state!=='running'){
+    return;
+  }
+
   const t=audioCtx.currentTime;
-  const dur=0.28, buf=audioCtx.createBuffer(1,audioCtx.sampleRate*dur,audioCtx.sampleRate);
-  const d=buf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=(Math.random()*2-1)*Math.exp(-4*i/d.length);
-  const src=audioCtx.createBufferSource(); src.buffer=buf;
-  const f=audioCtx.createBiquadFilter(); f.type='lowpass'; f.frequency.value=1400;
-  const g=audioCtx.createGain(); g.gain.value=0.9;
-  src.connect(f).connect(g).connect(master); src.start(t); src.stop(t+dur);
-  const o=audioCtx.createOscillator(); o.type='square';
-  const og=audioCtx.createGain(); og.gain.value=0.6;
+
+  const dur=0.28;
+
+  const buf=audioCtx.createBuffer(
+    1,audioCtx.sampleRate*dur,audioCtx.sampleRate
+  );
+
+  const d=buf.getChannelData(0);
+
+  for(let i=0;i<d.length;i++){
+    d[i]=(Math.random()*2-1)*Math.exp(-4*i/d.length);
+  }
+
+  const src=audioCtx.createBufferSource();
+  src.buffer=buf;
+
+  const f=audioCtx.createBiquadFilter();
+  f.type='lowpass';
+  f.frequency.value=1400;
+
+  const g=audioCtx.createGain();
+  g.gain.value=0.9;
+
+  src.connect(f).connect(g).connect(master);
+  src.start(t);
+  src.stop(t+dur);
+
+  const o=audioCtx.createOscillator();
+  o.type='square';
+
+  const og=audioCtx.createGain();
+  og.gain.value=0.6;
+
   o.connect(og).connect(master);
-  o.frequency.setValueAtTime(800,t); o.frequency.exponentialRampToValueAtTime(220,t+0.25);
-  og.gain.setValueAtTime(0.7,t); og.gain.exponentialRampToValueAtTime(0.001,t+0.26);
-  o.start(t); o.stop(t+0.28);
+
+  o.frequency.setValueAtTime(800,t);
+  o.frequency.exponentialRampToValueAtTime(220,t+0.25);
+
+  og.gain.setValueAtTime(0.7,t);
+  og.gain.exponentialRampToValueAtTime(0.001,t+0.26);
+
+  o.start(t);
+  o.stop(t+0.28);
 }
+
+/* Stop all audio when the application is backgrounded. */
+
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden){
+    audioShutdown();
+  }else if(started && !audioPageInactive){
+    audioStart();
+  }
+});
+
+/* Stop and release audio when leaving the page. */
+
+window.addEventListener('pagehide',()=>{
+  audioPageInactive=true;
+  audioShutdown();
+});
+
+/* Restore audio when returning to a previously active page. */
+
+window.addEventListener('pageshow',()=>{
+  audioPageInactive=false;
+
+  if(started && !document.hidden){
+    audioStart();
+  }
+});
+
+/* Additional protection for mobile browser freezing. */
+
+document.addEventListener('freeze',()=>{
+  audioShutdown();
+});
+
+document.addEventListener('resume',()=>{
+  if(started && !document.hidden && !audioPageInactive){
+    audioStart();
+  }
+});
+
+/* Recover audio if the browser requires a fresh user gesture. */
+
+function recoverGameAudio(){
+  if(!started || document.hidden || audioPageInactive){
+    return;
+  }
+
+  if(!audioCtx || audioCtx.state!=='running'){
+    audioStart();
+  }
+}
+
+window.addEventListener(
+  'pointerdown',recoverGameAudio,{passive:true}
+);
+
+window.addEventListener(
+  'keydown',recoverGameAudio
+);
 
 /* ===== Round/Match State ===== */
 let started=false, paused=false;
@@ -347,105 +2380,379 @@ let mobileBoostHeld = false;
 function reallyRemove(el){ try{ el.style.display='none'; el.remove(); }catch{} }
 function beginGameOnce(){
   if(started) return;
+
+  const selected=modeRegistry.get(modeSelect.value);
+  if(!selected) return;
+
+  worldManager.mount(selected.worldId);
+  if(selected.layerId) worldManager.mountLayer(selected.layerId);
+  activeMode=selected;
+  resetDriveInput();
+  syncDriveControls();
+  cameraDirector.set(document.getElementById('viewSelect').value);
+
   started=true;
   startOverlay.style.display='none';
   reallyRemove(startOverlay);
   audioStart();
-  // MODIFIED: Change state to 'pre_round' and remove banner call
-  roundState = 'pre_round';
+  roundState='pre_round';
 }
 btnStart.addEventListener('click', e=>{ e.preventDefault(); e.stopPropagation(); beginGameOnce(); });
-btnHow.addEventListener('click', ()=>{ alert("The AI is the Runner (evades you). You are the Hunter (trap the AI).\nLeft/Right (or A/D) turn 90°. Shift/BOOST for speed (1.8x).\nFirst to 3 wins takes the match."); });
+btnHow.addEventListener('click',()=>{
+  const hybrid=modeRegistry.get(modeSelect.value)?.drive==='hybrid';
+  alert((hybrid?
+    'A/D or arrows: hold to steer. Q/E: snap 90 degrees. On-screen SNAP buttons turn 90 degrees.':
+    'A/D or arrows: turn 90 degrees.')+
+    '\nShift/BOOST: accelerate. V: view. T: trail. Trap the Runner. First to three wins.');
+});
 startOverlay.addEventListener('click', (e)=>{ if(e.target===startOverlay) beginGameOnce(); }, {passive:true});
 startOverlay.addEventListener('touchstart', (e)=>{ if(e.target===startOverlay){ e.preventDefault(); beginGameOnce(); } }, {passive:false});
 
 /* ===== Pause / Fullscreen ===== */
-btnPause.onclick=()=>{ if(!started) return; paused=!paused; pauseOverlay.style.display=paused?'grid':'none'; };
+btnPause.onclick=()=>{ if(!started) return; paused=!paused; resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; };
 btnResume.onclick=()=>{ paused=false; pauseOverlay.style.display='none'; };
-btnRestart.onclick=()=>{ youWins=aiWins=0; round=1; youWinsEl.textContent=0; aiWinsEl.textContent=0; roundEl.textContent=1; startRound(true); paused=false; pauseOverlay.style.display='none'; };
+btnRestart.onclick=()=>{ resetDriveInput(); youWins=aiWins=0; round=1; youWinsEl.textContent=0; aiWinsEl.textContent=0; roundEl.textContent=1; startRound(true); paused=false; pauseOverlay.style.display='none'; };
 btnFull.onclick=()=>{ document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen?.(); };
 
-/* ===== Trails & collisions ===== */
-const wallHeight = 2.0, wallHalf = 0.60;
-const HEAD_RADIUS = 0.30;
-const SELF_MIN_MOVE_BEFORE_SELF_HITS = 1.0;
-const WALL_GLOBAL_IMMUNE_MS  = 0;
-const WALL_SELF_IMMUNE_MS    = 400;
+/* ===== CP1.2: Shared energy trail lifecycle ===== */
+const wallHeight=2.0, wallHalf=0.08;
+const HEAD_RADIUS=0.30;
+const SELF_MIN_MOVE_BEFORE_SELF_HITS=1.0;
+const WALL_GLOBAL_IMMUNE_MS=0;
+const WALL_SELF_IMMUNE_MS=400;
+const TRAIL_LIFETIME_MS=8000;
+const TRAIL_FADE_MS=3000;
+const TRAIL_AI_SWITCH_MS=5000;
 
-function neonMaterial(hex){ return new THREE.MeshBasicMaterial({ color:hex, transparent:true, opacity:1, blending:THREE.AdditiveBlending }); }
-const matP = neonMaterial(cssHex('--p1'));
-const matA = neonMaterial(cssHex('--p2'));
-function cssHex(varName){ const s=getComputedStyle(document.documentElement).getPropertyValue(varName).trim(); return parseInt(s.replace('#','0x')); }
-function addWallSegment(owner, a, b, mat){
-  const len = a.clone().setY(0).distanceTo(b.clone().setY(0));
+let trailClockMs=0;
+let nextTrailId=1;
+player.trailMode='permanent';
+ai.trailMode='permanent';
+
+const trailChaseFade={value:0};
+const trailNoFade={value:0};
+
+function neonMaterial(hex,nearFade){
+  const material=new THREE.MeshBasicMaterial({
+    color:hex,transparent:true,opacity:0.58,
+    blending:THREE.NormalBlending,depthWrite:false,
+    side:THREE.DoubleSide,forceSinglePass:true
+  });
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.uTrailNearFade=nearFade;
+    shader.vertexShader=`attribute float aTrailOpacity;
+      varying float vTrailOpacity;
+      varying vec3 vTrailWorld;
+      varying float vTrailHeight;
+      ${shader.vertexShader}`.replace(
+        '#include <project_vertex>',
+        `#include <project_vertex>
+        vTrailWorld=(modelMatrix*vec4(transformed,1.0)).xyz;
+        vTrailHeight=position.y;
+        vTrailOpacity=aTrailOpacity;`
+      );
+    shader.fragmentShader=`uniform float uTrailNearFade;
+      varying float vTrailOpacity;
+      varying vec3 vTrailWorld;
+      varying float vTrailHeight;
+      ${shader.fragmentShader}`.replace(
+        '#include <alphatest_fragment>',
+        `float nearFactor=mix(1.0,
+          mix(0.18,1.0,smoothstep(3.0,11.0,
+            distance(vTrailWorld.xz,cameraPosition.xz))),
+          uTrailNearFade);
+        float rim=smoothstep(1.72,1.98,vTrailHeight);
+        diffuseColor.a*=vTrailOpacity*nearFactor*mix(0.52,1.0,rim);
+        #include <alphatest_fragment>`
+      );
+  };
+  return material;
+}
+
+const trailStyles={
+  player:{
+    permanent:{color:'#007f9e',material:neonMaterial(0x007f9e,trailChaseFade)},
+    temporary:{color:'#79f5ff',material:neonMaterial(0x79f5ff,trailChaseFade)}
+  },
+  ai:{
+    permanent:{color:'#a81c78',material:neonMaterial(0xa81c78,trailNoFade)},
+    temporary:{color:'#ff9be6',material:neonMaterial(0xff9be6,trailNoFade)}
+  }
+};
+
+function buildTrailRibbon(len){
+  const h=len/2, y=wallHeight, w=wallHalf;
+  const geo=new THREE.BufferGeometry();
+  geo.setAttribute('position',new THREE.Float32BufferAttribute([
+    -h,0,0, h,0,0, h,y,0, -h,y,0,
+    -h,y,-w, h,y,-w, h,y,w, -h,y,w
+  ],3));
+  geo.setAttribute('aTrailOpacity',
+    new THREE.Float32BufferAttribute(new Float32Array(8).fill(1),1));
+  geo.setIndex([0,1,2,0,2,3,4,5,6,4,6,7]);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+function addWallSegment(owner,a,b){
+  const ent=owner==='player'?player:ai;
+  const dx=b.x-a.x, dz=b.z-a.z;
+  const len=Math.hypot(dx,dz);
   if(len<0.01) return null;
-  const geo = new THREE.BoxGeometry(wallHalf*2, wallHeight, len);
-  const mesh = new THREE.Mesh(geo, mat);
-  const mid = a.clone().add(b).multiplyScalar(0.5); mid.y = ARENA.y + wallHeight/2;
-  mesh.position.copy(mid);
-  const angle = Math.atan2(b.x - a.x, b.z - a.z);
-  mesh.rotation.y = angle;
-  const edges = new THREE.LineSegments(new THREE.EdgesGeometry(geo),
-                new THREE.LineBasicMaterial({ color:0xffffff, transparent:true, opacity:0.55 }));
-  edges.renderOrder = 1;
-  mesh.add(edges);
-  mesh.renderOrder = 0;
+
+  const mode=ent.trailMode;
+  const mesh=new THREE.Mesh(buildTrailRibbon(len),trailStyles[owner][mode].material);
+  mesh.position.set((a.x+b.x)/2,ARENA.y,(a.z+b.z)/2);
+  mesh.rotation.y=Math.atan2(-dz,dx);
+  const seg={
+    id:nextTrailId++,owner,mode,a:a.clone(),b:b.clone(),mesh,
+    halfWidth:wallHalf,createdAt:trailClockMs,
+    expiresAt:mode==='temporary'?trailClockMs+TRAIL_LIFETIME_MS:Infinity,
+    opacity:1
+  };
   world.add(mesh);
-  const seg = { a:a.clone(), b:b.clone(), mesh, owner, createdAt: performance.now() };
-  (owner==='player'?player.walls:ai.walls).push(seg);
+  ent.walls.push(seg);
   return seg;
 }
 
-/* ===== Controls ===== */
+function flushTrail(ent){
+  if(ent._lastDrop){
+    addWallSegment(ent===player?'player':'ai',ent._lastDrop,ent.pos);
+  }
+  ent._lastDrop=ent.pos.clone();
+}
+
+function releaseTrailSegment(seg){
+  world.remove(seg.mesh);
+  seg.mesh.geometry.dispose();
+}
+
+function updateTrailLifetimes(){
+  for(const ent of [player,ai]){
+    const list=ent.walls;
+    let write=0;
+    for(const seg of list){
+      if(seg.expiresAt<=trailClockMs){
+        releaseTrailSegment(seg);
+        continue;
+      }
+      if(seg.mode==='temporary'){
+        const alpha=Math.min(1,(seg.expiresAt-trailClockMs)/TRAIL_FADE_MS);
+        if(alpha!==seg.opacity){
+          seg.opacity=alpha;
+          const attr=seg.mesh.geometry.getAttribute('aTrailOpacity');
+          attr.array.fill(alpha);
+          attr.needsUpdate=true;
+        }
+      }
+      list[write++]=seg;
+    }
+    list.length=write;
+  }
+}
+
+const btnTrail=document.getElementById('btnTrail');
+
+function syncTrailButton(){
+  const temp=player.trailMode==='temporary';
+  btnTrail.textContent=temp?'TRAIL TEMP':'TRAIL PERM';
+  btnTrail.setAttribute('aria-pressed',String(temp));
+  btnTrail.title=temp?'Temporary trail (8 seconds). Switch with T.':
+    'Permanent trail. Switch with T.';
+  btnTrail.setAttribute('aria-label',btnTrail.title);
+}
+
+function setTrailMode(ent,next){
+  if(next===ent.trailMode) return;
+  if(roundState==='playing' && ent.alive) flushTrail(ent);
+  ent.trailMode=next;
+  if(ent===player) syncTrailButton();
+}
+
+function togglePlayerTrail(){
+  if(!started || paused ||
+     (roundState!=='playing' && roundState!=='pre_round')) return;
+  setTrailMode(player,player.trailMode==='permanent'?'temporary':'permanent');
+}
+
+btnTrail.addEventListener('click',togglePlayerTrail);
+window.addEventListener('keydown',e=>{
+  if(e.code!=='KeyT' || e.repeat || e.ctrlKey || e.altKey || e.metaKey) return;
+  togglePlayerTrail();
+});
+syncTrailButton();
+
+/* ===== CP2: Shared driving input ===== */
 const keys=new Set();
-addEventListener('keydown',e=>{
+const steeringPointers=new Map();
+let boostPointer=null;
+
+function isHybridDrive(){
+  return activeMode.drive==='hybrid';
+}
+
+function resetDriveInput(){
+  keys.clear();
+  steeringPointers.clear();
+  boostPointer=null;
+  mobileBoostHeld=false;
+}
+
+function canDrive(){
+  return started && !paused && roundState==='playing' && player.alive;
+}
+
+function makeSnapButton(anchor,side,label){
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='round turnControl';
+  button.style.display='none';
+  button.style.touchAction='manipulation';
+  button.setAttribute('aria-label',label+' 90 degrees');
+  const text=document.createElement('span');
+  text.className='turnLabel';
+  text.textContent=label+' 90°';
+  button.appendChild(text);
+  anchor.parentNode.insertBefore(button,anchor);
+  button.addEventListener('click',()=>{
+    if(canDrive() && isHybridDrive()) doTurn(player,side);
+  });
+  return button;
+}
+
+const snapLeft=makeSnapButton(btnLeft,-1,'SNAP LEFT');
+const snapRight=makeSnapButton(btnRight,1,'SNAP RIGHT');
+
+function syncDriveControls(){
+  const hybrid=isHybridDrive();
+  for(const button of [snapLeft,snapRight]){
+    button.style.display=hybrid?'':'none';
+  }
+  btnLeft.setAttribute('aria-label',hybrid?'Hold to steer left':'Turn left');
+  btnRight.setAttribute('aria-label',hybrid?'Hold to steer right':'Turn right');
+  btnLeft.style.touchAction=hybrid?'none':'';
+  btnRight.style.touchAction=hybrid?'none':'';
+}
+
+window.addEventListener('keydown',e=>{
+  if(!started || paused || e.ctrlKey || e.altKey || e.metaKey) return;
+  const left=e.code==='ArrowLeft' || e.code==='KeyA';
+  const right=e.code==='ArrowRight' || e.code==='KeyD';
+  const snap=e.code==='KeyQ' || e.code==='KeyE';
+  const boost=e.code==='ShiftLeft' || e.code==='ShiftRight';
+  if(!left && !right && !snap && !boost) return;
+  if(left || right || snap) e.preventDefault();
   keys.add(e.code);
-  if(!started || roundState!=='playing') return;
-  if(e.repeat) return;
-  if(e.code==='ArrowLeft' || e.code==='KeyA') doTurn(player,-1);
-  if(e.code==='ArrowRight'|| e.code==='KeyD') doTurn(player, 1);
-});
-addEventListener('keyup',e=>{ keys.delete(e.code); });
-btnLeft.addEventListener('click', ()=>{ if(started && roundState==='playing') doTurn(player,-1); });
-btnRight.addEventListener('click', ()=>{ if(started && roundState==='playing') doTurn(player, 1); });
-
-btnBoost.addEventListener('touchstart', ()=>{ if(started) mobileBoostHeld=true; }, {passive:true});
-btnBoost.addEventListener('touchend', ()=>{ mobileBoostHeld=false; }, {passive:true});
-btnBoost.addEventListener('click', ()=>{ 
-    // MODIFIED: Check for 'pre_round' state to start the match
-    if(roundState==='pre_round') startRound(false); 
-});
-
-/* Turn & boost (with minimal anti-spin) */
-const MIN_TRAVEL_BETWEEN_TURNS = 3.0;
-const NO_REPEAT_SIDE_TIME = 0.45;
-function doTurn(ship, dir, force=false){
-  if(!ship.alive || (roundState!=='playing' && !force)) return;
-  if(ship.distSinceTurn < MIN_TRAVEL_BETWEEN_TURNS && !force) return;
-  if(ship.turnCD>0 && !force) return;
-
-  if(ship.lastTurnSide===dir && ship._repeatTimer>0 && !force) return;
-  ship.lastTurnSide = dir;
-  ship._repeatTimer = NO_REPEAT_SIDE_TIME;
-
-  ship.turnCD = 0.2;
-  const d = ship.dir;
-  const ang = (dir<0? -Math.PI/2 : Math.PI/2);
-  const nx = Math.round(Math.cos(ang)*d.x - Math.sin(ang)*d.z);
-  const nz = Math.round(Math.sin(ang)*d.x + Math.cos(ang)*d.z);
-  const newDir = new THREE.Vector3(Math.sign(nx),0,Math.sign(nz));
-
-  if(ship._lastDrop && ship.pos.distanceTo(ship._lastDrop)>0.02){
-    addWallSegment(ship===player?'player':'ai', ship._lastDrop, ship.pos, ship===player?matP:matA);
-    ship._lastDrop = ship.pos.clone();
+  if(!canDrive() || e.repeat) return;
+  if(isHybridDrive()){
+    if(snap) doTurn(player,e.code==='KeyQ'?-1:1);
+  }else if(left || right){
+    doTurn(player,left?-1:1);
   }
-  ship.dir.copy(newDir);
-  ship.distSinceTurn = 0;
-  
-  if(ship === player) {
-      player.lastTurnDir = dir;
-      player.lastTurnTime = performance.now();
+});
+window.addEventListener('keyup',e=>keys.delete(e.code));
+
+function bindSteering(button,side){
+  button.addEventListener('pointerdown',e=>{
+    if(!canDrive() || !isHybridDrive() || e.button!==0) return;
+    steeringPointers.set(e.pointerId,side);
+    button.setPointerCapture(e.pointerId);
+  });
+  const release=e=>steeringPointers.delete(e.pointerId);
+  for(const event of ['pointerup','pointercancel','lostpointercapture']){
+    button.addEventListener(event,release);
   }
+  button.addEventListener('click',()=>{
+    if(canDrive() && !isHybridDrive()) doTurn(player,side);
+  });
+}
+bindSteering(btnLeft,-1);
+bindSteering(btnRight,1);
+
+btnBoost.style.touchAction='none';
+btnBoost.addEventListener('pointerdown',e=>{
+  if(!started || paused || e.button!==0 || boostPointer!==null) return;
+  boostPointer=e.pointerId;
+  mobileBoostHeld=true;
+  btnBoost.setPointerCapture(e.pointerId);
+});
+for(const event of ['pointerup','pointercancel','lostpointercapture']){
+  btnBoost.addEventListener(event,e=>{
+    if(e.pointerId!==boostPointer) return;
+    boostPointer=null;
+    mobileBoostHeld=false;
+  });
+}
+btnBoost.addEventListener('click',()=>{
+  if(started && !paused && roundState==='pre_round') startRound(false);
+});
+
+window.addEventListener('blur',resetDriveInput);
+window.addEventListener('pagehide',resetDriveInput);
+document.addEventListener('visibilitychange',()=>{
+  if(document.hidden) resetDriveInput();
+});
+
+/* ===== Exact snap-turn and continuous steering ===== */
+const MIN_TRAVEL_BETWEEN_TURNS=3.0;
+const NO_REPEAT_SIDE_TIME=0.45;
+const FLUID_TURN_RATE=2.1;
+const MAX_BANK=0.22;
+
+function doTurn(ship,dir,force=false){
+  if(dir!==-1 && dir!==1) return false;
+  if(!ship.alive || ((paused || roundState!=='playing') && !force)) return false;
+  if(ship.distSinceTurn<MIN_TRAVEL_BETWEEN_TURNS && !force) return false;
+  if(ship.turnCD>0 && !force) return false;
+  if(ship.lastTurnSide===dir && ship._repeatTimer>0 && !force) return false;
+
+  ship.lastTurnSide=dir;
+  ship._repeatTimer=NO_REPEAT_SIDE_TIME;
+  ship.turnCD=0.2;
+
+  if(ship._lastDrop &&
+     (isHybridDrive() || ship.pos.distanceTo(ship._lastDrop)>0.02)){
+    flushTrail(ship);
+  }
+  ship.dir.copy(rot90(ship.dir,dir));
+  ship.distSinceTurn=0;
+
+  if(ship===player){
+    player.lastTurnDir=dir;
+    player.lastTurnTime=performance.now();
+    if(isHybridDrive()){
+      player._snapFrame=true;
+      player.bank=0;
+    }
+  }
+  return true;
+}
+
+function applyHybridSteering(dt){
+  const held=[...steeringPointers.values()];
+  const left=keys.has('KeyA') || keys.has('ArrowLeft') || held.includes(-1);
+  const right=keys.has('KeyD') || keys.has('ArrowRight') || held.includes(1);
+  let turn=Number(right)-Number(left);
+  if(player._snapFrame){
+    player._snapFrame=false;
+    turn=0;
+  }
+  if(turn!==0 && dt>0){
+    flushTrail(player);
+    const angle=turn*FLUID_TURN_RATE*dt;
+    const x=player.dir.x, z=player.dir.z;
+    const c=Math.cos(angle), sn=Math.sin(angle);
+    player.dir.set(c*x-sn*z,0,sn*x+c*z).normalize();
+  }
+  const target=-turn*MAX_BANK;
+  player.bank+=(target-player.bank)*(1-Math.exp(-10*dt));
+}
+
+function updateHybridBoost(boosting,dt){
+  const target=boosting?1.8:1;
+  const rate=boosting?2.4:3.2;
+  const delta=target-player.boost;
+  player.boost+=Math.sign(delta)*Math.min(Math.abs(delta),rate*dt);
 }
 
 /* ===== Geometry & robust collisions ===== */
@@ -478,17 +2785,17 @@ function segSegMinDist2D(a1,a2,b1,b2){
 }
 
 function allLogicalSegments(){
-  const list = [...player.walls, ...ai.walls];
-  function pushProvisional(ent, owner){
-    if(ent._lastDrop && ent.pos){
-      const a = ent._lastDrop.clone(), b = ent.pos.clone();
-      if(a.distanceTo(b) > 0.02){
-        list.push({a,b,owner,createdAt: performance.now()});
-      }
+  const list=[...player.walls,...ai.walls];
+  for(const [ent,owner] of [[player,'player'],[ai,'ai']]){
+    if(!ent._lastDrop || !ent.pos) continue;
+    const a=ent._lastDrop, b=ent.pos;
+    if(a.distanceTo(b)>0.02){
+      list.push({
+        a,b,owner,mode:ent.trailMode,halfWidth:wallHalf,
+        createdAt:trailClockMs,expiresAt:Infinity
+      });
     }
   }
-  pushProvisional(player,'player');
-  pushProvisional(ai,'ai');
   return list;
 }
 
@@ -499,25 +2806,41 @@ function isSameSegment(a1,a2,b1,b2,eps=0.01){
   return (d1<eps) || (d2<eps);
 }
 
-function sweptHitsAnyWall(prev, curr, owner, nowMs){
-  const list = allLogicalSegments();
-  for(const s of list){
-    const own = (s.owner===owner);
-    const len = segLen2D(s.a,s.b);
-    if(len < 0.02) continue;
+function trailIntersects(prev,curr,owner,nowMs,s){
+  if(s.expiresAt<=nowMs || segLen2D(s.a,s.b)<0.02) return false;
+  const own=s.owner===owner;
+  const age=nowMs-s.createdAt;
+  if(!own && age<WALL_GLOBAL_IMMUNE_MS) return false;
+  if(own && age<WALL_SELF_IMMUNE_MS) return false;
+  if(own && isSameSegment(prev,curr,s.a,s.b,0.02)) return false;
+  if(own && (s.b.distanceTo(prev)<0.25 || s.b.distanceTo(curr)<0.25)) return false;
+  return segSegMinDist2D(prev,curr,s.a,s.b)<=s.halfWidth+HEAD_RADIUS;
+}
 
-    const age = (nowMs - (s.createdAt||nowMs));
-    if(!own && age < WALL_GLOBAL_IMMUNE_MS) continue;
-    if(own && age < WALL_SELF_IMMUNE_MS) continue; 
-
-    if(own && isSameSegment(prev,curr,s.a,s.b,0.02)) continue;
-    const touchingOwnTip = own && (s.b.distanceTo(prev)<0.25 || s.b.distanceTo(curr)<0.25);
-    if(touchingOwnTip) continue;
-
-    const dist = segSegMinDist2D(prev, curr, s.a, s.b);
-    if(dist <= (wallHalf + HEAD_RADIUS)) return true;
+function sweptHitsAnyWall(prev,curr,owner,nowMs){
+  return allLogicalSegments().some(s=>trailIntersects(prev,curr,owner,nowMs,s));
+}
+/* ===== CP2.7: Swept static obstacle collision ===== */
+const OBSTACLE_CLEARANCE=1.0;
+function segmentHitsObstacle(a,b,obstacle,padding=OBSTACLE_CLEARANCE){
+  let enter=0,exit=1;
+  for(const [origin,delta,min,max] of [
+    [a.x,b.x-a.x,obstacle.minX-padding,obstacle.maxX+padding],
+    [a.z,b.z-a.z,obstacle.minZ-padding,obstacle.maxZ+padding]
+  ]){
+    if(Math.abs(delta)<1e-9){
+      if(origin<min || origin>max) return false;
+      continue;
+    }
+    const t1=(min-origin)/delta,t2=(max-origin)/delta;
+    enter=Math.max(enter,Math.min(t1,t2));
+    exit=Math.min(exit,Math.max(t1,t2));
+    if(enter>exit) return false;
   }
-  return false;
+  return true;
+}
+function sweptHitsObstacle(prev,curr){
+  return worldManager.obstacles.some(o=>segmentHitsObstacle(prev,curr,o));
 }
 
 /* ===== AI: EVASION RUNNER ===== */
@@ -580,48 +2903,151 @@ function edgeMarginPenalty(pos, dir){
 }
 
 function rot90(v,dir){
-  const ang = (dir<0? -Math.PI/2 : Math.PI/2);
-  const nx = Math.round(Math.cos(ang)*v.x - Math.sin(ang)*v.z);
-  const nz = Math.round(Math.sin(ang)*v.x + Math.cos(ang)*v.z);
-  return new THREE.Vector3(Math.sign(nx),0,Math.sign(nz));
+  return new THREE.Vector3(-dir*v.z,0,dir*v.x);
 }
-function willHitSoon(pos, dir, dist, owner){
-  const step = 1.0;
-  let prev = pos.clone();
+function willHitSoon(pos,dir,dist,owner){
+  const step=1.0;
+  let prev=pos.clone();
   for(let t=step;t<=dist+1e-3;t+=step){
-    const curr = pos.clone().add(dir.clone().multiplyScalar(t));
+    const curr=pos.clone().add(dir.clone().multiplyScalar(t));
     if(Math.abs(curr.x)>ARENA.half || Math.abs(curr.z)>ARENA.half) return true;
-    if(sweptHitsAnyWall(prev, curr, owner, performance.now())) return true;
+    if(sweptHitsObstacle(prev,curr) || sweptHitsAnyWall(prev,curr,owner,trailClockMs)) return true;
     prev.copy(curr);
   }
   return false;
 }
-function freeDistance(pos, dir, maxDist, owner){
+function freeDistance(pos,dir,maxDist,owner){
   const step=1.0;
-  let prev = pos.clone();
+  let prev=pos.clone();
   for(let t=step;t<=maxDist+1e-3;t+=step){
-    const curr = pos.clone().add(dir.clone().multiplyScalar(t));
+    const curr=pos.clone().add(dir.clone().multiplyScalar(t));
     if(Math.abs(curr.x)>ARENA.half || Math.abs(curr.z)>ARENA.half) return t-step;
-    if(sweptHitsAnyWall(prev, curr, owner, performance.now())) return t-step;
+    if(sweptHitsObstacle(prev,curr) || sweptHitsAnyWall(prev,curr,owner,trailClockMs)) return t-step;
     prev.copy(curr);
   }
   return maxDist;
 }
 
-/* ===== Update visuals ===== */
+/* ===== Shared vehicle presentation ===== */
 function updateShipVisual(ent){
-  const mesh = ent.ship;
+  const mesh=ent.ship;
   mesh.position.copy(ent.pos).add(new THREE.Vector3(0,0.6,0));
-  if(ent.dir.x===1)      mesh.rotation.y = Math.PI;
-  else if(ent.dir.x===-1)mesh.rotation.y = 0;
-  else if(ent.dir.z===1) mesh.rotation.y = -Math.PI/2;
-  else if(ent.dir.z===-1)mesh.rotation.y = Math.PI/2;
+  mesh.rotation.y=Math.atan2(-ent.dir.x,-ent.dir.z);
+  mesh.rotation.z=ent.bank||0;
+
+  const thrust=THREE.MathUtils.clamp((ent.boost-1)/0.8,0,1);
+  const exhaust=mesh.userData.exhaustMaterial;
+  exhaust.uniforms.uTime.value=performance.now()*0.001;
+  exhaust.uniforms.uBoost.value=thrust;
+  for(const plume of mesh.userData.exhausts){
+    plume.visible=ent.alive;
+    plume.scale.z=0.65+thrust*0.85;
+  }
 }
 
-/* Walls cleanup */
+/* ===== Camera director ===== */
+const cameraDirector=(()=>{
+  let mode='first';
+
+  const cockpit=document.getElementById('cockpit');
+  const btnView=document.getElementById('btnView');
+  const viewSelect=document.getElementById('viewSelect');
+
+  function update(){
+    if(mode==='third'){
+      updateShipVisual(player);
+
+      const anchor=player.pos.clone()
+        .add(new THREE.Vector3(0,0.6,0));
+
+      camera.position.copy(anchor)
+        .addScaledVector(player.dir,-7.5)
+        .add(new THREE.Vector3(0,3.8,0));
+
+      camera.lookAt(anchor.clone().addScaledVector(player.dir,3.0));
+      return;
+    }
+
+    // Preserve the original first-person shoulder camera.
+    const baseCamHeight=1.0, lookAhead=60;
+    const side=new THREE.Vector3(-player.dir.z,0,player.dir.x);
+    const sep=ai.pos.clone().sub(player.pos);
+    const parallel=player.dir.clone().dot(ai.dir.clone());
+    const lateral=Math.abs(sep.dot(side));
+    const along=Math.abs(sep.dot(player.dir));
+    let shoulder=0;
+
+    if(parallel>0.2 && lateral<10.0 && along<16.0){
+      const sign=Math.sign(sep.dot(side));
+      shoulder=1.2*sign;
+    }
+
+    const camPos=player.pos.clone()
+      .add(new THREE.Vector3(0,baseCamHeight,0))
+      .add(side.clone().multiplyScalar(shoulder));
+
+    const lookTarget=player.pos.clone()
+      .add(player.dir.clone().multiplyScalar(lookAhead))
+      .add(new THREE.Vector3(0,-3.0,0))
+      .add(side.clone().multiplyScalar(shoulder*0.9));
+
+    camera.position.copy(camPos);
+    camera.lookAt(lookTarget);
+  }
+
+  function set(next){
+    if(next!=='first' && next!=='third') return;
+
+    mode=next;
+    const third=mode==='third';
+    trailChaseFade.value=third?1:0;
+
+    player.ship.visible=third;
+    cockpit.style.display=third?'none':'';
+    camera.fov=third?70:80;
+    camera.updateProjectionMatrix();
+
+    btnView.textContent=third?'VIEW 3':'VIEW 1';
+    btnView.setAttribute('aria-pressed',String(third));
+    btnView.title=third?'Switch to first-person (V)':'Switch to third-person (V)';
+    btnView.setAttribute('aria-label',btnView.title);
+    viewSelect.value=mode;
+
+    updateShipVisual(ai);
+    update();
+  }
+
+  function toggle(){
+    set(mode==='first'?'third':'first');
+  }
+
+  btnView.addEventListener('click',toggle);
+  viewSelect.addEventListener('change',()=>set(viewSelect.value));
+
+  window.addEventListener('keydown',e=>{
+    if(!started || e.repeat || e.code!=='KeyV' ||
+       e.ctrlKey || e.altKey || e.metaKey) return;
+    e.preventDefault();
+    toggle();
+  });
+
+  return {
+    get mode(){return mode;},
+    set,
+    update
+  };
+})();
+
+/* ===== Release round-owned GPU resources ===== */
 function clearWalls(){
-  for(const s of [...player.walls, ...ai.walls]) world.remove(s.mesh);
-  player.walls.length=0; ai.walls.length=0;
+  for(const ent of [player,ai]){
+    for(const seg of ent.walls) releaseTrailSegment(seg);
+    ent.walls.length=0;
+    ent._lastDrop=null;
+  }
+  trailClockMs=0;
+  ai.trailMode='permanent';
+  // All four trail materials are shared across rounds.
 }
 
 /* Banner */
@@ -662,21 +3088,31 @@ function drawRadar(){
   const half = ARENA.half;
   const WX = x => ( (x + half) / (2*half) ) * s;
   const WZ = z => ( (z + half) / (2*half) ) * s;
-
-  function drawTrail(list, color){
-    const count = Math.min(list.length, RADAR.maxSeg);
-    const start = list.length - count;
-    ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.globalAlpha = 1;
-    for(let i=start;i<list.length;i++){
-      const seg = list[i]; if(!seg) continue;
-      const ax = WX(seg.a.x), az = WZ(seg.a.z);
-      const bx = WX(seg.b.x), bz = WZ(seg.b.z);
-      ctx.beginPath(); ctx.moveTo(ax,az); ctx.lineTo(bx,bz); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
+  ctx.save();
+  ctx.fillStyle='rgba(255,181,78,0.62)';
+  for(const o of worldManager.obstacles){
+    ctx.fillRect(WX(o.minX),WZ(o.minZ),Math.max(1,WX(o.maxX)-WX(o.minX)),Math.max(1,WZ(o.maxZ)-WZ(o.minZ)));
   }
-  drawTrail(player.walls, '#00f0ff');
-  drawTrail(ai.walls, '#ff3ad2');
+  ctx.restore();
+
+  function drawTrail(list,owner){
+    const start=Math.max(0,list.length-RADAR.maxSeg);
+    ctx.lineWidth=2;
+    ctx.lineCap='butt';
+    for(let i=start;i<list.length;i++){
+      const seg=list[i];
+      if(seg.expiresAt<=trailClockMs) continue;
+      ctx.strokeStyle=trailStyles[owner][seg.mode].color;
+      ctx.globalAlpha=seg.opacity;
+      ctx.beginPath();
+      ctx.moveTo(WX(seg.a.x),WZ(seg.a.z));
+      ctx.lineTo(WX(seg.b.x),WZ(seg.b.z));
+      ctx.stroke();
+    }
+    ctx.globalAlpha=1;
+  }
+  drawTrail(player.walls,'player');
+  drawTrail(ai.walls,'ai');
 
   function drawBlip(ent, color){
     const x = WX(ent.pos.x), z = WZ(ent.pos.z);
@@ -696,8 +3132,11 @@ function startRound(resetScores=false){
   player.pos.set(-20, ARENA.y, 0); player.dir.set(1,0,0);
   ai.pos.set(20, ARENA.y, 0); ai.dir.set(-1,0,0);
   player.alive=ai.alive=true;
-  player.speed=26; ai.speed=31; 
-  player.boost=1.8; ai.boost=1; // Start with boost on for the first frame
+  player.speed=26; ai.speed=31;
+  player.boost=isHybridDrive()?1:1.8; ai.boost=1;
+  player.bank=ai.bank=0;
+  player._snapFrame=false;
+  steeringPointers.clear();
   player.turnCD=ai.turnCD=0;
   player.distSinceTurn=ai.distSinceTurn=0;
   player.lastTurnSide=ai.lastTurnSide=0;
@@ -706,40 +3145,42 @@ function startRound(resetScores=false){
   player.movedSinceSpawn = 0; ai.movedSinceSpawn = 0;
   player.lastTurnDir = 0;
   player.lastTurnTime = 0;
-  
+
   updateShipVisual(ai);
   if(resetScores){ youWins=aiWins=0; youWinsEl.textContent=0; aiWinsEl.textContent=0; round=1; roundEl.textContent=1; }
   // MODIFIED: Removed setBanner call
   roundState='playing'; resetTimer=0;
 }
 
-/* ===== Main loop (shoulder-cam preserved) ===== */
-let last=performance.now();
-requestAnimationFrame(function tick(now){
-  const dt=Math.min(0.033,(now-last)/1000); last=now;
-
+/* ===== Classic simulation: presentation-independent dispatch ===== */
+function updateClassic(dt){
   if(started && !paused){
     const boosting = keys.has('ShiftLeft') || keys.has('ShiftRight') || mobileBoostHeld;
-    
-    if(boosting){
-        // MODIFIED: Check for 'pre_round' state to start the match
-        if(roundState==='pre_round'){
-            startRound(youWins==0 && aiWins==0); // Start the round (reset scores only if no points yet)
-            player.boost=1.8; // Maintain boost since the button is held
-        } else {
-            player.boost=1.8; // Maintain boost during playing
-        }
-    } else if(player.boost > 1.0){
-        player.boost=1.0;
+
+    if(boosting && roundState==='pre_round'){
+      startRound(youWins===0 && aiWins===0);
+    }
+    const hybrid=isHybridDrive();
+    if(hybrid){
+      if(roundState==='playing') updateHybridBoost(boosting,dt);
+    }else{
+      player.boost=boosting?1.8:1;
     }
 
     if(roundState==='playing'){
+
+      trailClockMs+=dt*1000;
+      updateTrailLifetimes();
+      const aiTrailMode=Math.floor(trailClockMs/TRAIL_AI_SWITCH_MS)%2===0?
+        'permanent':'temporary';
+      setTrailMode(ai,aiTrailMode);
 
       player._repeatTimer = Math.max(0,(player._repeatTimer||0)-dt);
       ai._repeatTimer = Math.max(0,(ai._repeatTimer||0)-dt);
       player.turnCD=Math.max(0,player.turnCD-dt);
       ai.turnCD=Math.max(0,ai.turnCD-dt);
 
+      if(hybrid) applyHybridSteering(dt);
       aiThink(dt);
 
       const pv = player.dir.clone().multiplyScalar(player.speed*player.boost*dt);
@@ -749,12 +3190,12 @@ requestAnimationFrame(function tick(now){
       const nextA = prevA.clone().add(av);
 
       let endRound=false;
-      const nowMs = performance.now();
+      const nowMs=trailClockMs;
 
       const playerSelfEligible = (player.movedSinceSpawn >= SELF_MIN_MOVE_BEFORE_SELF_HITS);
       const playerHit = sweptHitsAnyWall(prevP, nextP, 'player', nowMs) &&
                         (playerSelfEligible || !hitIsOnlySelf(prevP, nextP,'player'));
-      if(playerHit || Math.abs(nextP.x)>ARENA.half || Math.abs(nextP.z)>ARENA.half){
+      if(playerHit || sweptHitsObstacle(prevP,nextP) || Math.abs(nextP.x)>ARENA.half || Math.abs(nextP.z)>ARENA.half){
         player.alive=false; endRound=true; sfxCollision();
       }else{
         player.pos.copy(nextP);
@@ -764,7 +3205,7 @@ requestAnimationFrame(function tick(now){
       const aiSelfEligible = (ai.movedSinceSpawn >= SELF_MIN_MOVE_BEFORE_SELF_HITS);
       const aiHit = sweptHitsAnyWall(prevA, nextA, 'ai', nowMs) &&
                     (aiSelfEligible || !hitIsOnlySelf(prevA, nextA,'ai'));
-      if(aiHit || Math.abs(nextA.x)>ARENA.half || Math.abs(nextA.z)>ARENA.half){
+      if(aiHit || sweptHitsObstacle(prevA,nextA) || Math.abs(nextA.x)>ARENA.half || Math.abs(nextA.z)>ARENA.half){
         ai.alive=false; endRound=true; sfxCollision();
       }else{
         ai.pos.copy(nextA);
@@ -774,31 +3215,10 @@ requestAnimationFrame(function tick(now){
       player.distSinceTurn += pv.length(); ai.distSinceTurn += av.length();
 
       // Trails
-      dropTrailVisual(player, prevP, player.pos, matP);
-      dropTrailVisual(ai, prevA, ai.pos, matA);
+      dropTrailVisual(player,prevP,player.pos);
+      dropTrailVisual(ai,prevA,ai.pos);
 
-      // Shoulder camera when close & roughly parallel
-      const baseCamHeight = 1.0, lookAhead = 60;
-      const side = new THREE.Vector3(-player.dir.z,0,player.dir.x);
-      const sep = ai.pos.clone().sub(player.pos);
-      const parallel = player.dir.clone().dot(ai.dir.clone());
-      const lateral = Math.abs(sep.dot(side));
-      const along   = Math.abs(sep.dot(player.dir));
-      let shoulder = 0;
-      if(parallel > 0.2 && lateral < 10.0 && along < 16.0){
-        const sign = Math.sign(sep.dot(side));
-        shoulder = 1.2 * sign;
-      }
-      const camPos = player.pos.clone()
-        .add(new THREE.Vector3(0, baseCamHeight, 0))
-        .add(side.clone().multiplyScalar(shoulder));
-      const lookTarget = player.pos.clone()
-        .add(player.dir.clone().multiplyScalar(lookAhead))
-        .add(new THREE.Vector3(0, -3.0, 0))
-        .add(side.clone().multiplyScalar(shoulder*0.9));
-      camera.position.copy(camPos);
-      camera.lookAt(lookTarget);
-
+      cameraDirector.update();
       updateShipVisual(ai);
       setHumFreq();
 
@@ -811,6 +3231,9 @@ requestAnimationFrame(function tick(now){
       }
 
       spdEl.textContent=(player.boost).toFixed(1)+'x';
+      document.getElementById('velocityPanel').classList.toggle('boosting',player.boost>1);
+      document.getElementById('propulsionPanel').classList.toggle('boosting',player.boost>1);
+      document.getElementById('boostState').textContent=player.boost>1?'ACTIVE':'READY';
     }else if(roundState==='over'){
       resetTimer -= dt;
       if(resetTimer<=0){
@@ -829,48 +3252,158 @@ requestAnimationFrame(function tick(now){
       }
     }
   }
+}
 
+/* ===== Game-mode registry ===== */
+const modeRegistry=new Map([
+  ['classic',{
+    title:'Classic Arena',
+    worldId:'classic',
+    drive:'classic',
+    update:updateClassic,
+    radar:drawRadar
+  }],
+  ['dynamics',{
+    title:'Dynamics Test Arena',
+    worldId:'classic',
+    layerId:'industrial-test',
+    drive:'hybrid',
+    update:updateClassic,
+    radar:drawRadar
+  }]
+]);
+
+let activeMode=modeRegistry.get('classic');
+const modeSelect=document.getElementById('modeSelect');
+
+for(const [id,mode] of modeRegistry){
+  const option=document.createElement('option');
+  option.value=id;
+  option.textContent=mode.title;
+  modeSelect.appendChild(option);
+}
+
+function syncLaunchDriveInfo(){
+  const hybrid=modeRegistry.get(modeSelect.value)?.drive==='hybrid';
+  const info=document.querySelector('.modeDescription');
+  const controls=document.querySelector('.launchControls');
+  if(info) info.textContent=hybrid?
+    'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':
+    'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
+  if(controls) controls.textContent=hybrid?
+    'A/D or arrows: steer · Q/E: snap 90° · SHIFT/BOOST · V: view · T: trail':
+    'A/D or arrows: turn 90° · SHIFT/BOOST · V: view · T: trail';
+}
+modeSelect.addEventListener('change',syncLaunchDriveInfo);
+syncLaunchDriveInfo();
+syncDriveControls();
+
+/* ===== Frame diagnostics: measured, not estimated ===== */
+const performancePanel=document.getElementById('performancePanel');
+const btnDiagnostics=document.getElementById('btnDiagnostics');
+let diagnosticsEnabled=false;
+let frameSamples=[], simulationTotal=0, renderTotal=0, radarTotal=0;
+let sampleStart=performance.now();
+
+function resetPerformanceSamples(now){
+  frameSamples.length=0;
+  simulationTotal=renderTotal=radarTotal=0;
+  sampleStart=now;
+}
+
+btnDiagnostics.addEventListener('click',()=>{
+  diagnosticsEnabled=!diagnosticsEnabled;
+  btnDiagnostics.setAttribute('aria-pressed',String(diagnosticsEnabled));
+  btnDiagnostics.textContent=diagnosticsEnabled?'Hide diagnostics':'Show diagnostics';
+  performancePanel.hidden=!diagnosticsEnabled;
+  resetPerformanceSamples(performance.now());
+});
+
+document.addEventListener('visibilitychange',()=>{
+  resetPerformanceSamples(performance.now());
+});
+
+function samplePerformance(now,frameMs,simulationMs,renderMs,radarMs){
+  if(document.hidden || frameMs<=0 || frameMs>1000){
+    resetPerformanceSamples(now);
+    return;
+  }
+
+  if(!diagnosticsEnabled) return;
+
+  frameSamples.push(frameMs);
+  simulationTotal+=simulationMs;
+  renderTotal+=renderMs;
+  radarTotal+=radarMs;
+
+  if(now-sampleStart<1000) return;
+
+  const count=frameSamples.length;
+  const total=frameSamples.reduce((sum,ms)=>sum+ms,0);
+  const sorted=frameSamples.slice().sort((a,b)=>a-b);
+  const p95=sorted[Math.max(0,Math.ceil(count*.95)-1)];
+  const stats=renderer.info.render;
+  const memory=renderer.info.memory;
+
+  performancePanel.textContent=[
+    activeMode.title.toUpperCase()+' / '+cameraDirector.mode.toUpperCase(),
+    'FPS '+(1000*count/total).toFixed(1)+' | P95 '+p95.toFixed(1)+' ms',
+    'Update '+(simulationTotal/count).toFixed(2)+' ms',
+    'Render CPU '+(renderTotal/count).toFixed(2)+' ms',
+    'Radar '+(radarTotal/count).toFixed(2)+' ms',
+    'Calls '+stats.calls+' | Triangles '+stats.triangles,
+    'Geometries '+memory.geometries+' | Textures '+memory.textures
+  ].join('\n');
+
+  resetPerformanceSamples(now);
+}
+
+/* ===== Shared frame scheduler ===== */
+cameraDirector.set('first');
+
+let last=performance.now();
+requestAnimationFrame(function tick(now){
+  const frameMs=now-last;
+  const dt=Math.min(0.033,frameMs/1000);
+  last=now;
+
+  const updateStart=performance.now();
+  activeMode.update(dt);
+
+  const renderStart=performance.now();
   renderer.render(scene,camera);
-  drawRadar();
+
+  const radarStart=performance.now();
+  activeMode.radar();
+
+  const finish=performance.now();
+  samplePerformance(
+    now,frameMs,
+    renderStart-updateStart,
+    radarStart-renderStart,
+    finish-radarStart
+  );
 
   requestAnimationFrame(tick);
 });
 
 /* Visual trail helper */
-function dropTrailVisual(ent, prev, curr, mat){
-  const step=0.6;
-  if(!ent._lastDrop) ent._lastDrop = prev.clone();
-  const dist = ent._lastDrop.distanceTo(curr);
-  if(dist>=step){
-    addWallSegment(ent===player?'player':'ai', ent._lastDrop, curr, mat);
-    ent._lastDrop = curr.clone();
-  }
+function dropTrailVisual(ent,prev,curr){
+  if(!ent._lastDrop) ent._lastDrop=prev.clone();
+  if(ent._lastDrop.distanceTo(curr)>=0.6) flushTrail(ent);
 }
 
-/* Helper: detect if the only segment intersected would be caller's current self segment */
-function hitIsOnlySelf(prev, curr, owner){
-  const list = [...player.walls, ...ai.walls];
-  let hitAny=false, hitOther=false;
-  for(const s of list){
-    const own = (s.owner===owner);
-    const len = segLen2D(s.a,s.b); if(len<0.02) continue;
-    if(own && isSameSegment(prev,curr,s.a,s.b,0.02)) continue;
-    const dist = segSegMinDist2D(prev, curr, s.a, s.b);
-    if(dist <= (wallHalf + HEAD_RADIUS)){
-      hitAny=true;
-      if(!own) hitOther=true;
-    }
+/* Use the same live collision rules for the spawn-grace check. */
+function hitIsOnlySelf(prev,curr,owner){
+  let hitOwn=false;
+  for(const seg of allLogicalSegments()){
+    if(!trailIntersects(prev,curr,owner,trailClockMs,seg)) continue;
+    if(seg.owner!==owner) return false;
+    hitOwn=true;
   }
-  return hitAny && !hitOther;
+  return hitOwn;
 }
 
-/* Prevent repeat spam on keys */
-window.addEventListener('keydown',(e)=>{
-  if(!started||paused||roundState!=='playing') return;
-  if(e.repeat) return;
-  if(e.code==='ArrowLeft' || e.code==='KeyA') doTurn(player,-1);
-  if(e.code==='ArrowRight'|| e.code==='KeyD') doTurn(player, 1);
-});
 
 /* ===== Utility ===== */
 function cssNumber(px){ return parseFloat(px)||0; }
