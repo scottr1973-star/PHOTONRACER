@@ -1777,14 +1777,47 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   const paintedBlue=photo('walls/blue_painted_steel_panel_diffuse_candidate.png',0x57778c,0.87,0.08);
   const masonry=photo('walls/concrete_block_wall_diffuse_candidate.png',0x85837e,0.95,0.02);
 
+
+  function wallMaterial(path,color,roughness,metalness,repeat=1){
+    const mat=surface(
+      root+'v05_photoreal/'+path,
+      color,roughness,metalness,repeat,repeat
+    );
+
+    mat.vertexColors=true;
+    return mat;
+  }
+
+  const wallSteel=wallMaterial('walls/brushed_steel_panel_clean_diffuse_candidate.png',0x777e83,0.8,0.15);
+  const wallGalv=wallMaterial('walls/corrugated_galvanized_wall_diffuse_candidate.png',0x83888b,0.86,0.15);
+  const wallConcrete=wallMaterial('walls/concrete_slab_panels_diffuse_candidate.png',0x92928c,0.94,0.02);
+  const plainWall=wallMaterial('floors/concrete_clean_diffuse_candidate.png',0x8a8b87,0.94,0.02,2);
+  const pouredWall=wallMaterial('walls/poured_concrete_aged_diffuse_candidate.png',0x85837e,0.95,0.02);
+  const brickWall=wallMaterial('walls/industrial_brick_aged_diffuse_candidate.png',0x826e62,0.95,0.01);
+  const bulkheadWall=wallMaterial('walls/reinforced_security_bulkhead_diffuse_candidate.png',0x59636b,0.85,0.18);
+  const ceramicWall=wallMaterial('walls/ceramic_utility_wall_tiles_basecolor.png',0xb3b6b2,0.78,0.0);
+  const brushedWall=wallMaterial('walls/steel_brushed_wall_clean_basecolor.png',0x858b90,0.81,0.2);
+  const rivetedWall=wallMaterial('walls/steel_riveted_wall_panel_basecolor.png',0x737b82,0.84,0.18);
+
+  for(const mat of [riveted,offwhite,paintedBlue,masonry]){
+    mat.vertexColors=true;
+  }
+
   const wallPalettes=[
-    [offwhite,paintedBlue,steel],
-    [galvanized,riveted,offwhite],
-    [concrete,riveted,galvanized],
-    [masonry,galvanized,concrete]
+    [wallSteel,plainWall,paintedBlue,brushedWall,ceramicWall],
+    [wallGalv,riveted,rivetedWall,wallSteel,pouredWall],
+    [wallConcrete,bulkheadWall,ceramicWall,pouredWall,wallGalv],
+    [masonry,brickWall,wallGalv,pouredWall,wallConcrete]
   ];
 
-  const interiorWalls=[offwhite,concrete,steel];
+  const interiorWalls=[
+    wallConcrete,plainWall,wallSteel,paintedBlue,ceramicWall
+  ];
+
+  const freeRotationWalls=new Set([
+    plainWall,paintedBlue
+  ]);
+
 
   const gateMat=surface('images/02_facades/security_gate.png',0x39454c,0.86,0.15);
   const dark=new THREE.MeshStandardMaterial({color:0x29333b,roughness:0.88,metalness:0.12});
@@ -1828,41 +1861,171 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     light.position.set(q.cx,7,q.cz);environment.add(light);
   }
   /* ===== CP2.8.2: Architecture and ceiling-junction rails ===== */
+
   let wallSerial=0;
+  const wallBatches=new Map();
+  const wallPos=boxGeo.getAttribute('position');
+  const wallNormal=boxGeo.getAttribute('normal');
+  const wallUV=boxGeo.getAttribute('uv');
+
+  function wallPanel(id,x,z,w,h,d,mat,orientation,shade){
+    let data=wallBatches.get(mat);
+    if(!data){
+      data={p:[],n:[],uv:[],c:[],ix:[]};
+      wallBatches.set(mat,data);
+    }
+
+    const base=data.p.length/3;
+    const brightness=0.83+(shade%18)/100;
+    const red=brightness;
+    const green=Math.min(1,brightness+((shade>>>8)%4)/100);
+    const blue=Math.min(1,brightness+((shade>>>12)%5)/100);
+
+    for(let j=0;j<wallPos.count;j++){
+      data.p.push(
+        x+w*wallPos.getX(j),
+        h/2+h*wallPos.getY(j),
+        z+d*wallPos.getZ(j)
+      );
+
+      data.n.push(
+        wallNormal.getX(j),
+        wallNormal.getY(j),
+        wallNormal.getZ(j)
+      );
+
+      let u=wallUV.getX(j),v=wallUV.getY(j);
+
+      // Reflection and four independent rotations.
+      if(orientation&4)u=1-u;
+
+      for(let k=0;k<(orientation&3);k++){
+        const old=u;
+        u=1-v;
+        v=old;
+      }
+
+      data.uv.push(u,v);
+      data.c.push(red,green,blue);
+    }
+
+    for(let j=0;j<boxGeo.index.count;j++){
+      data.ix.push(base+boxGeo.index.getX(j));
+    }
+
+    obstacles.push(Object.freeze({
+      id,
+      minX:x-w/2,
+      maxX:x+w/2,
+      minZ:z-d/2,
+      maxZ:z+d/2
+    }));
+  }
+
   function wall(axis,fixed,a,b,gate=false){
     const count=gate?1:Math.ceil((b-a)/12);
+    let previous=null,streak=0;
+
     for(let i=0;i<count;i++){
       const len=(b-a)/count,t=a+(i+0.5)*len;
       const x=axis==='x'?t:fixed,z=axis==='x'?fixed:t;
-
-      const q=factorySectorIndex(x,z),inside=fixed===0;
+      const inside=fixed===0,q=factorySectorIndex(x,z);
       const palette=inside?interiorWalls:wallPalettes[q];
-      const r=hash(Math.round(x*10),Math.round(z*10),11)%100;
-      const mat=gate?gateMat:palette[r<68?0:r<91?1:2];
+
+      const r=hash(Math.round(x*10),Math.round(z*10),31)%100;
+      const pick=r<40?0:r<60?1:r<77?2:r<90?3:4;
+
+      let mat=palette[pick];
+
+      // Prevent excessive consecutive material repetition.
+      if(mat===previous&&(streak>=2||pick!==0)){
+        mat=palette[(pick+1)%palette.length];
+      }
+
+      // Distinctive peeling paint is deliberately uncommon.
+      const peeling=!inside&&axis==='x'&&(
+        (fixed<0&&Math.abs(x+78)<0.01)||
+        (fixed>0&&Math.abs(x-90)<0.01)
+      );
+
+      if(peeling)mat=offwhite;
+
+      streak=mat===previous?streak+1:1;
+      previous=mat;
 
       const w=axis==='x'?len:1.4,d=axis==='x'?1.4:len;
-      box('factory-wall-'+wallSerial++,x,z,w,11.5,d,mat);
-      for(const side of (inside?[-1,1]:[-Math.sign(fixed)])){
-        const nx=x+(axis==='z'?side*0.76:0),nz=z+(axis==='x'?side*0.76:0);
-        const tint=factorySectorIndex(nx,nz);
-        box('',nx,nz,axis==='x'?len:0.12,0.16,axis==='x'?0.12:len,neon[tint],11.40,false);
+      const id='factory-wall-'+wallSerial++;
+
+      if(gate){
+        box(id,x,z,w,11.5,d,gateMat);
+      }else{
+        const orientation=freeRotationWalls.has(mat)
+          ?hash(Math.round(x*10),Math.round(z*10),37)%8
+          :((i+q)%2)*4;
+
+        wallPanel(
+          id,x,z,w,11.5,d,mat,orientation,
+          hash(Math.round(x*10),Math.round(z*10),41)
+        );
       }
+
+      for(const side of (inside?[-1,1]:[-Math.sign(fixed)])){
+        const nx=x+(axis==='z'?side*0.76:0);
+        const nz=z+(axis==='x'?side*0.76:0);
+        const tint=factorySectorIndex(nx,nz);
+
+        box(
+          '',nx,nz,
+          axis==='x'?len:0.12,
+          0.16,
+          axis==='x'?0.12:len,
+          neon[tint],11.40,false
+        );
+      }
+
       if(!gate&&i%2===0){
-        const rw=axis==='x'?0.72:1.94,rd=axis==='x'?1.94:0.72;
-        box('wall-support-'+wallSerial++,x,z,rw,11.28,rd,steel);
+        const rw=axis==='x'?0.72:1.94;
+        const rd=axis==='x'?1.94:0.72;
+
+        box(
+          'wall-support-'+wallSerial++,
+          x,z,rw,11.28,rd,steel
+        );
       }
     }
   }
+
   wall('x',-119.3,-120,0);wall('x',-119.3,0,52);
   wall('x',-119.3,52,68,true);wall('x',-119.3,68,120);
   wall('x',119.3,-120,0);wall('x',119.3,0,120);
+
   for(const fixed of [-119.3,119.3]){
-    wall('z',fixed,-118.6,0);wall('z',fixed,0,118.6);
+    wall('z',fixed,-118.6,0);
+    wall('z',fixed,0,118.6);
   }
+
   for(const axis of ['x','z']){
-    wall(axis,0,-118.6,-68);wall(axis,0,-52,-0.7);
-    wall(axis,0,0.7,52);wall(axis,0,68,118.6);
+    wall(axis,0,-118.6,-68);
+    wall(axis,0,-52,-0.7);
+    wall(axis,0,0.7,52);
+    wall(axis,0,68,118.6);
   }
+
+  // One static wall mesh per material, independent UVs per panel.
+  for(const [mat,data] of wallBatches){
+    const geo=new THREE.BufferGeometry();
+
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(data.p,3));
+    geo.setAttribute('normal',new THREE.Float32BufferAttribute(data.n,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(data.uv,2));
+    geo.setAttribute('color',new THREE.Float32BufferAttribute(data.c,3));
+
+    geo.setIndex(data.ix);
+    geo.computeBoundingSphere();
+
+    environment.add(new THREE.Mesh(geo,mat));
+  }
+
   box('factory-center',0,0,1.4,11.5,1.4,steel);
   for(const axis of ['x','z'])for(const t of [-60,60]){
     const x=axis==='x'?t:0,z=axis==='x'?0:t;
