@@ -1743,23 +1743,53 @@ worldManager.registerLayer('factory',(env,bounds)=>buildIndustrialLayer(env,boun
 /* ===== CP2.8.1: Batched industrial factory ===== */
 function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   bounds.half=120;
+
   const root='images/01_materials/';
-  const floorMats=[
-    surface(root+'asphalt_standard.png',0x343940,0.96,0.01),
-    surface(root+'asphalt_cracked.png',0x33363b,0.94,0.01),
-    surface(root+'asphalt_wet.png',0x30343a,0.88,0.02)
+  const variationMats=new Set();
+
+  function photo(path,color,roughness,metalness,repeat=1){
+    const mat=surface(root+'v05_photoreal/'+path,color,roughness,metalness,repeat,repeat);
+    variationMats.add(mat);
+    return mat;
+  }
+
+  const cleanFloor=photo('floors/concrete_clean_diffuse_candidate.png',0x8a8b87,0.94,0.02,2);
+  const patchedFloor=photo('floors/concrete_patched_diffuse_candidate.png',0x777b7b,0.95,0.02,2);
+  const oilyFloor=photo('floors/concrete_oil_stained_diffuse_candidate.png',0x73716a,0.9,0.02,2);
+  const epoxyFloor=photo('floors/epoxy_speckled_diffuse_candidate.png',0x777b80,0.82,0.02,2);
+  const workshopFloor=photo('floors/workshop_painted_floor_worn_diffuse_candidate.png',0x858987,0.91,0.02,2);
+  const dampFloor=photo('floors/tunnel_concrete_damp_diffuse_candidate.png',0x696e70,0.87,0.02,2);
+  const warehouseFloor=photo('floors/warehouse_concrete_tire_marks_diffuse_candidate.png',0x777a7b,0.92,0.02,2);
+  const asphaltFloor=photo('floors/asphalt_weathered_diffuse_candidate.png',0x55595e,0.96,0.01,2);
+
+  const floorPalettes=[
+    [cleanFloor,patchedFloor,oilyFloor],
+    [epoxyFloor,workshopFloor,cleanFloor],
+    [patchedFloor,dampFloor,oilyFloor],
+    [warehouseFloor,asphaltFloor,patchedFloor]
   ];
-  const panelMats=[
-    surface(root+'architectural_panels/v04_cyan_hex_panel.png',0x354a58,0.78,0.15),
-    surface(root+'architectural_panels/v04_rust_armor_panel.png',0x53414d,0.78,0.15),
-    surface(root+'emerald_city/v04_green_bulkhead.png',0x304c41,0.78,0.15),
-    surface(root+'architectural_panels/v04_amber_rib_panel.png',0x514638,0.78,0.15)
+
+  const steel=photo('walls/brushed_steel_panel_clean_diffuse_candidate.png',0x777e83,0.8,0.15);
+  const galvanized=photo('walls/corrugated_galvanized_wall_diffuse_candidate.png',0x83888b,0.86,0.15);
+  const riveted=photo('walls/riveted_steel_panel_diffuse_candidate.png',0x757d82,0.83,0.15);
+  const concrete=photo('walls/concrete_slab_panels_diffuse_candidate.png',0x92928c,0.94,0.02);
+  const offwhite=photo('walls/chipped_offwhite_steel_panel_diffuse_candidate.png',0xa1a6a5,0.88,0.08);
+  const paintedBlue=photo('walls/blue_painted_steel_panel_diffuse_candidate.png',0x57778c,0.87,0.08);
+  const masonry=photo('walls/concrete_block_wall_diffuse_candidate.png',0x85837e,0.95,0.02);
+
+  const wallPalettes=[
+    [offwhite,paintedBlue,steel],
+    [galvanized,riveted,offwhite],
+    [concrete,riveted,galvanized],
+    [masonry,galvanized,concrete]
   ];
-  const steel=surface(root+'rusted_steel_plate.png',0x404851,0.86,0.15);
+
+  const interiorWalls=[offwhite,concrete,steel];
+
   const gateMat=surface('images/02_facades/security_gate.png',0x39454c,0.86,0.15);
-  const concrete=surface(root+'architectural_panels/v04_concrete_panel.png',0x51575c,0.94,0.02);
   const dark=new THREE.MeshStandardMaterial({color:0x29333b,roughness:0.88,metalness:0.12});
   const neon=FACTORY_SECTORS.map(s=>new THREE.MeshBasicMaterial({color:s.color,toneMapped:false}));
+
   const batches=new Map();
   const boxGeo=new THREE.BoxGeometry(1,1,1);
   const tileGeo=new THREE.PlaneGeometry(12,12);
@@ -1781,10 +1811,14 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     let n=Math.imul(x+101,73856093)^Math.imul(z+103,19349663)^Math.imul(salt,83492791);
     n=Math.imul(n^(n>>>16),0x45d9f3b);return (n^(n>>>16))>>>0;
   }
+
   for(let z=0;z<20;z++)for(let x=0;x<20;x++){
+    const xx=-114+x*12,zz=-114+z*12;
+    const palette=floorPalettes[factorySectorIndex(xx,zz)];
     const r=hash(x,z,1)%100;
-    batch(tileGeo,floorMats[r<76?0:r<96?1:2],-114+x*12,-0.035,-114+z*12,1,1,1,(hash(x,z,2)%4)*Math.PI/2);
+    batch(tileGeo,palette[r<78?0:r<94?1:2],xx,-0.035,zz,1,1,1,(hash(x,z,2)%4)*Math.PI/2);
   }
+
   for(let i=0;i<4;i++){
     const q=FACTORY_SECTORS[i];
     const grid=new THREE.GridHelper(120,24,q.color,q.color);
@@ -1800,7 +1834,12 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     for(let i=0;i<count;i++){
       const len=(b-a)/count,t=a+(i+0.5)*len;
       const x=axis==='x'?t:fixed,z=axis==='x'?fixed:t;
-      const q=factorySectorIndex(x,z),inside=fixed===0,mat=gate?gateMat:inside?steel:panelMats[q];
+
+      const q=factorySectorIndex(x,z),inside=fixed===0;
+      const palette=inside?interiorWalls:wallPalettes[q];
+      const r=hash(Math.round(x*10),Math.round(z*10),11)%100;
+      const mat=gate?gateMat:palette[r<68?0:r<91?1:2];
+
       const w=axis==='x'?len:1.4,d=axis==='x'?1.4:len;
       box('factory-wall-'+wallSerial++,x,z,w,11.5,d,mat);
       for(const side of (inside?[-1,1]:[-Math.sign(fixed)])){
@@ -1838,10 +1877,12 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   box('office-east',-86,-93,1,4,14,concrete);
   box('office-south-a',-98.4,-86,7.2,4,1,concrete);
   box('office-south-b',-89.6,-86,7.2,4,1,concrete);
-  const armor=surface(root+'brushed_armor_panel.png',0x687783,0.78,0.25);
-  const vent=surface(root+'industrial_vent_panel.png',0x3f4a50,0.82,0.18);
+
+  const armor=photo('walls/brushed_steel_panel_aged_diffuse_candidate.png',0x687783,0.78,0.25);
+  const vent=surface('images/06_props/v05_photoreal/ventilation/louvered_vent_face_diffuse_candidate.png',0x3f4a50,0.82,0.18);
   const hazard=surface(root+'hazard_diamond_plate.png',0xa48237,0.87,0.12);
-  const cargo=surface(root+'corrugated_steel_rust.png',0x746b56,0.9,0.1);
+  const cargo=galvanized;
+
   const cylinder=new THREE.CylinderGeometry(0.5,0.5,1,16);
   const pipeX=cylinder.clone();pipeX.rotateZ(Math.PI/2);
   const pipeZ=cylinder.clone();pipeZ.rotateX(Math.PI/2);
@@ -1881,12 +1922,27 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     }
   }
   /* ===== CP2.8.2: Ceiling, conduits and lighting ===== */
-  const roof=surface(root+'corrugated_steel_rust.png',0x59616a,0.94,0.08);
-  roof.emissive.setHex(0x353d46);roof.emissiveIntensity=0.65;
-  const ceilingGeo=new THREE.PlaneGeometry(12,12);ceilingGeo.rotateX(Math.PI/2);
+
+  const roofMats=[
+    photo('ceilings/galvanized_ceiling_panels_diffuse_candidate.png',0x899298,0.85,0.1),
+    photo('ceilings/concrete_ceiling_aged_diffuse_candidate.png',0x848583,0.94,0.02),
+    photo('ceilings/corrugated_steel_ceiling_diffuse_candidate.png',0x798289,0.88,0.12),
+    photo('ceilings/painted_ceiling_panels_diffuse_candidate.png',0xa1a3a4,0.9,0.04)
+  ];
+  for(const mat of roofMats){
+    mat.emissive.setHex(0x353d46);
+    mat.emissiveIntensity=0.4;
+  }
+  const ceilingGeo=new THREE.PlaneGeometry(12,12);
+  ceilingGeo.rotateX(Math.PI/2);
   const whiteLight=new THREE.MeshBasicMaterial({color:0xd9f2ff,toneMapped:false});
   box('',0,0,240,0.5,240,dark,11.8,false);
-  for(let z=0;z<20;z++)for(let x=0;x<20;x++)batch(ceilingGeo,roof,-114+x*12,11.52,-114+z*12,1,1,1,((x+z)%2)*Math.PI/2);
+  for(let z=0;z<20;z++)for(let x=0;x<20;x++){
+    const xx=-114+x*12,zz=-114+z*12,q=factorySectorIndex(xx,zz);
+    const mat=roofMats[hash(Math.floor(x/4),Math.floor(z/4),23)%10===0?(q+1)%4:q];
+    batch(ceilingGeo,mat,xx,11.52,zz,1,1,1,((x+z)%2)*Math.PI);
+  }
+
   for(let t=-108;t<=108;t+=24){
     detail(0,t,238,0.65,0.65,steel,10.95);
     detail(t,0,0.6,0.5,238,steel,10.55);
@@ -1944,11 +2000,76 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     batch(markGeo,floorMark,t,0.006,k,0.12,1,3.8);
     batch(markGeo,floorMark,k,0.007,t,3.8,1,0.12);
   }
+
+  /* CP2.9: Wall-mounted architectural and mechanical assets. */
+  const faceMats=new Map();
+  function faceMaterial(path,cutout=false){
+    const key=path+'|'+cutout;
+    if(!faceMats.has(key)){
+      const mat=surface(path,0x4b5156,0.82,0.05);
+      if(cutout)mat.alphaTest=0.25;
+      faceMats.set(key,mat);
+    }
+    return faceMats.get(key);
+  }
+  function wallFace(path,x,y,z,w,h,angle,cutout=false){
+    sign(faceMaterial(path,cutout),x,y,z,w,h,angle);
+  }
+  const facade='images/02_facades/';
+  const props='images/06_props/';
+  const brand='images/04_signage/moonskai_labs/';
+
+  // Closed decorative doors: backing wall and collision remain intact.
+  wallFace(facade+'industrial/v03_garage_door.png',-102,2.15,-118.55,7.8,4.3,0);
+  wallFace(facade+'storefronts/v03_industrial_double_door.png',-54,1.6,-118.55,3.6,3.2,0);
+  wallFace(facade+'storefronts/v03_roller_shutter.png',31,2.25,-118.55,7.0,4.5,0);
+  wallFace(facade+'upper_city/v03_armored_door_a.png',-102,1.65,118.55,3.4,3.3,Math.PI);
+  wallFace(facade+'storefronts/v04_rolling_shutter.png',66,2.4,118.55,5.5,4.8,Math.PI);
+  wallFace(props+'architectural_components/doors/commercial/door_aged_stainless_lobby_entry_01/door_aged_stainless_lobby_entry_01_complete.png',-94,1.65,-100.55,2.2,3.3,Math.PI,true);
+
+  // Add real depth to machinery against the perimeter walls.
+  function fixture(path,x,y,z,w,h,depth,angle,solid,cutout=false){
+    const nx=Math.round(Math.sin(angle)),nz=Math.round(Math.cos(angle));
+    const fx=x+nx*depth/2,fz=z+nz*depth/2;
+    box('factory-fixture-'+wallSerial++,fx,fz,nx?depth:w,h,nx?w:depth,armor,y,solid);
+    wallFace(path,x+nx*(depth+0.025),y,z+nz*(depth+0.025),w,h,angle,cutout);
+  }
+
+  fixture(props+'power_and_ventilation/v03_electrical_cabinet.png',-78,1.35,-118.6,2.3,2.5,0.65,0,true,true);
+  fixture(props+'power_and_ventilation/v03_open_circuit_cabinet.png',20,1.3,-118.6,2.5,2.6,0.65,0,true,true);
+  fixture(props+'power_and_ventilation/v03_green_power_cabinet.png',-78,1.45,118.6,2.0,2.9,0.65,Math.PI,true,true);
+  fixture(props+'power_and_ventilation/v03_utility_cabinet.png',42,1.3,118.6,2.1,2.6,0.65,Math.PI,true,true);
+
+  fixture(props+'v05_photoreal/ventilation/fan_housing_panel_diffuse_candidate.png',-102,7.0,-118.6,3.0,3.0,0.45,0,false);
+  fixture(props+'v05_photoreal/ventilation/louvered_vent_face_diffuse_candidate.png',31,7.0,-118.6,3.5,2.5,0.45,0,false);
+  fixture(props+'power_and_ventilation/v03_dual_fan_hvac.png',-102,7.0,118.6,4.4,3.0,0.55,Math.PI,false,true);
+  fixture(props+'power_and_ventilation/v04_triple_fan_unit.png',66,7.0,118.6,5.1,3.0,0.55,Math.PI,false,true);
+
+  // Keep the existing overhead navigation signs; add department identity.
+  wallFace(brand+'department_signage/branded_production_clean.png',-78,6.0,-118.55,6,2,0);
+  wallFace(brand+'department_signage/branded_assembly_weathered.png',19,5.4,-118.55,6,2,0);
+  wallFace(brand+'department_signage/branded_power_systems_clean.png',-78,6.0,118.55,6,2,Math.PI);
+  wallFace(brand+'department_signage/branded_shipping_weathered.png',42,5.4,118.55,6,2,Math.PI);
+
+  // Vary appearance within shared batches, without cloning textures.
+  const tint=new THREE.Color();
   for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
     const mesh=new THREE.InstancedMesh(geo,mat,matrices.length);
-    matrices.forEach((matrix,i)=>mesh.setMatrixAt(i,matrix));
-    mesh.instanceMatrix.needsUpdate=true;mesh.computeBoundingSphere();environment.add(mesh);
+    matrices.forEach((matrix,i)=>{
+      mesh.setMatrixAt(i,matrix);
+      if(variationMats.has(mat)){
+        const e=matrix.elements;
+        const r=hash(Math.round(e[12]*10),Math.round(e[14]*10),17+Math.round(e[13]*10));
+        const v=0.84+(r%17)/100;
+        tint.setRGB(v,Math.min(1,v+((r>>>8)%4)/100),Math.min(1,v+((r>>>12)%5)/100));
+        mesh.setColorAt(i,tint);
+      }
+    });
+    mesh.instanceMatrix.needsUpdate=true;
+    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    mesh.computeBoundingSphere();environment.add(mesh);
   }
+
   buildFactoryActors(environment,steel);
   return obstacles;
 }
