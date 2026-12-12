@@ -1754,14 +1754,77 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   }
 
   // CP3: a coordinated structural palette, not random wall finishes.
-  const slab=surface(root+'v05_photoreal/floors/concrete_clean_fine_aggregate_v05b04_diffuse_candidate.png',0x777b7e,0.82,0.02,2,2);
-  const assemblyFloor=surface(root+'v05_photoreal/floors/epoxy_charcoal_scuffed_v05b04_diffuse_candidate.png',0x575b60,0.76,0.02,2,2);
-  const shippingFloor=surface(root+'v05_photoreal/floors/concrete_clean_fine_aggregate_v05b04_diffuse_candidate.png',0x777b7e,0.58,0.04,2,2);
-  const floorMats=[slab,assemblyFloor,slab,shippingFloor];
-  const concrete=surface(root+'v05_photoreal/walls/poured_concrete_aged_diffuse_candidate.png',0x85837e,0.93,0.02,2,2);
-  const steel=surface(root+'v05_photoreal/walls/steel_brushed_wall_clean_basecolor.png',0x777e83,0.76,0.18);
-  const galvanized=surface(root+'v05_photoreal/walls/corrugated_galvanized_wall_diffuse_candidate.png',0x83888b,0.85,0.15);
-  const cladding=surface(root+'v05_photoreal/walls/steel_riveted_wall_panel_basecolor.png',0x657078,0.82,0.15);
+
+  // CP3.D2: persistent material tint and data-map cache.
+  const finishLoader=new THREE.TextureLoader(),finishMaps=new Map();
+
+  function finishMap(path,rx=1,ry=1,color=true){
+    const key=path+'|'+rx+'|'+ry+'|'+color;
+
+    if(finishMaps.has(key))return finishMaps.get(key);
+
+    const tex=finishLoader.load(
+      path,undefined,undefined,
+      ()=>console.warn('Factory texture unavailable:',path)
+    );
+
+    tex.colorSpace=color?THREE.SRGBColorSpace:THREE.NoColorSpace;
+    tex.wrapS=tex.wrapT=THREE.RepeatWrapping;
+    tex.repeat.set(rx,ry);
+
+    finishMaps.set(key,tex);
+    return tex;
+  }
+
+  function finish(path,color,roughness,metalness,rx=1,ry=1){
+    return new THREE.MeshStandardMaterial({
+      map:finishMap(path,rx,ry),
+      color,roughness,metalness
+    });
+  }
+
+  const slab=finish(
+    root+'v05_photoreal/floors/concrete_clean_fine_aggregate_v05b04_diffuse_candidate.png',
+    0x999999,0.76,0.02,2,2
+  );
+
+  const assemblyFloor=finish(
+    root+'v05_photoreal/floors/epoxy_charcoal_scuffed_v05b04_diffuse_candidate.png',
+    0xbbbbbb,0.62,0.02,2,2
+  );
+
+  const powerFloor=finish(
+    root+'v05_photoreal/floors/epoxy_charcoal_scuffed_v05b04_diffuse_candidate.png',
+    0xb9b9b9,0.47,0.05,2,2
+  );
+
+  const shippingFloor=finish(
+    root+'v05_photoreal/floors/concrete_clean_fine_aggregate_v05b04_diffuse_candidate.png',
+    0x929292,0.52,0.04,2,2
+  );
+
+  const floorMats=[slab,assemblyFloor,powerFloor,shippingFloor];
+
+  const concrete=finish(
+    root+'concrete_slab.png',
+    0xa0a0a0,0.89,0.02,1,1
+  );
+
+  const steel=finish(
+    root+'v05_photoreal/walls/steel_brushed_wall_clean_basecolor.png',
+    0xb0b0b0,0.52,0.55
+  );
+
+  const galvanized=surface(
+    root+'v05_photoreal/walls/corrugated_galvanized_wall_diffuse_candidate.png',
+    0x83888b,0.85,0.15
+  );
+
+  const cladding=finish(
+    root+'v05_photoreal/walls/steel_riveted_wall_panel_basecolor.png',
+    0x999999,0.59,0.48
+  );
+
   const gateMat=surface('images/02_facades/security_gate.png',0x39454c,0.86,0.15);
   const dark=new THREE.MeshStandardMaterial({color:0x29333b,roughness:0.88,metalness:0.12});
   const safety=new THREE.MeshStandardMaterial({color:0xd99c20,roughness:0.72,metalness:0.12});
@@ -1903,7 +1966,9 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   const pipeZ=cylinder.clone();pipeZ.rotateX(Math.PI/2);
   function detail(x,z,w,h,d,mat,y){box('',x,z,w,h,d,mat,y,false);}
 
-  for(let i=0;i<3;i++){
+
+  for(let i=0;i<2;i++){
+
 
     const q=FACTORY_SECTORS[i];
     for(const [dx,dz,w,h,d] of [[-24,-12,8,3,5],[24,14,10,4,6],[-20,27,6,2.5,8],[27,-25,4,5,4]]){
@@ -1939,8 +2004,10 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     }
   }
 
-  // Reserve the four retired Shipping equipment identifiers.
-  wallSerial+=4;
+
+  // Reserve retired Q3 and Shipping equipment identifiers.
+  wallSerial+=8;
+
 
   /* CP3: common ceiling structure and organized utility runs. */
   const roof=surface(root+'v05_photoreal/ceilings/concrete_ceiling_aged_diffuse_candidate.png',0x73777b,0.92,0.02);
@@ -2091,6 +2158,334 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   wallFace(brand+'department_signage/branded_production_clean.png',-78,6.0,-118.55,6,2,0);
   wallFace(brand+'department_signage/branded_assembly_weathered.png',19,5.4,-118.55,6,2,0);
   wallFace(brand+'department_signage/branded_power_systems_clean.png',-78,6.0,118.55,6,2,Math.PI);
+
+  /* CP3.D2: Q3 generator plant, physical machinery and shared PBR finishes. */
+  {
+    const pbr=root+'v10_pbr/brushed_titanium/brushed_titanium_';
+    const grain=finishMap(pbr+'normal.png',1,1,false);
+    const rough=finishMap(pbr+'roughness.png',1,1,false);
+    const metal=(color,roughness,metalness,envMapIntensity=1)=>new THREE.MeshStandardMaterial({
+      color,roughness,metalness,envMapIntensity
+    });
+    const shell=metal(0x34383d,0.57,0.88,0.85);
+    const rim=metal(0xbec1c4,0.82,0.98,1.12);
+    rim.normalMap=grain;
+    rim.normalScale.set(0.23,0.23);
+    rim.roughnessMap=rough;
+    const machined=metal(0x96999c,0.44,0.94,1.05);
+    const recess=metal(0x101419,0.88,0.24,0.32);
+    const frame=metal(0x50555a,0.57,0.74,0.85);
+    const yellow=metal(0xe4a623,0.32,0.28,0.86);
+    const copper=metal(0xbd7928,0.43,0.76,0.92);
+    const panel=metal(0x555b60,0.54,0.40,0.72);
+    const platform=metal(0x45494d,0.48,0.62,0.85);
+    const lit=new THREE.MeshBasicMaterial({color:0xffe6bc,toneMapped:false});
+    const greenLamp=new THREE.MeshBasicMaterial({color:0x48e6a1,toneMapped:false});
+    const tinyScreen=new THREE.MeshBasicMaterial({color:0x78cde0,toneMapped:false});
+
+    // Shared local contact-shading texture, not a screen-space outline.
+    const sc=document.createElement('canvas');
+    sc.width=sc.height=128;
+    const sx=sc.getContext('2d');
+    const grad=sx.createRadialGradient(64,64,8,64,64,63);
+    grad.addColorStop(0,'rgba(0,0,0,0.70)');
+    grad.addColorStop(0.6,'rgba(0,0,0,0.45)');
+    grad.addColorStop(1,'rgba(0,0,0,0)');
+    sx.fillStyle=grad;
+    sx.fillRect(0,0,128,128);
+    const shade=new THREE.MeshBasicMaterial({
+      map:new THREE.CanvasTexture(sc),
+      transparent:true,
+      depthWrite:false,
+      polygonOffset:true,
+      polygonOffsetFactor:-1
+    });
+
+    function contact(x,z,w,d,y){
+      batch(markGeo,shade,x,y,z,w,1,d);
+    }
+
+    // Lathe profiles are in axial X/radius coordinates.
+    // All machine copies share geometry.
+    function turned(profile,n=48){
+      const g=new THREE.LatheGeometry(
+        profile.map(([x,r])=>new THREE.Vector2(r,x)),n
+      );
+      g.rotateZ(-Math.PI/2);
+      return g;
+    }
+
+    const body=turned([
+      [-4.35,0],[-4.35,1.91],[-4.12,2.06],
+      [3.75,2.06],[4.18,1.85],[4.18,0]
+    ]);
+
+    const lip=turned([
+      [-4.83,1.49],[-4.83,1.89],[-4.72,2.13],
+      [-4.55,2.18],[-4.37,2.12],[-4.37,1.49],
+      [-4.83,1.49]
+    ],64);
+
+    const ring=turned([
+      [-0.19,2.02],[-0.13,2.17],[0.13,2.17],
+      [0.19,2.02],[0.19,1.99],[-0.19,1.99],
+      [-0.19,2.02]
+    ]);
+
+    const groove=turned([
+      [-0.055,2.07],[-0.055,2.10],
+      [0.055,2.10],[0.055,2.07]
+    ]);
+
+    const fin=turned([
+      [-0.06,2.02],[-0.035,2.14],
+      [0.035,2.14],[0.06,2.02]
+    ]);
+
+    const hub=turned([
+      [-4.97,0],[-4.97,0.34],[-4.87,0.49],
+      [-4.63,0.53],[-4.54,0.45],[-4.54,0]
+    ],48);
+
+    const bladeShapes=[];
+
+    for(let j=0;j<16;j++){
+      const a=j*Math.PI/8,s=new THREE.Shape();
+      const p=(r,t)=>[r*Math.sin(t),r*Math.cos(t)];
+      const pts=[
+        p(.43,a),
+        p(1.43,a+.09),
+        p(1.43,a+.28),
+        p(.43,a+.19)
+      ];
+      s.moveTo(...pts[0]);
+      for(const v of pts.slice(1))s.lineTo(...v);
+      s.closePath();
+      bladeShapes.push(s);
+    }
+
+    const blades=new THREE.ExtrudeGeometry(bladeShapes,{
+      depth:0.075,
+      bevelEnabled:true,
+      bevelThickness:0.025,
+      bevelSize:0.018,
+      bevelSegments:1,
+      steps:1,
+      curveSegments:1
+    });
+
+    blades.rotateY(Math.PI/2);
+    blades.translate(-4.68,0,0);
+
+    const bolt=new THREE.CylinderGeometry(.5,.5,1,6);
+    bolt.rotateZ(Math.PI/2);
+
+    const bendPoints=[];
+
+    for(let j=0;j<=12;j++){
+      const a=j*Math.PI/24;
+      bendPoints.push(new THREE.Vector3(
+        5.3+.9*Math.sin(a),
+        4.4+.9*(1-Math.cos(a)),
+        0
+      ));
+    }
+
+    const elbow=new THREE.TubeGeometry(
+      new THREE.CatmullRomCurve3(bendPoints),
+      16,.27,12,false
+    );
+
+    const genZ=[20,38,84,102],gx=-28,gy=3.48;
+
+    for(let i=0;i<genZ.length;i++){
+      const z=genZ[i];
+
+      // Conservative equipment and guard assembly footprint.
+      obstacle('q3-generator-'+(i+1),gx-0.5,z,17,11);
+
+      detail(gx,z,13.2,.68,9.2,concrete,.34);
+      detail(gx,z,12.8,.20,8.8,platform,.78);
+      contact(gx,z,11.8,7.6,.884);
+
+      for(const dx of [-2.8,2.8]){
+        detail(gx+dx,z,1.5,.30,3.8,recess,1.03);
+        detail(gx+dx,z,1.28,.37,3.2,frame,1.365);
+
+        for(const dz of [-1.45,1.45]){
+          batch(cylinder,machined,gx+dx,1.59,z+dz,.24,.20,.24);
+        }
+      }
+
+      batch(body,shell,gx,gy,z);
+      batch(lip,rim,gx,gy,z);
+      batch(pipeX,recess,gx-4.47,gy,z,.11,2.98,2.98);
+      batch(blades,machined,gx,gy,z);
+      batch(hub,rim,gx,gy,z);
+
+      for(const dx of [-3.65,-2.8,2.8,3.8]){
+        batch(ring,rim,gx+dx,gy,z);
+        batch(groove,recess,gx+dx+.25,gy,z);
+      }
+
+      // Recessed washers and machined fastening bolts.
+      for(let j=0;j<16;j++){
+        const a=j*Math.PI/8;
+        const y=gy+Math.cos(a)*1.88;
+        const zz=z+Math.sin(a)*1.88;
+
+        batch(pipeX,recess,gx-4.82,y,zz,.055,.27,.27);
+        batch(bolt,machined,gx-4.89,y,zz,.16,.19,.19);
+      }
+
+      // Copper cooling bars and metallic casing ribs.
+      for(let j=0;j<24;j++){
+        const a=j*Math.PI/12;
+        const y=gy+2.075*Math.cos(a);
+        const zz=z+2.075*Math.sin(a);
+
+        batch(pipeX,copper,gx-1.77,y,zz,1.34,.13,.13);
+        batch(pipeX,frame,gx+1.04,y,zz,3.30,.12,.12);
+      }
+
+      for(let dx=-.55;dx<=2.65;dx+=.53){
+        batch(fin,machined,gx+dx,gy,z);
+      }
+
+      // Upper equipment housing.
+      detail(gx+1.5,z,4.4,.45,3.5,frame,5.77);
+      detail(gx+1.5,z,4.0,.46,3.1,panel,6.225);
+
+      for(let j=0;j<9;j++){
+        detail(gx+1.5,z-1.28+j*.32,4.02,.15,.10,recess,6.30);
+      }
+
+      sign(
+        signMaterial('G'+(i+1),'MAIN GENERATOR UNIT','#e8b443'),
+        gx-0.52,6.22,z,2.8,.55,-Math.PI/2
+      );
+
+      // Continuous cooling pipe connection.
+      batch(pipeX,machined,gx+4.74,4.4,z,1.12,.54,.54);
+      batch(elbow,machined,gx,0,z);
+      batch(cylinder,machined,gx+6.2,6.45,z,.54,2.30,.54);
+      batch(cylinder,yellow,gx+6.2,6.65,z,.77,.19,.77);
+
+      // Maintenance safety rail.
+      for(const dz of [-4.2,-1.4,1.4,4.2]){
+        batch(cylinder,yellow,gx-7.35,.83,z+dz,.14,1.66,.14);
+      }
+
+      for(const y of [.84,1.65]){
+        batch(pipeZ,yellow,gx-7.35,y,z,.15,.15,8.4);
+      }
+
+      for(const dz of [-4.2,4.2]){
+        detail(gx-7.35,z+dz,.46,.16,.46,frame,.08);
+      }
+
+      // Raised service grate and stepped access geometry.
+      detail(gx,z-4.95,12.0,.46,.88,frame,.23);
+      batch(markGeo,grate,gx,.466,z-4.95,11.8,1,.82);
+
+      for(let j=0;j<3;j++){
+        detail(
+          gx-5.0+j*.5,z+4.55,
+          .5,.23*(j+1),1.15,
+          platform,.115*(j+1)
+        );
+      }
+
+      detail(gx-6.54,z+3.95,.16,.22,.42,lit,.24);
+    }
+
+    // Cooling manifold connects all machines above the equipment zone.
+    batch(pipeZ,machined,gx+6.2,7.6,61,.76,.76,82);
+
+    for(const z of genZ){
+      batch(pipeZ,frame,gx+6.2,7.6,z,.92,.92,.30);
+      detail(gx+6.2,z,.14,1.55,.14,frame,8.65);
+    }
+
+    // Four switchgear banks on the opposite side of the transport lane.
+    for(const [k,z] of genZ.entries()){
+      const x=-98;
+
+      obstacle('q3-switchgear-'+k,x,z,3.2,12.4);
+      detail(x,z,2.8,.20,12.2,frame,.10);
+
+      for(let j=0;j<4;j++){
+        const zz=z-4.5+j*3;
+
+        detail(x,zz,2.35,3.65,2.84,panel,2.025);
+        detail(x+1.20,zz,.10,3.30,2.54,recess,2.03);
+        detail(x+1.27,zz,.10,3.15,2.38,frame,2.04);
+
+        // Recessed control display.
+        detail(x+1.33,zz,.055,.52,1.38,recess,2.99);
+        detail(x+1.37,zz,.025,.34,1.12,tinyScreen,2.99);
+
+        for(let n=0;n<3;n++){
+          batch(
+            pipeX,n===0?greenLamp:yellow,
+            x+1.39,2.46,zz-.37+n*.29,.075,.12,.12
+          );
+        }
+
+        detail(x+1.40,zz+1.0,.13,.45,.10,machined,1.91);
+
+        for(let n=0;n<6;n++){
+          detail(x+1.34,zz,.045,.075,1.85,recess,.58+n*.13);
+        }
+
+        batch(cylinder,machined,x,4.82,zz,.22,2.0,.22);
+      }
+
+      batch(pipeZ,machined,x,5.82,z,.48,.48,12.2);
+      detail(x,z,2.8,.72,11.6,frame,4.30);
+
+      sign(
+        signMaterial(
+          'SWITCHGEAR '+(k+1),
+          'AUTHORIZED PERSONNEL','#e8b443'
+        ),
+        x+1.42,4.32,z,7.5,.68,Math.PI/2
+      );
+    }
+
+    // Cooling pump stations with flanges, motors and connected risers.
+    for(const z of [28,92]){
+      const x=-81;
+
+      obstacle('q3-pump-'+z,x,z,8.4,6.8);
+      detail(x,z,8,.35,6,concrete,.175);
+      contact(x,z,7.5,5.5,.354);
+
+      batch(pipeX,shell,x-1.15,1.12,z,3.4,1.64,1.64);
+
+      for(let j=0;j<7;j++){
+        batch(pipeX,frame,x-2.5+j*.4,1.12,z,.12,1.76,1.76);
+      }
+
+      batch(pipeX,rim,x+.72,1.12,z,.30,1.76,1.76);
+      batch(pipeX,frame,x+1.5,1.12,z,1.45,1.5,1.5);
+
+      batch(cylinder,machined,x+1.5,4.65,z,.60,5.90,.60);
+
+      batch(
+        pipeX,machined,
+        (x+1.5+gx+6.2)/2,7.6,z,
+        gx+6.2-(x+1.5),.60,.60
+      );
+
+      batch(cylinder,frame,x+1.5,7.6,z,.75,.32,.75);
+      batch(cylinder,yellow,x+1.5,2.75,z,.91,.20,.91);
+
+      detail(x-3.2,z+1.5,.85,1.6,.8,panel,.80);
+      detail(x-2.75,z+1.5,.04,.35,.5,tinyScreen,1.30);
+    }
+  }
+
 
   // Q4: column grid with protected bases.
   const columnSign=signMaterial('Q4 / SHIPPING','KEEP AISLES CLEAR','#f2b64d');
