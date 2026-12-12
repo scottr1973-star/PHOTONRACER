@@ -1805,6 +1805,139 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
   const floorMats=[slab,assemblyFloor,powerFloor,shippingFloor];
 
+  /* CP3.D5.A: perceptual floor reflection and surface response. */
+
+  const concretePBR=root+'v10_pbr/weathered_concrete/weathered_concrete_';
+  const floorNormal=finishMap(concretePBR+'normal.png',2,2,false);
+  const floorRough=finishMap(concretePBR+'roughness.png',2,2,false);
+
+  for(const mat of [slab,shippingFloor]){
+    mat.normalMap=floorNormal;
+    mat.normalScale.set(.16,.16);
+    mat.roughnessMap=floorRough;
+  }
+
+  slab.roughness=.80;
+  slab.envMapIntensity=.65;
+
+  assemblyFloor.roughness=.40;
+  assemblyFloor.envMapIntensity=.88;
+
+  powerFloor.roughness=.30;
+  powerFloor.envMapIntensity=1.05;
+
+  shippingFloor.roughness=.70;
+  shippingFloor.envMapIntensity=.73;
+
+  function installFactoryFloorReflection(mat){
+    mat.onBeforeCompile=shader=>{
+      const vertexMarker='#include <project_vertex>';
+      const fragmentMarker='#include <opaque_fragment>';
+
+      if(!shader.vertexShader.includes(vertexMarker)||
+         !shader.fragmentShader.includes(fragmentMarker)){
+        console.warn('Factory reflection shader hooks unavailable');
+        return;
+      }
+
+      shader.vertexShader=
+        'varying vec3 vFactoryFloorWorld;\n'+shader.vertexShader;
+
+      shader.vertexShader=shader.vertexShader.replace(
+        vertexMarker,
+        `
+        vec4 factoryFloorLocal=vec4(transformed,1.0);
+        #ifdef USE_INSTANCING
+          factoryFloorLocal=instanceMatrix*factoryFloorLocal;
+        #endif
+        vFactoryFloorWorld=(modelMatrix*factoryFloorLocal).xyz;
+
+        #include <project_vertex>
+        `
+      );
+
+      shader.fragmentShader=
+        'varying vec3 vFactoryFloorWorld;\n'+shader.fragmentShader;
+
+      shader.fragmentShader=shader.fragmentShader.replace(
+        fragmentMarker,
+        `
+        // Approximate reflection ray against the ceiling-light plane.
+        vec3 factoryEyeRay=normalize(
+          vFactoryFloorWorld-cameraPosition
+        );
+
+        vec3 factoryReflectRay=reflect(
+          factoryEyeRay,vec3(0.0,1.0,0.0)
+        );
+
+        float factoryTravel=
+          (9.32-vFactoryFloorWorld.y)/
+          max(factoryReflectRay.y,0.12);
+
+        vec2 factoryCeilingHit=
+          vFactoryFloorWorld.xz+
+          factoryReflectRay.xz*factoryTravel;
+
+        // Actual fixture centers: +/-24,48,72 and 96.
+        vec2 factoryFixture=
+          floor(factoryCeilingHit/24.0+0.5)*24.0;
+
+        vec2 factoryAbsFixture=abs(factoryFixture);
+
+        float factoryFixtureValid=
+          step(23.0,factoryAbsFixture.x)*
+          step(23.0,factoryAbsFixture.y)*
+          step(factoryAbsFixture.x,97.0)*
+          step(factoryAbsFixture.y,97.0);
+
+        vec2 factoryFixtureOffset=
+          abs(factoryCeilingHit-factoryFixture);
+
+        // Rougher floors receive softer, weaker highlights.
+        float factoryRough=clamp(roughnessFactor,0.0,1.0);
+
+        float factoryBlur=
+          0.25+factoryRough*1.65+
+          min(factoryTravel*0.012,1.4);
+
+        float factoryLightShape=
+          (1.0-smoothstep(
+            4.0,4.0+factoryBlur,
+            factoryFixtureOffset.x
+          ))*
+          (1.0-smoothstep(
+            0.30,0.30+factoryBlur,
+            factoryFixtureOffset.y
+          ));
+
+        float factoryGrazing=
+          smoothstep(0.12,0.28,factoryReflectRay.y);
+
+        float factoryReflection=
+          factoryLightShape*
+          factoryFixtureValid*
+          factoryGrazing*
+          (0.24-0.17*factoryRough);
+
+        vec3 factoryLightColor=
+          factoryFixture.x>0.0&&factoryFixture.y>0.0
+          ?vec3(1.0,0.81,0.56)
+          :vec3(0.79,0.90,1.0);
+
+        outgoingLight+=factoryLightColor*factoryReflection;
+
+        #include <opaque_fragment>
+        `
+      );
+    };
+
+    mat.customProgramCacheKey=()=> 'moonskai-factory-floor-v1';
+  }
+
+  for(const mat of floorMats){
+    installFactoryFloorReflection(mat);
+  }
   const concrete=finish(
     root+'concrete_slab.png',
     0xa0a0a0,0.89,0.02,1,1
@@ -2142,7 +2275,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     box('factory-fixture-'+wallSerial++,fx,fz,nx?depth:w,h,nx?w:depth,armor,y,solid);
     wallFace(path,x+nx*(depth+0.025),y,z+nz*(depth+0.025),w,h,angle,cutout);
   }
-
+  // Shared finishes are initialized before constructing utility cabinets.
   // CP3.D3: shared detailed industrial finishes.
 
   const treadRoot=root+'v10_pbr/diamond_tread_steel/diamond_tread_steel_';
@@ -2189,14 +2322,105 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     return mat;
   }
 
-  const arsSteel=industrialFinish(0xe0e4e8,.32,.94,1.55,cabinetSkin.map,.16);
-  const arsEdge=industrialFinish(0xdce2e8,.21,.98,1.60);
-  const arsFrame=industrialFinish(0x65717c,.40,.85,1.25);
-  const arsDark=industrialFinish(0x151b21,.68,.15,.55);
-  const arsPaint=industrialFinish(0x95a9b6,.43,.12,1.0,wornSteel.map,.08);
-  const arsWorn=industrialFinish(0xbfc6cb,.46,.76,1.25,wornSteel.map,.13);
-  const arsYellow=industrialFinish(0xffffff,.44,.10,1.0,paintedEquipment.map);
-  const arsRed=new THREE.MeshStandardMaterial({color:0xa52218,roughness:.32,emissive:0x350904,emissiveIntensity:.65});
+  const arsSteel=industrialFinish(
+    0xe6e9ec,.30,.91,1.58,cabinetSkin.map,.13
+  );
+
+  const arsEdge=industrialFinish(
+    0xe0e5ea,.19,.97,1.62
+  );
+
+  const arsFrame=industrialFinish(
+    0x505b65,.39,.83,1.23
+  );
+
+  const arsDark=industrialFinish(
+    0x11171c,.67,.14,.48
+  );
+
+  const arsPaint=industrialFinish(
+    0x98a9b4,.37,.12,1.13,wornSteel.map,.07
+  );
+
+  const arsWorn=industrialFinish(
+    0xc0c7cd,.40,.77,1.36,wornSteel.map,.11
+  );
+
+  const arsYellow=industrialFinish(
+    0xffffff,.34,.13,1.22,paintedEquipment.map
+  );
+
+  const arsRed=new THREE.MeshStandardMaterial({
+    color:0xa52218,roughness:.32,
+    emissive:0x350904,emissiveIntensity:.65
+  });
+
+  // Improve the established structural materials in place.
+  steel.color.setHex(0xc6cbd0);
+  steel.roughness=.38;
+  steel.metalness=.74;
+  steel.envMapIntensity=1.23;
+
+  cladding.roughness=.49;
+  cladding.envMapIntensity=1.16;
+
+  safety.roughness=.36;
+  safety.metalness=.16;
+  safety.envMapIntensity=1.12;
+
+  duct.roughness=.48;
+  duct.metalness=.65;
+  duct.envMapIntensity=1.20;
+
+  beam.roughness=.58;
+  beam.metalness=.48;
+  beam.envMapIntensity=1.05;
+
+  // Reusable local contact shadow for grounded physical assemblies.
+  const arsShadowCanvas=document.createElement('canvas');
+  arsShadowCanvas.width=arsShadowCanvas.height=128;
+
+  const arsShadowCtx=arsShadowCanvas.getContext('2d');
+  const arsShadowGradient=arsShadowCtx.createRadialGradient(
+    64,64,9,64,64,63
+  );
+
+  arsShadowGradient.addColorStop(0,'rgba(0,0,0,.78)');
+  arsShadowGradient.addColorStop(.50,'rgba(0,0,0,.62)');
+  arsShadowGradient.addColorStop(.78,'rgba(0,0,0,.25)');
+  arsShadowGradient.addColorStop(1,'rgba(0,0,0,0)');
+
+  arsShadowCtx.fillStyle=arsShadowGradient;
+  arsShadowCtx.fillRect(0,0,128,128);
+
+  const arsShadowMat=new THREE.MeshBasicMaterial({
+    map:new THREE.CanvasTexture(arsShadowCanvas),
+    transparent:true,depthWrite:false,
+    toneMapped:false
+  });
+
+  function arsGroundShade(x,z,w,d){
+    batch(markGeo,arsShadowMat,x,-.029,z,w,1,d);
+  }
+
+  // Ground the existing major equipment and wall-mounted fixtures.
+  for(const q of FACTORY_SECTORS.slice(0,2)){
+    for(const [dx,dz,w,d] of [
+      [-24,-12,8,5],[24,14,10,6],
+      [-20,27,6,8],[27,-25,4,4]
+    ]){
+      arsGroundShade(q.cx+dx,q.cz+dz,w*1.18,d*1.18);
+    }
+  }
+
+  for(const x of [24,96]){
+    for(const z of [26,40]){
+      arsGroundShade(x,z,13.0,6.0);
+    }
+    for(const z of [88,102]){
+      arsGroundShade(x,z,10.6,6.6);
+    }
+  }
 
   function industrialChamfer(w,h,d,r){
     const half=[w/2,h/2,d/2];
@@ -2274,7 +2498,58 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   detail(-94,-86,1.90,.16,1.04,wornSteel,2.56);
   fixture(props+'power_and_ventilation/v03_electrical_cabinet.png',-78,1.35,-118.6,2.3,2.5,0.65,0,true,true);
   fixture(props+'power_and_ventilation/v03_open_circuit_cabinet.png',20,1.3,-118.6,2.5,2.6,0.65,0,true,true);
-  fixture(props+'power_and_ventilation/v03_green_power_cabinet.png',-78,1.45,118.6,2.0,2.9,0.65,Math.PI,true,true);
+  {
+    // CP3.D5.A: physical green utility cabinet.
+    const x=-78,z=118.275;
+
+    const greenCabinet=industrialFinish(
+      0x537c60,.43,.22,1.12
+    );
+
+    const greenPanel=industrialFinish(
+      0x6d9173,.39,.20,1.10
+    );
+
+    obstacle('factory-fixture-'+wallSerial++,x,z-.035,2.0,.72);
+
+    arsGroundShade(x,z,2.50,1.05);
+
+    industrialPart(x,.09,z,2.0,.18,.64,arsFrame,.035);
+    industrialPart(x,1.49,z+.022,1.96,2.62,.59,greenCabinet,.055);
+
+    // Separate dark recess and beveled painted door panels.
+    industrialPart(x,1.51,z-.283,1.82,2.43,.045,arsDark,.015);
+
+    for(const dx of [-.456,.456]){
+      industrialPart(x+dx,1.51,z-.302,
+        .866,2.35,.046,greenPanel,.018);
+
+      industrialPart(x+dx,2.26,z-.333,
+        .67,.44,.022,arsDark,.009);
+
+      for(let n=0;n<5;n++){
+        industrialPart(x+dx,2.105+n*.077,z-.352,
+          .59,.032,.035,arsWorn,.007);
+      }
+
+      for(const y of [.73,2.66]){
+        batch(pipeZ,arsEdge,x+dx,y,z-.333,.057,.057,.025);
+      }
+    }
+
+    industrialPart(x-.12,1.54,z-.353,
+      .055,.29,.075,arsEdge,.012);
+
+    industrialPart(x+.12,1.54,z-.353,
+      .055,.29,.075,arsEdge,.012);
+
+    sign(highVoltage,x-.46,1.11,z-.337,.36,.36,Math.PI);
+
+    industrialPart(x,2.85,z,2.0,.10,.65,arsWorn,.025);
+
+    batch(cylinder,arsEdge,x-.47,3.20,z,.13,.60,.13);
+    batch(cylinder,arsEdge,x+.47,3.20,z,.13,.60,.13);
+  }
   fixture(props+'v05_photoreal/ventilation/fan_housing_panel_diffuse_candidate.png',-102,7.0,-118.6,3.0,3.0,0.45,0,false);
   fixture(props+'v05_photoreal/ventilation/louvered_vent_face_diffuse_candidate.png',31,7.0,-118.6,3.5,2.5,0.45,0,false);
   fixture(props+'power_and_ventilation/v03_dual_fan_hvac.png',-102,7.0,118.6,4.4,3.0,0.55,Math.PI,false,true);
@@ -2290,18 +2565,23 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     const metal=(color,roughness,metalness,envMapIntensity=1)=>new THREE.MeshStandardMaterial({
       color,roughness,metalness,envMapIntensity
     });
-    const shell=metal(0x34383d,0.57,0.88,0.85);
-    const rim=metal(0xbec1c4,0.82,0.98,1.12);
+    const shell=metal(0x34393f,.49,.88,.92);
+
+    const rim=metal(0xc8cdd1,.67,.98,1.30);
     rim.normalMap=grain;
-    rim.normalScale.set(0.23,0.23);
+    rim.normalScale.set(.20,.20);
     rim.roughnessMap=rough;
-    const machined=metal(0x96999c,0.44,0.94,1.05);
-    const recess=metal(0x101419,0.88,0.24,0.32);
-    const frame=metal(0x50555a,0.57,0.74,0.85);
-    const yellow=metal(0xe4a623,0.32,0.28,0.86);
-    const copper=metal(0xbd7928,0.43,0.76,0.92);
-    const panel=metal(0x555b60,0.54,0.40,0.72);
-    const platform=metal(0x45494d,0.48,0.62,0.85);
+
+    const machined=metal(0xa2a8ad,.33,.94,1.28);
+    machined.normalMap=grain;
+    machined.normalScale.set(.11,.11);
+
+    const recess=metal(0x101419,.86,.24,.32);
+    const frame=metal(0x50575e,.48,.76,.95);
+    const yellow=metal(0xe4a623,.34,.22,.95);
+    const copper=metal(0xbd7928,.38,.79,1.08);
+    const panel=metal(0x555b60,.49,.40,.82);
+    const platform=metal(0x45494d,.48,.62,.85);
     const lit=new THREE.MeshBasicMaterial({color:0xffe6bc,toneMapped:false});
     const greenLamp=new THREE.MeshBasicMaterial({color:0x48e6a1,toneMapped:false});
     const tinyScreen=new THREE.MeshBasicMaterial({color:0x78cde0,toneMapped:false});
@@ -2741,11 +3021,34 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       sign(columnSign,x,3.3,z+side*1.415,2.3,0.65,side===1?0:Math.PI);
     }
   }
+  const bollardProfile=new THREE.LatheGeometry([
+    new THREE.Vector2(0,0),
+    new THREE.Vector2(.20,0),
+    new THREE.Vector2(.21,.035),
+    new THREE.Vector2(.21,1.14),
+    new THREE.Vector2(.20,1.19),
+    new THREE.Vector2(.16,1.23),
+    new THREE.Vector2(.08,1.255),
+    new THREE.Vector2(0,1.26)
+  ],24);
+
   function bollard(id,x,z){
-    obstacle(id,x,z,0.72,0.72);
-    batch(cylinder,dark,x,0.09,z,0.72,0.18,0.72);
-    batch(cylinder,safety,x,0.71,z,0.42,1.24,0.42);
-    batch(cylinder,dark,x,1.04,z,0.44,0.22,0.44);
+    obstacle(id,x,z,.72,.72);
+    arsGroundShade(x,z,.98,.98);
+
+    industrialPart(x,.065,z,.70,.13,.70,arsFrame,.035);
+
+    for(const dx of [-.235,.235])for(const dz of [-.235,.235]){
+      batch(cylinder,arsDark,x+dx,.137,z+dz,.105,.02,.105);
+      batch(cylinder,arsEdge,x+dx,.158,z+dz,.066,.035,.066);
+    }
+
+    batch(cylinder,arsWorn,x,.205,z,.47,.15,.47);
+    batch(bollardProfile,arsYellow,x,.15,z);
+
+    batch(cylinder,arsDark,x,1.035,z,.438,.19,.438);
+    batch(cylinder,arsWorn,x,.92,z,.442,.035,.442);
+    batch(cylinder,arsEdge,x,1.15,z,.433,.025,.433);
   }
 
   // Four CLOSED loading bays with real frames and bumper protection.
@@ -2878,81 +3181,264 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
   hoodGeo.rotateX(-Math.PI/2);
 
-  detail(fx,fz,2.4,.54,3.85,paintedEquipment,.75);
-  batch(hoodGeo,paintedEquipment,fx,.94,fz-1.34);
-  detail(fx,fz,1.84,.12,2.0,tread,1.08);
+  // CP3.D5.A: detailed industrial vehicle construction.
+  const tireRoot=root+'v10_pbr/rubber_grip/rubber_grip_';
+  tireMat.normalMap=finishMap(tireRoot+'normal.png',1,1,false);
+  tireMat.normalScale.set(.18,.18);
+  tireMat.roughnessMap=finishMap(tireRoot+'roughness.png',1,1,false);
 
-  for(const [dz,dia] of [[1.26,1.25],[-1.36,.94]])
+  const roundedTire=new THREE.LatheGeometry([
+    new THREE.Vector2(.27,-.50),
+    new THREE.Vector2(.40,-.50),
+    new THREE.Vector2(.47,-.39),
+    new THREE.Vector2(.50,-.25),
+    new THREE.Vector2(.50,.25),
+    new THREE.Vector2(.47,.39),
+    new THREE.Vector2(.40,.50),
+    new THREE.Vector2(.27,.50),
+    new THREE.Vector2(.27,-.50)
+  ],32);
+  roundedTire.rotateZ(Math.PI/2);
+
+  arsGroundShade(fx,fz+.4,3.45,6.65);
+
+  // Dark chassis gives visual weight beneath painted bodywork.
+  industrialPart(fx,.52,fz,2.30,.43,3.72,arsDark,.075);
+  industrialPart(fx,.85,fz,2.40,.46,3.85,arsYellow,.10);
+  batch(hoodGeo,arsYellow,fx,.94,fz-1.34);
+  industrialPart(fx,1.12,fz,1.84,.12,1.9,tread,.025);
+
+  for(const [dz,dia] of [[1.26,1.25],[-1.36,.94]]){
     for(const side of [-1,1]){
+      const wx=fx+side*1.16;
 
-      batch(
-        tireGeo,tireMat,
-        fx+side*1.16,dia/2,fz+dz,
-        .48,dia,dia
-      );
+      batch(roundedTire,tireMat,wx,dia/2,fz+dz,.48,dia,dia);
 
-      batch(
-        pipeX,wornSteel,
-        fx+side*1.43,dia/2,fz+dz,
-        .12,dia*.57,dia*.57
-      );
+      batch(pipeX,arsDark,
+        fx+side*1.40,dia/2,fz+dz,.045,dia*.60,dia*.60);
+
+      batch(pipeX,arsWorn,
+        fx+side*1.449,dia/2,fz+dz,.075,dia*.51,dia*.51);
+
+      batch(pipeX,arsFrame,
+        fx+side*1.477,dia/2,fz+dz,.025,dia*.22,dia*.22);
 
       for(let j=0;j<6;j++){
         const a=j*Math.PI/3;
-
-        batch(
-          pipeX,steel,
-          fx+side*1.493,
+        batch(pipeX,arsEdge,
+          fx+side*1.490,
           dia/2+Math.cos(a)*dia*.17,
           fz+dz+Math.sin(a)*dia*.17,
-          .009,.07,.07
-        );
+          .012,.069,.069);
       }
-    }
 
-  for(const dx of [-.98,.98])for(const dz of [-.84,.94]){
-    detail(fx+dx,fz+dz,.18,2.25,.18,dark,2.245);
+      // Wheel-arch trim and physical light-catching fender surfaces.
+      industrialPart(wx,dia+.09,fz+dz,
+        .52,.16,dia+.12,arsYellow,.06);
+    }
   }
 
-  for(const dx of [-1.02,1.02])
-    detail(fx+dx,fz+.05,.20,.16,2.0,wornSteel,3.43);
+  // Side entry steps and recessed battery-service panels.
+  for(const side of [-1,1]){
+    industrialPart(fx+side*1.26,.52,fz-.02,
+      .38,.14,.66,arsFrame,.025);
 
-  for(let j=0;j<6;j++)
-    detail(fx,fz-.82+j*.35,2.14,.12,.12,steel,3.43);
+    industrialPart(fx+side*1.20,.90,fz-.64,
+      .045,.30,.85,arsDark,.015);
 
-  detail(fx,fz-.48,.74,.18,.70,tireMat,1.50);
-  detail(fx,fz-.81,.72,.69,.16,tireMat,1.86);
-  detail(fx,fz+.55,1.56,.27,.38,dark,1.72);
+    for(let j=0;j<5;j++){
+      industrialPart(fx+side*1.235,.90,fz-.92+j*.14,
+        .025,.23,.055,arsWorn,.009);
+    }
+  }
 
-  batch(cylinder,steel,fx-.34,1.83,fz+.31,.075,.32,.075);
+  // Overhead protection cage.
+  for(const dx of [-.98,.98])for(const dz of [-.84,.94]){
+    industrialPart(fx+dx,2.25,fz+dz,
+      .18,2.23,.18,arsFrame,.035);
+  }
+
+  for(const dx of [-1.02,1.02]){
+    industrialPart(fx+dx,3.43,fz+.05,
+      .20,.18,2.18,arsWorn,.035);
+  }
+
+  for(let j=0;j<6;j++){
+    industrialPart(fx,3.45,fz-.82+j*.35,
+      1.82,.12,.115,arsFrame,.022);
+  }
+
+  // Rounded seat, backrest and operator dashboard.
+  industrialPart(fx,1.35,fz-.46,.52,.30,.52,arsDark,.06);
+
+  industrialPart(fx,1.55,fz-.48,
+    .79,.20,.70,tireMat,.075);
+
+  industrialPart(fx,1.92,fz-.80,
+    .76,.66,.19,tireMat,.075);
+
+  industrialPart(fx,1.74,fz+.54,
+    1.58,.27,.40,arsDark,.05);
+
+  industrialPart(fx-.28,1.902,fz+.52,
+    .40,.055,.23,arsFrame,.018);
+
+  batch(cylinder,arsEdge,fx-.34,1.93,fz+.30,.075,.30,.075);
 
   const steering=new THREE.TorusGeometry(.23,.027,8,24);
   steering.rotateX(Math.PI/2);
+  batch(steering,arsDark,fx-.34,2.09,fz+.30);
 
-  batch(steering,dark,fx-.34,2.0,fz+.31);
-
+  // Layered front mast, guide rails and lifting carriage.
   for(const side of [-1,1]){
     const x=fx+side*.70;
 
-    detail(x,fz+1.76,.24,3.55,.38,dark,1.875);
-    detail(x,fz+1.96,.13,3.16,.10,steel,1.80);
+    industrialPart(x,1.875,fz+1.76,
+      .27,3.55,.38,arsFrame,.025);
 
-    batch(cylinder,wornSteel,fx+side*.42,1.21,fz+1.51,.20,1.68,.20);
-    batch(cylinder,steel,fx+side*.42,2.35,fz+1.51,.11,1.10,.11);
+    industrialPart(x,1.82,fz+1.974,
+      .12,3.12,.07,arsEdge,.013);
 
-    detail(x,fz+2.48,.24,.13,1.96,wornSteel,.18);
-    detail(x,fz+1.99,.24,.75,.14,wornSteel,.55);
+    industrialPart(x-side*.16,1.65,fz+1.73,
+      .11,2.9,.18,arsDark,.015);
 
-    detail(fx+side*.82,fz+.94,.27,.20,.22,dark,3.21);
-    detail(fx+side*.82,fz+1.06,.21,.13,.04,workLamp,3.21);
+    batch(cylinder,arsWorn,fx+side*.42,1.21,fz+1.51,.20,1.68,.20);
+    batch(cylinder,arsEdge,fx+side*.42,2.35,fz+1.51,.11,1.10,.11);
+
+    industrialPart(x,.18,fz+2.48,
+      .24,.13,1.96,arsWorn,.025);
+
+    industrialPart(x,.55,fz+1.99,
+      .24,.75,.14,arsFrame,.025);
+
+    industrialPart(fx+side*.82,3.21,fz+.94,
+      .29,.22,.23,arsDark,.025);
+
+    industrialPart(fx+side*.82,3.21,fz+1.075,
+      .23,.15,.035,workLamp,.008);
   }
 
-  detail(fx,fz+1.76,1.65,.27,.38,wornSteel,.91);
-  detail(fx,fz+1.76,1.65,.18,.38,wornSteel,3.53);
+  industrialPart(fx,.91,fz+1.76,
+    1.65,.28,.38,arsWorn,.035);
+
+  industrialPart(fx,3.53,fz+1.76,
+    1.65,.18,.38,arsFrame,.025);
+
+  // Amber roof beacon.
+  const beaconMat=new THREE.MeshStandardMaterial({
+    color:0xf0a126,emissive:0xb66b0e,
+    emissiveIntensity:.65,roughness:.23
+  });
+
+  batch(cylinder,arsDark,fx+.75,3.55,fz-.62,.27,.09,.27);
+  batch(cylinder,beaconMat,fx+.75,3.68,fz-.62,.22,.19,.22);
 
   sign(forkliftLabel,fx,1.32,fz-2.122,1.55,.36,Math.PI);
 
 
+  /* CP3.D5.A: facility safety, signage and employee infrastructure. */
+
+  const posterRoot='images/08_posters/moonskai_labs/';
+  const safetyPoster=posterRoot+'industrial_safety/';
+
+  // Wall-mounted employee information and genuine Moonskai artwork.
+  const facilityPosters=[
+    [safetyPoster+'employee_poster_overhead_crane.png',
+      -30,4.7,-118.48,2.0,2.8,0],
+
+    [safetyPoster+'employee_poster_eye_protection.png',
+      -12,4.7,-118.48,1.8,2.5,0],
+
+    [safetyPoster+'employee_poster_emergency_stop.png',
+      42,4.7,-118.48,1.8,2.5,0],
+
+    [safetyPoster+'employee_poster_electrical_safety.png',
+      -48,4.7,118.48,2.0,2.8,Math.PI],
+
+    [safetyPoster+'employee_poster_pedestrian_safety.png',
+      118.48,4.7,45,1.8,2.5,-Math.PI/2],
+
+    [safetyPoster+'employee_poster_head_protection.png',
+      -118.48,4.7,-45,1.8,2.5,Math.PI/2],
+
+    [posterRoot+'employee_information/employee_poster_quality_assurance.png',
+      118.48,4.7,-45,2.0,2.8,-Math.PI/2],
+
+    [brand+'corporate_signage/branded_industrial_complex_clean.png',
+      -118.48,7.4,-45,6.0,1.8,Math.PI/2],
+
+    [brand+'building_identification/generator_room_clean.png',
+      -118.48,7.4,45,4.6,1.4,Math.PI/2],
+
+    [brand+'safety_signage/authorized_personnel_only_clean.png',
+      -118.48,4.7,45,2.0,1.3,Math.PI/2]
+  ];
+
+  for(const [path,x,y,z,w,h,angle] of facilityPosters){
+    wallFace(path,x,y,z,w,h,angle);
+  }
+
+  const safetyGreen=industrialFinish(
+    0x27834d,.38,.20,1.10
+  );
+
+  const washBowl=new THREE.LatheGeometry([
+    new THREE.Vector2(.09,0),
+    new THREE.Vector2(.21,.035),
+    new THREE.Vector2(.34,.12),
+    new THREE.Vector2(.36,.19),
+    new THREE.Vector2(.34,.205),
+    new THREE.Vector2(.31,.17),
+    new THREE.Vector2(.23,.09),
+    new THREE.Vector2(.09,.065)
+  ],32);
+
+  const washSign=signMaterial(
+    'EMERGENCY EYEWASH','SAFETY STATION','#56d98a'
+  );
+
+  function eyewashStation(x,z,id){
+    obstacle(id,x,z,.90,1.0);
+    arsGroundShade(x,z,1.35,1.45);
+
+    batch(cylinder,arsFrame,x,.08,z,.64,.16,.64);
+    batch(cylinder,safetyGreen,x,.57,z,.12,1.02,.12);
+    batch(cylinder,arsEdge,x,1.06,z,.18,.12,.18);
+    batch(washBowl,arsEdge,x,1.12,z);
+
+    for(const dz of [-.13,.13]){
+      batch(cylinder,arsEdge,x,1.32,z+dz,.075,.20,.075);
+      batch(cylinder,safetyGreen,x,1.43,z+dz,.11,.06,.11);
+    }
+
+    industrialPart(x+.12,1.01,z,.25,.085,.11,
+      safetyGreen,.015);
+
+    for(const dz of [-.22,.22]){
+      batch(cylinder,arsEdge,x,.165,z+dz,.075,.03,.075);
+    }
+
+    sign(washSign,-118.48,2.30,z,1.85,.55,Math.PI/2);
+  }
+
+  eyewashStation(-117.55,-34,'facility-eyewash-q1');
+  eyewashStation(-117.55,34,'facility-eyewash-q3');
+
+  // Service pipe assemblies with separate reflective pipe and flange surfaces.
+  for(const z of [-75,75]){
+    batch(cylinder,arsWorn,117.5,4.65,z,.34,8.9,.34);
+
+    for(const y of [.65,3.30,6.15,8.75]){
+      batch(cylinder,arsFrame,117.5,y,z,.47,.13,.47);
+      batch(cylinder,arsEdge,117.5,y+.075,z,.42,.045,.42);
+
+      industrialPart(118.15,y,z,1.05,.13,.21,
+        arsFrame,.018);
+    }
+
+    obstacle('facility-service-riser-'+z,117.5,z,.50,.50);
+    arsGroundShade(117.5,z,1.0,1.0);
+  }
   // Vary appearance within shared batches, without cloning textures.
   const tint=new THREE.Color();
   for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
@@ -4675,7 +5161,12 @@ const cityAccess=document.getElementById('cityAccess'),cityDeploy=document.getEl
 const cityNotice=document.getElementById('cityNotice');
 function cityReady(){return started && activeMode.city && !paused;}
 function cityText(el,value){if(el.textContent!==value)el.textContent=value;}
-function cityTell(message){cityText(cityNotice,message);}
+let cityNoticeUntil=0;
+
+function cityTell(message,durationMs=0){
+  cityNoticeUntil=durationMs>0?performance.now()+durationMs:0;
+  cityText(cityNotice,message);
+}
 function citySector(){const p=city.walking?city.walkPos:player.pos;return FACTORY_SECTORS[factorySectorIndex(p.x,p.z)];}
 function citySyncHud(){
   cityHost.classList.toggle('cityWalking',city.walking);
@@ -4884,7 +5375,13 @@ function resetCity(){
 }
 function updateCity(dt){
   if(!started||paused)return;
-  trailClockMs+=dt*1000;updateTrailLifetimes();city.impactCD=Math.max(0,city.impactCD-dt);
+  trailClockMs+=dt*1000;
+  updateTrailLifetimes();
+  city.impactCD=Math.max(0,city.impactCD-dt);
+
+  if(cityNoticeUntil>0&&performance.now()>=cityNoticeUntil){
+    cityTell('');
+  }
   const held=key=>keys.has(key)||[...city.walkPointers.values()].includes(key);
   if(city.walking){
     if(!city.mapOpen){
@@ -4937,11 +5434,25 @@ function updateCity(dt){
     let moved=false;
     if(a.distanceToSquared(b)>1e-8){
       if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&factoryActorClear(a,b,2.05)&&cityTrailClear(a,b,HEAD_RADIUS)){
-        player.pos.copy(b);player.distSinceTurn+=a.distanceTo(b);moved=true;
+        player.pos.copy(b);
+        player.distSinceTurn+=a.distanceTo(b);
+        moved=true;
+
+        if(cityNotice.textContent==='Obstacle — propulsion stopped.'){
+          cityTell('');
+        }
+
         if(city.trailEnabled)cityEmitTrail(a,b);
       }else{
-        city.throttle=0;player.speed=0;player.boost=1;
-        if(city.impactCD===0){sfxCollision();city.impactCD=0.5;cityTell('Obstacle — propulsion stopped.');}
+        city.throttle=0;
+        player.speed=0;
+        player.boost=1;
+
+        if(city.impactCD===0){
+          sfxCollision();
+          city.impactCD=.5;
+          cityTell('Obstacle — propulsion stopped.',1800);
+        }
       }
     }
     if(!moved||!city.trailEnabled)cityBreakTrail();
@@ -5050,53 +5561,47 @@ function buildCityEquipment(){
   layer.environment=scene.environment;
 
   const eye=new THREE.PerspectiveCamera(
-    60,camera.aspect,0.05,10
+    60,camera.aspect,.05,10
   );
 
   layer.add(
-    new THREE.HemisphereLight(
-      0xdceeff,0x45414a,1.6
-    )
+    new THREE.HemisphereLight(0xdceeff,0x45414a,1.6)
   );
 
-  const key=new THREE.DirectionalLight(
-    0xfff2df,2.3
-  );
-
+  const key=new THREE.DirectionalLight(0xfff2df,2.3);
   key.position.set(-2,3,2);
   layer.add(key);
 
   const model=new THREE.Group();
   layer.add(model);
 
-  const shell=new THREE.MeshStandardMaterial({
-    color:0x303841,
-    metalness:0.65,
-    roughness:0.42
-  });
+  // CP3.D5.A.R3: artistic first-person equipment construction.
+  const finish=(color,metalness,roughness,envMapIntensity=1)=>
+    new THREE.MeshStandardMaterial({
+      color,metalness,roughness,envMapIntensity
+    });
 
-  const metal=new THREE.MeshStandardMaterial({
-    color:0x89949e,
-    metalness:0.8,
-    roughness:0.32
-  });
-
-  const dark=new THREE.MeshStandardMaterial({
-    color:0x14191e,
-    metalness:0.35,
-    roughness:0.74
-  });
-
-  const glove=new THREE.MeshStandardMaterial({
-    color:0x252b32,
-    roughness:0.88
-  });
+  const shell=finish(0x36414c,.72,.34,1.35);
+  const metal=finish(0xb8c3cc,.95,.23,1.55);
+  const dark=finish(0x111820,.35,.59,.65);
+  const armor=finish(0x697582,.60,.32,1.30);
+  const glove=finish(0x282d32,0,.84);
+  const gloveArmor=finish(0x414951,.12,.51);
 
   const glow=new THREE.MeshStandardMaterial({
-    color:0x229dcc,
-    emissive:0x098fca,
-    emissiveIntensity:1.8,
-    roughness:0.35
+    color:0x58c9e3,
+    emissive:0x119abf,
+    emissiveIntensity:1.65,
+    roughness:.35
+  });
+
+  const glass=new THREE.MeshPhysicalMaterial({
+    color:0x163e4b,
+    metalness:.48,
+    roughness:.13,
+    clearcoat:1,
+    clearcoatRoughness:.08,
+    envMapIntensity:1.35
   });
 
   function part(geo,mat,x,y,z){
@@ -5113,7 +5618,7 @@ function buildCityEquipment(){
     );
   }
 
-  function housing(points,width,mat){
+  function housing(points,width,mat,x=0,bevel=.008){
     const shape=new THREE.Shape();
 
     shape.moveTo(...points[0]);
@@ -5127,8 +5632,8 @@ function buildCityEquipment(){
     const geo=new THREE.ExtrudeGeometry(shape,{
       depth:width,
       bevelEnabled:true,
-      bevelSize:0.009,
-      bevelThickness:0.009,
+      bevelSize:bevel,
+      bevelThickness:bevel,
       bevelSegments:2,
       steps:1
     });
@@ -5136,101 +5641,170 @@ function buildCityEquipment(){
     geo.translate(0,0,-width/2);
     geo.rotateY(Math.PI/2);
 
-    return part(geo,mat,0,0,0);
+    return part(geo,mat,x,0,0);
   }
 
-  /* Main futuristic equipment housing */
+  /* Main sculpted equipment housing */
 
   housing([
-    [-.30,-.05],
-    [-.25,.075],
-    [.22,.075],
-    [.29,.025],
-    [.24,-.065],
-    [-.12,-.08]
-  ],.14,shell);
-
-  housing([
-    [.24,-.048],
-    [.28,.048],
-    [.57,.055],
-    [.64,.015],
-    [.60,-.045]
-  ],.105,metal);
-
-  housing([
-    [-.32,-.045],
+    [-.32,-.058],
     [-.29,.065],
-    [-.22,.07],
-    [-.20,-.10],
-    [-.31,-.105]
-  ],.155,dark);
+    [-.12,.089],
+    [.19,.089],
+    [.31,.048],
+    [.32,-.043],
+    [.15,-.083],
+    [-.20,-.083]
+  ],.145,shell);
 
-  /* Upper assembly and optical display */
+  housing([
+    [-.34,-.045],
+    [-.31,.055],
+    [-.23,.065],
+    [-.20,-.095],
+    [-.32,-.105]
+  ],.165,dark);
 
-  block(dark,0,.095,-.02,.095,.026,.40);
-  block(metal,0,.115,-.12,.072,.035,.08);
-  block(dark,0,.15,-.12,.08,.045,.075);
-  block(glow,0,.153,-.077,.038,.018,.005);
+  housing([
+    [.24,-.060],
+    [.28,.063],
+    [.47,.071],
+    [.62,.044],
+    [.64,-.025],
+    [.56,-.057]
+  ],.118,armor);
 
-  /* Lower housing and visual energy emitter */
+  housing([
+    [.30,-.031],
+    [.31,.043],
+    [.60,.035],
+    [.625,.012],
+    [.60,-.030]
+  ],.128,dark);
 
-  block(
-    dark,0,-.083,.09,.09,.14,.10
-  ).rotation.x=-.22;
-
-  block(dark,0,-.075,-.20,.10,.09,.13);
-  block(glow,0,.012,-.642,.073,.034,.012);
-
-  /* Metallic trim and recessed details */
+  /* Sculpted side panels and recessed details */
 
   for(const side of [-1,1]){
+    housing([
+      [-.21,-.042],
+      [-.16,.043],
+      [.14,.059],
+      [.25,.024],
+      [.19,-.027],
+      [-.10,-.055]
+    ],.015,armor,side*.084,.003);
+
+    housing([
+      [-.17,-.027],
+      [-.13,.024],
+      [.11,.040],
+      [.19,.014],
+      [.13,-.012]
+    ],.008,dark,side*.098,.002);
+
+    housing([
+      [-.13,.027],
+      [.09,.043],
+      [.16,.025],
+      [.10,.017],
+      [-.12,.012]
+    ],.006,metal,side*.105,.002);
 
     block(
-      metal,side*.080,.022,-.035,
-      .013,.035,.28
+      glow,side*.105,-.009,-.035,
+      .008,.008,.13
     );
 
-    block(
-      glow,side*.088,.015,-.035,
-      .008,.012,.14
-    );
-
-    for(let i=0;i<5;i++){
+    for(let i=0;i<4;i++){
       block(
-        dark,side*.061,.015,-.31-i*.045,
-        .008,.035,.018
+        dark,side*.070,.025,-.34-i*.052,
+        .012,.034,.022
       );
     }
   }
 
-  /* Initial gloved hand and sleeve geometry */
+  /* Optical housing and illuminated display */
+
+  housing([
+    [.045,.083],
+    [.06,.114],
+    [.18,.114],
+    [.20,.083]
+  ],.092,dark);
+
+  housing([
+    [.07,.115],
+    [.08,.185],
+    [.16,.185],
+    [.18,.115]
+  ],.077,metal);
+
+  block(dark,0,.151,-.065,.073,.065,.013);
+  block(glass,0,.151,-.056,.055,.047,.009);
+  block(glow,0,.151,-.050,.022,.006,.003);
+
+  /* Lower exterior housing */
+
+  housing([
+    [-.19,-.067],
+    [-.07,-.067],
+    [-.035,-.184],
+    [-.125,-.207],
+    [-.20,-.13]
+  ],.105,dark);
+
+  housing([
+    [.12,-.066],
+    [.36,-.060],
+    [.39,-.093],
+    [.16,-.106]
+  ],.108,shell);
+
+  block(glow,0,.012,-.645,.068,.025,.009);
+
+  /* Gloved hands and sleeves */
 
   const palm=part(
-    new THREE.SphereGeometry(.065,12,8),
-    glove,.018,-.13,.095
+    new THREE.SphereGeometry(.065,16,12),
+    glove,.018,-.148,.109
   );
 
-  palm.scale.set(.83,1.12,1.30);
+  palm.scale.set(.83,1.15,1.32);
 
   const sleeve=part(
-    new THREE.CapsuleGeometry(.057,.25,4,10),
-    glove,.075,-.245,.22
+    new THREE.CapsuleGeometry(.061,.27,5,12),
+    glove,.075,-.258,.235
   );
 
   sleeve.rotation.x=-.85;
   sleeve.rotation.z=.25;
 
-  const support=part(
-    new THREE.SphereGeometry(.058,12,8),
-    glove,-.035,-.085,-.30
+  const knuckles=part(
+    new THREE.SphereGeometry(.046,12,8),
+    gloveArmor,.050,-.139,.115
   );
 
-  support.scale.set(1.05,.72,1.55);
+  knuckles.scale.set(.48,.72,1.15);
+
+  const support=part(
+    new THREE.SphereGeometry(.058,16,12),
+    glove,-.035,-.102,-.30
+  );
+
+  support.scale.set(1.08,.76,1.55);
+
+  for(let i=0;i<4;i++){
+    const finger=part(
+      new THREE.CapsuleGeometry(.014,.046,3,8),
+      glove,-.073+i*.015,-.075,-.33
+    );
+
+    finger.rotation.x=Math.PI/2;
+  }
 
   const arm=part(
-    new THREE.CapsuleGeometry(.052,.32,4,10),
-    glove,-.115,-.195,-.14
+    new THREE.CapsuleGeometry(.055,.32,5,12),
+    glove,-.115,-.207,-.14
   );
 
   arm.rotation.x=-.95;
