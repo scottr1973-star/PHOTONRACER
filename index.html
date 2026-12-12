@@ -2143,12 +2143,67 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     wallFace(path,x+nx*(depth+0.025),y,z+nz*(depth+0.025),w,h,angle,cutout);
   }
 
-  // Preserve non-Shipping fixtures and closed decorative doors for now.
+  // CP3.D3: shared detailed industrial finishes.
+
+  const treadRoot=root+'v10_pbr/diamond_tread_steel/diamond_tread_steel_';
+
+  const tread=finish(
+    treadRoot+'basecolor.png',
+    0xbdbdbd,.85,.78,2,.45
+  );
+
+  tread.normalMap=finishMap(treadRoot+'normal.png',2,.45,false);
+  tread.roughnessMap=finishMap(treadRoot+'roughness.png',2,.45,false);
+  tread.normalScale.set(.38,.38);
+
+  const wornSteel=finish(
+    root+'v05_photoreal/walls/brushed_steel_panel_aged_diffuse_candidate.png',
+    0xbdbdbd,.65,.65
+  );
+
+  const cabinetSkin=finish(
+    root+'v05_photoreal/walls/steel_brushed_wall_clean_basecolor.png',
+    0xc2c2c2,.55,.55
+  );
+
+  const paintedEquipment=finish(
+    root+'v05_photoreal/machinery/crane_safety_yellow_chipped_v05b04_diffuse_candidate.png',
+    0xffffff,.66,.28
+  );
+
+  const gridSteel=finish(
+    root+'v05_photoreal/industrial_grates/steel_bar_grating_basecolor.png',
+    0xbebebe,.63,.72
+  );
+
+  gridSteel.alphaTest=.48;
+  gridSteel.side=THREE.DoubleSide;
+
+  const cargoLabels=[
+    signMaterial('MACHINE PARTS','STORE / 01','#b2bec8'),
+    signMaterial('SERVICE EQUIPMENT','STORE / 02','#eab44c'),
+    signMaterial('COMPONENTS','STORE / 03','#a9d4e8')
+  ];
+
+  const forkliftLabel=signMaterial(
+    'MOONSKAI LABS','FL-01','#f2b64d'
+  );
+
+  const workLamp=new THREE.MeshBasicMaterial({
+    color:0xffe6b5,
+    toneMapped:false
+  });
+
   wallFace(facade+'industrial/v03_garage_door.png',-102,2.15,-118.55,7.8,4.3,0);
   wallFace(facade+'storefronts/v03_industrial_double_door.png',-54,1.6,-118.55,3.6,3.2,0);
   wallFace(facade+'storefronts/v03_roller_shutter.png',31,2.25,-118.55,7.0,4.5,0);
   wallFace(facade+'upper_city/v03_armored_door_a.png',-102,1.65,118.55,3.4,3.3,Math.PI);
-  wallFace(props+'architectural_components/doors/commercial/door_aged_stainless_lobby_entry_01/door_aged_stainless_lobby_entry_01_complete.png',-94,1.65,-100.55,2.2,3.3,Math.PI,true);
+
+  // Frame the actual open maintenance entrance, not the rear wall.
+  for(const side of [-1,1])
+    detail(-94+side*.88,-86,.14,2.56,1.04,wornSteel,1.28);
+
+  detail(-94,-86,1.90,.16,1.04,wornSteel,2.56);
   fixture(props+'power_and_ventilation/v03_electrical_cabinet.png',-78,1.35,-118.6,2.3,2.5,0.65,0,true,true);
   fixture(props+'power_and_ventilation/v03_open_circuit_cabinet.png',20,1.3,-118.6,2.5,2.6,0.65,0,true,true);
   fixture(props+'power_and_ventilation/v03_green_power_cabinet.png',-78,1.45,118.6,2.0,2.9,0.65,Math.PI,true,true);
@@ -2182,7 +2237,46 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     const lit=new THREE.MeshBasicMaterial({color:0xffe6bc,toneMapped:false});
     const greenLamp=new THREE.MeshBasicMaterial({color:0x48e6a1,toneMapped:false});
     const tinyScreen=new THREE.MeshBasicMaterial({color:0x78cde0,toneMapped:false});
+    panel.map=wornSteel.map;
+    panel.color.setHex(0xb0b0b0);
 
+    platform.map=wornSteel.map;
+    platform.color.setHex(0xbdbdbd);
+
+    platform.normalMap=grain;
+    platform.normalScale.set(.20,.20);
+    platform.roughnessMap=rough;
+    platform.roughness=.75;
+
+    const displayCanvas=document.createElement('canvas');
+
+    displayCanvas.width=256;
+    displayCanvas.height=96;
+
+    const dc=displayCanvas.getContext('2d');
+
+    dc.fillStyle='#08171e';
+    dc.fillRect(0,0,256,96);
+
+    dc.fillStyle='#a3e3eb';
+    dc.font='bold 17px monospace';
+    dc.fillText('SYSTEM ONLINE',12,24);
+
+    dc.font='12px monospace';
+    dc.fillText('LOAD   STABLE',12,44);
+
+    dc.fillStyle='#1e5566';
+    dc.fillRect(12,57,232,12);
+
+    dc.fillStyle='#55d5c3';
+    dc.fillRect(12,57,168,12);
+
+    dc.fillStyle='#a3e3eb';
+    dc.fillText('STATUS: NORMAL',12,85);
+
+    tinyScreen.map=new THREE.CanvasTexture(displayCanvas);
+    tinyScreen.map.colorSpace=THREE.SRGBColorSpace;
+    tinyScreen.color.setHex(0xffffff);
     // Shared local contact-shading texture, not a screen-space outline.
     const sc=document.createElement('canvas');
     sc.width=sc.height=128;
@@ -2305,6 +2399,24 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       obstacle('q3-generator-'+(i+1),gx-0.5,z,17,11);
 
       detail(gx,z,13.2,.68,9.2,concrete,.34);
+
+      for(const side of [-1,1]){
+
+        for(let j=0;j<6;j++){
+          detail(
+            gx-5.5+j*2.2,z+side*4.606,
+            2.17,.58,.04,wornSteel,.34
+          );
+        }
+
+        for(let j=0;j<4;j++){
+          detail(
+            gx+side*6.606,z-3.45+j*2.3,
+            .04,.58,2.27,wornSteel,.34
+          );
+        }
+      }
+
       detail(gx,z,12.8,.20,8.8,platform,.78);
       contact(gx,z,11.8,7.6,.884);
 
@@ -2389,12 +2501,16 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       batch(markGeo,grate,gx,.466,z-4.95,11.8,1,.82);
 
       for(let j=0;j<3;j++){
-        detail(
-          gx-5.0+j*.5,z+4.55,
-          .5,.23*(j+1),1.15,
-          platform,.115*(j+1)
-        );
+        const h=(j+1)*.88/3,zz=z+5.34-j*.30;
+
+        detail(gx-4.5,zz,1.35,h,.30,wornSteel,h/2);
+
+        batch(markGeo,tread,gx-4.5,h+.006,zz,1.35,1,.30);
+
+        detail(gx-4.5,zz+.138,1.35,.035,.024,rim,h-.018);
       }
+
+      detail(gx-4.5,z+4.50,1.35,.20,.20,platform,.78);
 
       detail(gx-6.54,z+3.95,.16,.22,.42,lit,.24);
     }
@@ -2419,11 +2535,12 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
         detail(x,zz,2.35,3.65,2.84,panel,2.025);
         detail(x+1.20,zz,.10,3.30,2.54,recess,2.03);
-        detail(x+1.27,zz,.10,3.15,2.38,frame,2.04);
+        detail(x+1.27,zz,.10,3.15,2.38,cabinetSkin,2.04);
+        sign(highVoltage,x+1.331,1.87,zz-.63,.50,.50,Math.PI/2);
 
         // Recessed control display.
         detail(x+1.33,zz,.055,.52,1.38,recess,2.99);
-        detail(x+1.37,zz,.025,.34,1.12,tinyScreen,2.99);
+        sign(tinyScreen,x+1.38,2.99,zz,1.12,.34,Math.PI/2);
 
         for(let n=0;n<3;n++){
           batch(
@@ -2483,6 +2600,15 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
       detail(x-3.2,z+1.5,.85,1.6,.8,panel,.80);
       detail(x-2.75,z+1.5,.04,.35,.5,tinyScreen,1.30);
+      // Guard mesh stays inside the established pump footprint.
+      sign(gridSteel,x+4.02,1.25,z,6.10,2.10,Math.PI/2);
+
+      for(const dz of [-3.05,0,3.05]){
+        detail(x+4.02,z+dz,.18,2.40,.18,wornSteel,1.20);
+      }
+
+      for(const y of [.20,2.30])
+        detail(x+4.02,z,.14,.13,6.20,wornSteel,y);
     }
   }
 
@@ -2523,55 +2649,207 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   wallFace(brand+'department_signage/branded_shipping_weathered.png',60,8.9,118.52,12,2.9,Math.PI);
   fixture(props+'power_and_ventilation/v04_triple_fan_unit.png',60,7.0,118.6,5.1,1.8,0.55,Math.PI,false,true);
 
-  // Racks and individually modeled cargo crates, with shared materials.
-  const crateSkin=cladding;
-  function crate(x,y,z,w,h,d){
-    detail(x,z,w,h,d,crateSkin,y+h/2);
+  // CP3.D3: modular shipping cargo and parked forklift.
+  function cargoUnit(x,y,z,w,h,d,kind){
+    if(kind===3){
+      detail(x,z,w,.16,d,wornSteel,y+.08);
+
+      for(const sx of [-1,1])for(const sz of [-1,1]){
+        detail(x+sx*(w/2-.09),z+sz*(d/2-.09),.18,h,.18,steel,y+h/2);
+      }
+
+      for(const side of [-1,1]){
+        const zz=z+side*(d/2-.035),xx=x+side*(w/2-.035);
+
+        sign(gridSteel,x,y+h/2,zz,w-.18,h-.22,side===1?0:Math.PI);
+        sign(gridSteel,xx,y+h/2,z,d-.18,h-.22,side*Math.PI/2);
+
+        detail(x,zz,w,.13,.12,wornSteel,y+h-.065);
+        detail(xx,z,.12,.13,d,wornSteel,y+h-.065);
+      }
+
+      for(const dz of [-.22,.22]){
+        batch(pipeX,steel,x,y+.39,z+dz*d,w*.72,.42,.42);
+      }
+
+      return;
+    }
+
+    const mat=[wornSteel,paintedEquipment,cladding][kind];
+
+    detail(x,z,w,h,d,mat,y+h/2);
+
     for(const side of [-1,1]){
-      for(const edge of [-1,1])detail(x+edge*(w/2-0.12),z+side*(d/2-0.10),0.24,h,0.20,steel,y+h/2);
-      for(const yy of [y+0.12,y+h-0.12])detail(x,z+side*(d/2-0.08),w,0.24,0.16,dark,yy);
-    }
-  }
-  function rack(x,z,id){
-    obstacle(id,x,z,12.5,5.5);
-    for(const dx of [-6,0,6])for(const dz of [-2.5,2.5]){
-      detail(x+dx,z+dz,0.34,7.7,0.34,steel,3.85);
-      detail(x+dx,z+dz,0.48,0.55,0.48,safety,0.275);
-    }
-    for(const y of [0.35,2.95,5.55]){
-      detail(x,z,12,0.18,5.0,steel,y);
-      for(const dz of [-2.5,2.5])detail(x,z+dz,12.4,0.22,0.27,safety,y);
-      for(const dx of [-4.4,-1.5,1.5,4.4])crate(x+dx,y+0.09,z,2.55,2.05,4.1);
-    }
-  }
-  for(const x of [24,96])for(const z of [26,40])rack(x,z,'shipping-rack-'+x+'-'+z);
-  for(const x of [24,96])for(const z of [88,102]){
-    obstacle('shipping-cargo-'+x+'-'+z,x,z,10,6);
-    for(const dx of [-2.5,2.5]){
-      crate(x+dx,0,z,4.8,2.65,5.8);
-      if((x===24&&z===102)||(x===96&&z===88))crate(x+dx,2.65,z,4.8,2.5,5.8);
+      const zz=z+side*(d/2-.075);
+
+      for(const edge of [-1,1]){
+        detail(x+edge*(w/2-.11),zz,.22,h,.15,steel,y+h/2);
+      }
+
+      for(const yy of [y+.11,y+h-.11]){
+        detail(x,zz,w,.22,.15,dark,yy);
+      }
+
+      sign(
+        cargoLabels[kind],
+        x,y+h*.69,z+side*(d/2+.006),
+        w*.55,h*.21,side===1?0:Math.PI
+      );
+
+      detail(x,z+side*(d/2-.04),w*.32,.12,.08,dark,y+h*.37);
     }
   }
 
-  // Parked forklift: chassis, wheels, cab, mast and forks.
+  function rack(x,z,id){
+    obstacle(id,x,z,12.5,5.5);
+
+    for(const dx of [-6,0,6])for(const dz of [-2.5,2.5]){
+      detail(x+dx,z+dz,.34,7.7,.34,wornSteel,3.85);
+      detail(x+dx,z+dz,.48,.55,.48,safety,.275);
+    }
+
+    for(const y of [.35,2.95,5.55]){
+      detail(x,z,12,.18,5,wornSteel,y);
+
+      for(const dz of [-2.5,2.5])
+        detail(x,z+dz,12.4,.22,.27,wornSteel,y);
+
+      for(const dx of [-4.4,-1.5,1.5,4.4]){
+        const k=hash(Math.round((x+dx)*10),z,Math.round(y*100));
+
+        if(k%7!==0)
+          cargoUnit(x+dx,y+.09,z,2.55,2.05,4.1,k%4);
+      }
+    }
+  }
+
+  for(const x of [24,96])for(const z of [26,40])
+    rack(x,z,'shipping-rack-'+x+'-'+z);
+
+  for(const x of [24,96])for(const z of [88,102]){
+    obstacle('shipping-cargo-'+x+'-'+z,x,z,10,6);
+
+    const stacked=(x===24&&z===102)||(x===96&&z===88);
+
+    for(const dx of [-2.5,2.5]){
+      const k=hash(x+dx*2,z,31);
+
+      cargoUnit(x+dx,0,z,4.8,2.65,5.8,stacked?k%3:k%4);
+
+      if(stacked)
+        cargoUnit(x+dx,2.65,z,4.8,2.5,5.8,(k+1)%3);
+    }
+  }
+
   const fx=99,fz=76;
-  obstacle('shipping-forklift',fx,fz+0.4,3.0,6.4);
-  detail(fx,fz,2.45,0.70,3.8,safety,0.80);
-  detail(fx,fz-1.15,2.25,0.85,1.25,safety,1.40);
-  for(const dx of [-1.15,1.15])for(const dz of [-1.4,1.4]){
-    batch(pipeX,dark,fx+dx,0.49,fz+dz,0.48,0.98,0.98);
-    batch(pipeX,steel,fx+dx*1.18,0.49,fz+dz,0.08,0.50,0.50);
+  obstacle('shipping-forklift',fx,fz+.4,3,6.4);
+
+  const tireGeo=new THREE.CylinderGeometry(.5,.5,1,32);
+  tireGeo.rotateZ(Math.PI/2);
+
+  const tireMat=finish(
+    root+'v10_pbr/rubber_grip/rubber_grip_basecolor.png',
+    0x474747,.92,.03
+  );
+
+  const hoodShape=new THREE.Shape();
+
+  hoodShape.moveTo(-.96,-.55);
+  hoodShape.lineTo(.96,-.55);
+  hoodShape.quadraticCurveTo(1.12,-.55,1.12,-.39);
+  hoodShape.lineTo(1.12,.51);
+  hoodShape.quadraticCurveTo(1.12,.67,.96,.67);
+  hoodShape.lineTo(-.96,.67);
+  hoodShape.quadraticCurveTo(-1.12,.67,-1.12,.51);
+  hoodShape.lineTo(-1.12,-.39);
+  hoodShape.quadraticCurveTo(-1.12,-.55,-.96,-.55);
+  hoodShape.closePath();
+
+  const hoodGeo=new THREE.ExtrudeGeometry(hoodShape,{
+    depth:.68,
+    bevelEnabled:true,
+    bevelSize:.10,
+    bevelThickness:.10,
+    bevelSegments:2,
+    curveSegments:5,
+    steps:1
+  });
+
+  hoodGeo.rotateX(-Math.PI/2);
+
+  detail(fx,fz,2.4,.54,3.85,paintedEquipment,.75);
+  batch(hoodGeo,paintedEquipment,fx,.94,fz-1.34);
+  detail(fx,fz,1.84,.12,2.0,tread,1.08);
+
+  for(const [dz,dia] of [[1.26,1.25],[-1.36,.94]])
+    for(const side of [-1,1]){
+
+      batch(
+        tireGeo,tireMat,
+        fx+side*1.16,dia/2,fz+dz,
+        .48,dia,dia
+      );
+
+      batch(
+        pipeX,wornSteel,
+        fx+side*1.43,dia/2,fz+dz,
+        .12,dia*.57,dia*.57
+      );
+
+      for(let j=0;j<6;j++){
+        const a=j*Math.PI/3;
+
+        batch(
+          pipeX,steel,
+          fx+side*1.493,
+          dia/2+Math.cos(a)*dia*.17,
+          fz+dz+Math.sin(a)*dia*.17,
+          .009,.07,.07
+        );
+      }
+    }
+
+  for(const dx of [-.98,.98])for(const dz of [-.84,.94]){
+    detail(fx+dx,fz+dz,.18,2.25,.18,dark,2.245);
   }
-  for(const dx of [-0.95,0.95])for(const dz of [-1.0,0.75]){
-    detail(fx+dx,fz+dz,0.16,2.35,0.16,dark,2.10);
+
+  for(const dx of [-1.02,1.02])
+    detail(fx+dx,fz+.05,.20,.16,2.0,wornSteel,3.43);
+
+  for(let j=0;j<6;j++)
+    detail(fx,fz-.82+j*.35,2.14,.12,.12,steel,3.43);
+
+  detail(fx,fz-.48,.74,.18,.70,tireMat,1.50);
+  detail(fx,fz-.81,.72,.69,.16,tireMat,1.86);
+  detail(fx,fz+.55,1.56,.27,.38,dark,1.72);
+
+  batch(cylinder,steel,fx-.34,1.83,fz+.31,.075,.32,.075);
+
+  const steering=new THREE.TorusGeometry(.23,.027,8,24);
+  steering.rotateX(Math.PI/2);
+
+  batch(steering,dark,fx-.34,2.0,fz+.31);
+
+  for(const side of [-1,1]){
+    const x=fx+side*.70;
+
+    detail(x,fz+1.76,.24,3.55,.38,dark,1.875);
+    detail(x,fz+1.96,.13,3.16,.10,steel,1.80);
+
+    batch(cylinder,wornSteel,fx+side*.42,1.21,fz+1.51,.20,1.68,.20);
+    batch(cylinder,steel,fx+side*.42,2.35,fz+1.51,.11,1.10,.11);
+
+    detail(x,fz+2.48,.24,.13,1.96,wornSteel,.18);
+    detail(x,fz+1.99,.24,.75,.14,wornSteel,.55);
+
+    detail(fx+side*.82,fz+.94,.27,.20,.22,dark,3.21);
+    detail(fx+side*.82,fz+1.06,.21,.13,.04,workLamp,3.21);
   }
-  detail(fx,fz-0.125,2.15,0.18,2.15,steel,3.36);
-  detail(fx,fz-0.5,0.72,0.40,0.76,dark,1.55);
-  for(const dx of [-0.72,0.72]){
-    detail(fx+dx,fz+1.82,0.23,3.4,0.32,steel,1.80);
-    detail(fx+dx,fz+2.64,0.24,0.12,1.5,dark,0.30);
-  }
-  detail(fx,fz+1.82,1.72,0.28,0.32,dark,0.85);
+
+  detail(fx,fz+1.76,1.65,.27,.38,wornSteel,.91);
+  detail(fx,fz+1.76,1.65,.18,.38,wornSteel,3.53);
+
+  sign(forkliftLabel,fx,1.32,fz-2.122,1.55,.36,Math.PI);
 
 
   // Vary appearance within shared batches, without cloning textures.
@@ -4504,9 +4782,33 @@ function updateCity(dt){
       const move=forward.multiplyScalar(Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown')))
         .addScaledVector(right,Number(held('KeyD'))-Number(held('KeyA')));
       if(move.lengthSq()>0){
-        move.normalize().multiplyScalar((held('ShiftLeft')||held('ShiftRight')?7:3.5)*dt);
-        const a=city.walkPos.clone(),b=a.clone().add(move);
-        if(cityStaticClear(a,b,0.35)&&cityShipClear(a,b,player,0.35)&&cityShipClear(a,b,ai,0.35)&&factoryActorClear(a,b,0.35)&&cityTrailClear(a,b,0.35))city.walkPos.copy(b);
+        move.normalize().multiplyScalar(
+          (held('ShiftLeft')||held('ShiftRight')?14:7)*dt
+        );
+
+        const steps=Math.max(
+          1,Math.ceil(move.length()/0.18)
+        );
+
+        move.multiplyScalar(1/steps);
+
+        for(let i=0;i<steps;i++){
+
+          const a=city.walkPos.clone();
+          const b=a.clone().add(move);
+
+          if(
+            !cityStaticClear(a,b,0.35) ||
+            !cityShipClear(a,b,player,0.35) ||
+            !cityShipClear(a,b,ai,0.35) ||
+            !factoryActorClear(a,b,0.35) ||
+            !cityTrailClear(a,b,0.35)
+          ){
+            break;
+          }
+
+          city.walkPos.copy(b);
+        }
       }
     }
   }else{
@@ -4627,6 +4929,290 @@ function samplePerformance(now,frameMs,simulationMs,renderMs,radarMs){
   resetPerformanceSamples(now);
 }
 
+/* ===== CP3.D3: First-person equipment rendering ===== */
+
+let cityEquipment=null;
+
+function buildCityEquipment(){
+  const layer=new THREE.Scene();
+  layer.environment=scene.environment;
+
+  const eye=new THREE.PerspectiveCamera(
+    60,camera.aspect,0.05,10
+  );
+
+  layer.add(
+    new THREE.HemisphereLight(
+      0xdceeff,0x45414a,1.6
+    )
+  );
+
+  const key=new THREE.DirectionalLight(
+    0xfff2df,2.3
+  );
+
+  key.position.set(-2,3,2);
+  layer.add(key);
+
+  const model=new THREE.Group();
+  layer.add(model);
+
+  const shell=new THREE.MeshStandardMaterial({
+    color:0x303841,
+    metalness:0.65,
+    roughness:0.42
+  });
+
+  const metal=new THREE.MeshStandardMaterial({
+    color:0x89949e,
+    metalness:0.8,
+    roughness:0.32
+  });
+
+  const dark=new THREE.MeshStandardMaterial({
+    color:0x14191e,
+    metalness:0.35,
+    roughness:0.74
+  });
+
+  const glove=new THREE.MeshStandardMaterial({
+    color:0x252b32,
+    roughness:0.88
+  });
+
+  const glow=new THREE.MeshStandardMaterial({
+    color:0x229dcc,
+    emissive:0x098fca,
+    emissiveIntensity:1.8,
+    roughness:0.35
+  });
+
+  function part(geo,mat,x,y,z){
+    const mesh=new THREE.Mesh(geo,mat);
+    mesh.position.set(x,y,z);
+    model.add(mesh);
+    return mesh;
+  }
+
+  function block(mat,x,y,z,w,h,d){
+    return part(
+      new THREE.BoxGeometry(w,h,d),
+      mat,x,y,z
+    );
+  }
+
+  function housing(points,width,mat){
+    const shape=new THREE.Shape();
+
+    shape.moveTo(...points[0]);
+
+    for(const p of points.slice(1)){
+      shape.lineTo(...p);
+    }
+
+    shape.closePath();
+
+    const geo=new THREE.ExtrudeGeometry(shape,{
+      depth:width,
+      bevelEnabled:true,
+      bevelSize:0.009,
+      bevelThickness:0.009,
+      bevelSegments:2,
+      steps:1
+    });
+
+    geo.translate(0,0,-width/2);
+    geo.rotateY(Math.PI/2);
+
+    return part(geo,mat,0,0,0);
+  }
+
+  /* Main futuristic equipment housing */
+
+  housing([
+    [-.30,-.05],
+    [-.25,.075],
+    [.22,.075],
+    [.29,.025],
+    [.24,-.065],
+    [-.12,-.08]
+  ],.14,shell);
+
+  housing([
+    [.24,-.048],
+    [.28,.048],
+    [.57,.055],
+    [.64,.015],
+    [.60,-.045]
+  ],.105,metal);
+
+  housing([
+    [-.32,-.045],
+    [-.29,.065],
+    [-.22,.07],
+    [-.20,-.10],
+    [-.31,-.105]
+  ],.155,dark);
+
+  /* Upper assembly and optical display */
+
+  block(dark,0,.095,-.02,.095,.026,.40);
+  block(metal,0,.115,-.12,.072,.035,.08);
+  block(dark,0,.15,-.12,.08,.045,.075);
+  block(glow,0,.153,-.077,.038,.018,.005);
+
+  /* Lower housing and visual energy emitter */
+
+  block(
+    dark,0,-.083,.09,.09,.14,.10
+  ).rotation.x=-.22;
+
+  block(dark,0,-.075,-.20,.10,.09,.13);
+  block(glow,0,.012,-.642,.073,.034,.012);
+
+  /* Metallic trim and recessed details */
+
+  for(const side of [-1,1]){
+
+    block(
+      metal,side*.080,.022,-.035,
+      .013,.035,.28
+    );
+
+    block(
+      glow,side*.088,.015,-.035,
+      .008,.012,.14
+    );
+
+    for(let i=0;i<5;i++){
+      block(
+        dark,side*.061,.015,-.31-i*.045,
+        .008,.035,.018
+      );
+    }
+  }
+
+  /* Initial gloved hand and sleeve geometry */
+
+  const palm=part(
+    new THREE.SphereGeometry(.065,12,8),
+    glove,.018,-.13,.095
+  );
+
+  palm.scale.set(.83,1.12,1.30);
+
+  const sleeve=part(
+    new THREE.CapsuleGeometry(.057,.25,4,10),
+    glove,.075,-.245,.22
+  );
+
+  sleeve.rotation.x=-.85;
+  sleeve.rotation.z=.25;
+
+  const support=part(
+    new THREE.SphereGeometry(.058,12,8),
+    glove,-.035,-.085,-.30
+  );
+
+  support.scale.set(1.05,.72,1.55);
+
+  const arm=part(
+    new THREE.CapsuleGeometry(.052,.32,4,10),
+    glove,-.115,-.195,-.14
+  );
+
+  arm.rotation.x=-.95;
+  arm.rotation.z=-.35;
+
+  return {
+    layer,
+    eye,
+    model,
+    last:city.walkPos.clone(),
+    phase:0,
+    bob:0,
+    active:false
+  };
+}
+
+function renderCityEquipment(dt){
+
+  const visible=
+    started &&
+    activeMode.city &&
+    city.walking &&
+    !city.mapOpen &&
+    !paused;
+
+  if(!visible){
+    if(cityEquipment){
+      cityEquipment.active=false;
+    }
+    return;
+  }
+
+  if(!cityEquipment){
+    cityEquipment=buildCityEquipment();
+  }
+
+  const v=cityEquipment;
+
+  if(!v.active){
+    v.last.copy(city.walkPos);
+    v.phase=0;
+    v.bob=0;
+    v.active=true;
+  }
+
+  const distance=v.last.distanceTo(city.walkPos);
+  v.last.copy(city.walkPos);
+
+  v.phase+=Math.min(distance,0.5)*5;
+
+  v.bob=THREE.MathUtils.lerp(
+    v.bob,
+    distance>0.0001
+      ?Math.min(1,distance/Math.max(dt*7,0.001))
+      :0,
+    1-Math.exp(-12*dt)
+  );
+
+  /* Camera-relative equipment placement */
+
+  v.model.position.set(
+    .22+Math.sin(v.phase)*.012*v.bob,
+    -.28+Math.sin(v.phase*2)*.009*v.bob,
+    -.78
+  );
+
+  v.model.rotation.set(
+    -.035,
+    0.075,
+    Math.sin(v.phase)*.014*v.bob
+  );
+
+  if(v.eye.aspect!==camera.aspect){
+    v.eye.aspect=camera.aspect;
+    v.eye.updateProjectionMatrix();
+  }
+
+  /* Preserve existing renderer configuration */
+
+  const oldClear=renderer.autoClear;
+  const oldInfo=renderer.info.autoReset;
+
+  try{
+    renderer.autoClear=false;
+    renderer.info.autoReset=false;
+
+    renderer.clearDepth();
+    renderer.render(v.layer,v.eye);
+
+  }finally{
+    renderer.autoClear=oldClear;
+    renderer.info.autoReset=oldInfo;
+  }
+}
 /* ===== Shared frame scheduler ===== */
 cameraDirector.set('first');
 
@@ -4641,6 +5227,7 @@ requestAnimationFrame(function tick(now){
 
   const renderStart=performance.now();
   renderer.render(scene,camera);
+  renderCityEquipment(dt);
 
   const radarStart=performance.now();
   activeMode.radar();
