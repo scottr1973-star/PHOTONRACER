@@ -2179,6 +2179,74 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   gridSteel.alphaTest=.48;
   gridSteel.side=THREE.DoubleSide;
 
+  // CP3.D4: shared artistic industrial materials and chamfered solids.
+  const arsGeometry=new Map();
+  const arsGrain=finishMap(root+'v10_pbr/brushed_titanium/brushed_titanium_normal.png',1,1,false);
+
+  function industrialFinish(color,roughness,metalness,envMapIntensity,map=null,grain=0){
+    const mat=new THREE.MeshStandardMaterial({color,roughness,metalness,envMapIntensity,map});
+    if(grain>0){mat.normalMap=arsGrain;mat.normalScale.set(grain,grain);}
+    return mat;
+  }
+
+  const arsSteel=industrialFinish(0xe0e4e8,.32,.94,1.55,cabinetSkin.map,.16);
+  const arsEdge=industrialFinish(0xdce2e8,.21,.98,1.60);
+  const arsFrame=industrialFinish(0x65717c,.40,.85,1.25);
+  const arsDark=industrialFinish(0x151b21,.68,.15,.55);
+  const arsPaint=industrialFinish(0x95a9b6,.43,.12,1.0,wornSteel.map,.08);
+  const arsWorn=industrialFinish(0xbfc6cb,.46,.76,1.25,wornSteel.map,.13);
+  const arsYellow=industrialFinish(0xffffff,.44,.10,1.0,paintedEquipment.map);
+  const arsRed=new THREE.MeshStandardMaterial({color:0xa52218,roughness:.32,emissive:0x350904,emissiveIntensity:.65});
+
+  function industrialChamfer(w,h,d,r){
+    const half=[w/2,h/2,d/2];
+    const b=Math.min(r,...half.map(v=>v*.45));
+    const key=[w,h,d,b].join('|');
+    if(arsGeometry.has(key))return arsGeometry.get(key);
+    const core=half.map(v=>v-b),positions=[],normals=[],uvs=[];
+
+    function face(points){
+      const a=points[0],p=points[1],q=points[2];
+      const u=p.map((v,i)=>v-a[i]),v=q.map((n,i)=>n-a[i]);
+      let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]];
+      if(n.reduce((sum,value,i)=>sum+value*a[i],0)<0){points.reverse();n=n.map(value=>-value);}
+      const length=Math.hypot(...n);n=n.map(value=>value/length);
+      const axis=n.map(Math.abs).indexOf(Math.max(...n.map(Math.abs)));
+      const uvAxes=axis===0?[2,1]:axis===1?[0,2]:[0,1];
+      for(let j=1;j<points.length-1;j++)for(const point of [points[0],points[j],points[j+1]]){
+        positions.push(...point);normals.push(...n);
+        uvs.push(...uvAxes.map(k=>point[k]/(2*half[k])+.5));
+      }
+    }
+
+    // Six broad faces, twelve light-catching edge facets, eight corners.
+    for(let a=0;a<3;a++)for(const s of [-1,1]){
+      const j=(a+1)%3,k=(a+2)%3;
+      face([[-1,-1],[1,-1],[1,1],[-1,1]].map(([t,v])=>{
+        const p=[0,0,0];p[a]=s*half[a];p[j]=t*core[j];p[k]=v*core[k];return p;
+      }));
+    }
+    for(let a=0;a<3;a++)for(let j=a+1;j<3;j++)for(const s of [-1,1])for(const t of [-1,1]){
+      const k=3-a-j;
+      face([[0,-1],[1,-1],[1,1],[0,1]].map(([side,v])=>{
+        const p=[0,0,0];p[a]=s*(side?core[a]:half[a]);p[j]=t*(side?half[j]:core[j]);p[k]=v*core[k];return p;
+      }));
+    }
+    for(const sx of [-1,1])for(const sy of [-1,1])for(const sz of [-1,1]){
+      const s=[sx,sy,sz];
+      face([0,1,2].map(a=>s.map((v,i)=>v*(i===a?half[i]:core[i]))));
+    }
+    const geo=new THREE.BufferGeometry();
+    geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
+    geo.setAttribute('normal',new THREE.Float32BufferAttribute(normals,3));
+    geo.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
+    geo.computeBoundingBox();geo.computeBoundingSphere();
+    arsGeometry.set(key,geo);return geo;
+  }
+
+  function industrialPart(x,y,z,w,h,d,mat,r=.035){
+    batch(industrialChamfer(w,h,d,r),mat,x,y,z);
+  }
   const cargoLabels=[
     signMaterial('MACHINE PARTS','STORE / 01','#b2bec8'),
     signMaterial('SERVICE EQUIPMENT','STORE / 02','#eab44c'),
@@ -2523,52 +2591,100 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       detail(gx+6.2,z,.14,1.55,.14,frame,8.65);
     }
 
-    // Four switchgear banks on the opposite side of the transport lane.
-    for(const [k,z] of genZ.entries()){
-      const x=-98;
-
-      obstacle('q3-switchgear-'+k,x,z,3.2,12.4);
-      detail(x,z,2.8,.20,12.2,frame,.10);
-
-      for(let j=0;j<4;j++){
-        const zz=z-4.5+j*3;
-
-        detail(x,zz,2.35,3.65,2.84,panel,2.025);
-        detail(x+1.20,zz,.10,3.30,2.54,recess,2.03);
-        detail(x+1.27,zz,.10,3.15,2.38,cabinetSkin,2.04);
-        sign(highVoltage,x+1.331,1.87,zz-.63,.50,.50,Math.PI/2);
-
-        // Recessed control display.
-        detail(x+1.33,zz,.055,.52,1.38,recess,2.99);
-        sign(tinyScreen,x+1.38,2.99,zz,1.12,.34,Math.PI/2);
-
-        for(let n=0;n<3;n++){
-          batch(
-            pipeX,n===0?greenLamp:yellow,
-            x+1.39,2.46,zz-.37+n*.29,.075,.12,.12
-          );
+      // CP3.D4: reusable switchgear construction with physical highlight edges.
+      function gaugeFace(label,reading){
+        const c=document.createElement('canvas');c.width=c.height=256;
+        const ctx=c.getContext('2d');
+        ctx.fillStyle='#e1e3dc';ctx.fillRect(0,0,256,256);
+        ctx.strokeStyle='#282e33';ctx.lineWidth=4;
+        ctx.beginPath();ctx.arc(128,144,94,.8*Math.PI,2.2*Math.PI);ctx.stroke();
+        for(let i=0;i<=20;i++){
+          const a=(.8+i*1.4/20)*Math.PI;
+          const r=i%5===0?73:84;
+          ctx.beginPath();ctx.moveTo(128+r*Math.cos(a),144+r*Math.sin(a));
+          ctx.lineTo(128+94*Math.cos(a),144+94*Math.sin(a));ctx.stroke();
         }
+        ctx.fillStyle='#252b30';ctx.textAlign='center';ctx.font='bold 26px sans-serif';
+        ctx.fillText(label,128,104);
+        const a=(.8+reading*1.4)*Math.PI;
+        ctx.strokeStyle='#a3261e';ctx.lineWidth=5;ctx.beginPath();ctx.moveTo(128,144);
+        ctx.lineTo(128+79*Math.cos(a),144+79*Math.sin(a));ctx.stroke();
+        ctx.fillStyle='#30363b';ctx.beginPath();ctx.arc(128,144,9,0,Math.PI*2);ctx.fill();
+        ctx.font='18px sans-serif';ctx.fillText('POWER SYSTEMS',128,228);
+        const tex=new THREE.CanvasTexture(c);tex.colorSpace=THREE.SRGBColorSpace;
+        return new THREE.MeshBasicMaterial({map:tex});
+      }
+      const arsGauges=[gaugeFace('V',.64),gaugeFace('A',.42)];
 
-        detail(x+1.40,zz+1.0,.13,.45,.10,machined,1.91);
-
-        for(let n=0;n<6;n++){
-          detail(x+1.34,zz,.045,.075,1.85,recess,.58+n*.13);
+      function cabinetVent(x,y,z){
+        industrialPart(x+1.365,y,z,.055,.40,2.04,arsDark,.018);
+        for(let n=0;n<5;n++){
+          industrialPart(x+1.407,y-.144+n*.072,z,.075,.041,1.94,arsEdge,.012);
         }
-
-        batch(cylinder,machined,x,4.82,zz,.22,2.0,.22);
       }
 
-      batch(pipeZ,machined,x,5.82,z,.48,.48,12.2);
-      detail(x,z,2.8,.72,11.6,frame,4.30);
+      function switchgearDoor(x,z,skin,analog){
+        industrialPart(x,2.025,z,2.35,3.65,2.84,skin,.075);
+        industrialPart(x+1.195,2.03,z,.09,3.38,2.62,arsFrame,.025);
+        industrialPart(x+1.25,2.03,z,.065,3.28,2.52,arsDark,.018);
+        industrialPart(x+1.30,2.04,z,.10,3.15,2.38,skin,.035);
+        cabinetVent(x,3.36,z);cabinetVent(x,.73,z);
 
-      sign(
-        signMaterial(
-          'SWITCHGEAR '+(k+1),
-          'AUTHORIZED PERSONNEL','#e8b443'
-        ),
-        x+1.42,4.32,z,7.5,.68,Math.PI/2
-      );
-    }
+        if(analog){
+          for(let n=0;n<2;n++){
+            const zz=z+(n-.5)*.76;
+            industrialPart(x+1.39,2.87,zz,.11,.64,.66,arsDark,.025);
+            industrialPart(x+1.455,2.87,zz,.04,.56,.58,arsEdge,.012);
+            sign(arsGauges[n],x+1.482,2.87,zz,.48,.48,Math.PI/2);
+          }
+        }else{
+          industrialPart(x+1.39,2.87,z,.12,.64,1.56,arsDark,.035);
+          industrialPart(x+1.46,2.87,z,.05,.54,1.44,arsFrame,.015);
+          sign(tinyScreen,x+1.491,2.87,z,1.30,.43,Math.PI/2);
+        }
+        for(let n=0;n<3;n++){
+          const zz=z-.48+n*.48;
+          batch(pipeX,arsDark,x+1.38,2.32,zz,.065,.23,.23);
+          batch(pipeX,arsEdge,x+1.43,2.32,zz,.055,.19,.19);
+          batch(pipeX,[arsRed,yellow,greenLamp][n],x+1.47,2.32,zz,.07,.145,.145);
+        }
+        for(const dz of [-.25,.25]){
+          batch(pipeX,arsFrame,x+1.40,2.02,z+dz,.09,.20,.20);
+          industrialPart(x+1.47,2.02,z+dz,.07,.17,.075,arsDark,.018);
+        }
+        sign(highVoltage,x+1.358,1.49,z-.42,.50,.50,Math.PI/2);
+        for(const y of [1.51,1.91]){
+          industrialPart(x+1.39,y,z+.96,.08,.12,.18,arsDark,.018);
+          industrialPart(x+1.46,y,z+.96,.12,.08,.10,arsEdge,.02);
+        }
+        industrialPart(x+1.51,1.71,z+.96,.08,.40,.09,arsEdge,.025);
+        for(const y of [1.10,3.02]){
+          industrialPart(x+1.37,y,z-1.17,.10,.29,.18,arsDark,.018);
+          batch(cylinder,arsEdge,x+1.43,y,z-1.17,.11,.31,.11);
+        }
+        for(const y of [.55,3.54])for(const dz of [-1.09,1.09]){
+          batch(pipeX,arsDark,x+1.36,y,z+dz,.025,.095,.095);
+          batch(pipeX,arsEdge,x+1.385,y,z+dz,.035,.061,.061);
+        }
+      }
+
+      for(const [k,z] of genZ.entries()){
+        const x=-98,skin=k%2===0?arsSteel:arsPaint;
+        obstacle('q3-switchgear-'+k,x,z,3.2,12.4);
+        contact(x,z,3.12,12.4,.006);
+        industrialPart(x,.10,z,2.8,.20,12.2,arsFrame,.045);
+        for(let j=0;j<4;j++){
+          const zz=z-4.5+j*3;
+          switchgearDoor(x,zz,skin,j===1||j===2);
+          batch(cylinder,machined,x,4.82,zz,.22,2.0,.22);
+          batch(cylinder,arsEdge,x,4.69,zz,.34,.16,.34);
+        }
+        batch(pipeZ,machined,x,5.82,z,.48,.48,12.2);
+        industrialPart(x,4.30,z,2.8,.72,11.6,arsFrame,.06);
+        industrialPart(x,4.68,z,2.86,.12,11.8,arsEdge,.025);
+        sign(signMaterial('SWITCHGEAR '+(k+1),'AUTHORIZED PERSONNEL','#e8b443'),
+          x+1.412,4.32,z,7.5,.56,Math.PI/2);
+      }
 
     // Cooling pump stations with flanges, motors and connected risers.
     for(const z of [28,92]){
@@ -2650,55 +2766,40 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   fixture(props+'power_and_ventilation/v04_triple_fan_unit.png',60,7.0,118.6,5.1,1.8,0.55,Math.PI,false,true);
 
   // CP3.D3: modular shipping cargo and parked forklift.
-  function cargoUnit(x,y,z,w,h,d,kind){
-    if(kind===3){
-      detail(x,z,w,.16,d,wornSteel,y+.08);
+    function cargoUnit(x,y,z,w,h,d,kind){
+      const p=.18,rail=.16;
+      const open=kind===3;
+      if(open){
+        industrialPart(x,y+.08,z,w,.16,d,arsWorn,.025);
+        for(const sx of [-1,1])for(const sz of [-1,1]){
+          industrialPart(x+sx*(w/2-p/2),y+(h+.16)/2,z+sz*(d/2-p/2),p,h-.16,p,arsFrame,.025);
+        }
+        for(const s of [-1,1]){
+          sign(gridSteel,x,y+h/2,z+s*(d/2-.065),w-2*p,h-.32,s===1?0:Math.PI);
+          sign(gridSteel,x+s*(w/2-.065),y+h/2,z,d-2*p,h-.32,s*Math.PI/2);
+          industrialPart(x,y+h-rail/2,z+s*(d/2-rail/2),w-2*p,rail,rail,arsWorn,.02);
+          industrialPart(x+s*(w/2-rail/2),y+h-rail/2,z,rail,rail,d-2*p,arsWorn,.02);
+        }
+        for(const dz of [-.22,.22])batch(pipeX,arsWorn,x,y+.39,z+dz*d,w*.72,.42,.42);
+        return;
+      }
 
+      const mat=[arsWorn,arsYellow,cladding][kind];
+      // The body is inset on all six faces; trim is never coplanar with it.
+      industrialPart(x,y+h/2,z,w-.20,h-.20,d-.20,mat,.035);
       for(const sx of [-1,1])for(const sz of [-1,1]){
-        detail(x+sx*(w/2-.09),z+sz*(d/2-.09),.18,h,.18,steel,y+h/2);
+        industrialPart(x+sx*(w/2-p/2),y+h/2,z+sz*(d/2-p/2),p,h,p,arsFrame,.025);
       }
-
-      for(const side of [-1,1]){
-        const zz=z+side*(d/2-.035),xx=x+side*(w/2-.035);
-
-        sign(gridSteel,x,y+h/2,zz,w-.18,h-.22,side===1?0:Math.PI);
-        sign(gridSteel,xx,y+h/2,z,d-.18,h-.22,side*Math.PI/2);
-
-        detail(x,zz,w,.13,.12,wornSteel,y+h-.065);
-        detail(xx,z,.12,.13,d,wornSteel,y+h-.065);
+      for(const s of [-1,1]){
+        for(const yy of [y+rail/2,y+h-rail/2]){
+          industrialPart(x,yy,z+s*(d/2-rail/2),w-2*p,rail,rail,arsFrame,.025);
+          industrialPart(x+s*(w/2-rail/2),yy,z,rail,rail,d-2*p,arsFrame,.025);
+        }
+        sign(cargoLabels[kind],x,y+h*.69,z+s*(d/2-.084),w*.55,h*.21,s===1?0:Math.PI);
+        industrialPart(x,y+h*.37,z+s*(d/2-.077),w*.34,.19,.036,arsDark,.015);
+        industrialPart(x,y+h*.37,z+s*(d/2-.039),w*.24,.075,.045,arsEdge,.015);
       }
-
-      for(const dz of [-.22,.22]){
-        batch(pipeX,steel,x,y+.39,z+dz*d,w*.72,.42,.42);
-      }
-
-      return;
     }
-
-    const mat=[wornSteel,paintedEquipment,cladding][kind];
-
-    detail(x,z,w,h,d,mat,y+h/2);
-
-    for(const side of [-1,1]){
-      const zz=z+side*(d/2-.075);
-
-      for(const edge of [-1,1]){
-        detail(x+edge*(w/2-.11),zz,.22,h,.15,steel,y+h/2);
-      }
-
-      for(const yy of [y+.11,y+h-.11]){
-        detail(x,zz,w,.22,.15,dark,yy);
-      }
-
-      sign(
-        cargoLabels[kind],
-        x,y+h*.69,z+side*(d/2+.006),
-        w*.55,h*.21,side===1?0:Math.PI
-      );
-
-      detail(x,z+side*(d/2-.04),w*.32,.12,.08,dark,y+h*.37);
-    }
-  }
 
   function rack(x,z,id){
     obstacle(id,x,z,12.5,5.5);
@@ -3815,8 +3916,12 @@ window.addEventListener('keydown',e=>{
   const right=e.code==='ArrowRight' || e.code==='KeyD';
   const snap=e.code==='KeyQ' || e.code==='KeyE';
   const boost=e.code==='ShiftLeft' || e.code==='ShiftRight';
-  if(!left && !right && !snap && !boost) return;
-  if(left || right || snap) e.preventDefault();
+  const longitudinal=activeMode.city&&['KeyW','KeyS','ArrowUp','ArrowDown'].includes(e.code);
+  if(!left && !right && !snap && !boost && !longitudinal) return;
+  if(left || right || snap || longitudinal) e.preventDefault();
+  if(activeMode.city&&city.walking){
+    if(city.mapOpen || (e.repeat&&!keys.has(e.code)))return;
+  }
   keys.add(e.code);
   if(!canDrive() || e.repeat) return;
   if(isHybridDrive()){
@@ -3824,8 +3929,8 @@ window.addEventListener('keydown',e=>{
   }else if(left || right){
     doTurn(player,left?-1:1);
   }
-});
-window.addEventListener('keyup',e=>keys.delete(e.code));
+},true);
+window.addEventListener('keyup',e=>keys.delete(e.code),true);
 
 function bindSteering(button,side){
   button.addEventListener('pointerdown',e=>{
@@ -4711,12 +4816,21 @@ function cityToggleMap(){
 }
 cityAccess.addEventListener('click',cityAccessShip);cityDeploy.addEventListener('click',cityToggleTrail);cityMap.addEventListener('click',cityToggleMap);
 throttle.addEventListener('input',()=>{if(cityReady()&&!city.walking)city.throttle=Number(throttle.value)/100;});
+function releaseWalkPointer(e){city.walkPointers.delete(e.pointerId);}
+for(const name of ['pointerup','pointercancel'])window.addEventListener(name,releaseWalkPointer,true);
+window.addEventListener('pointermove',e=>{
+  if(e.pointerType==='mouse'&&e.buttons===0)releaseWalkPointer(e);
+},true);
 for(const button of walkerHud.querySelectorAll('[data-walk]')){
   button.addEventListener('pointerdown',e=>{
     if(!cityReady()||!city.walking||city.mapOpen||e.button!==0)return;
-    e.preventDefault();city.walkPointers.set(e.pointerId,button.dataset.walk);button.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    try{
+      button.setPointerCapture(e.pointerId);
+      city.walkPointers.set(e.pointerId,button.dataset.walk);
+    }catch{releaseWalkPointer(e);}
   });
-  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,e=>city.walkPointers.delete(e.pointerId));
+  for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,releaseWalkPointer);
 }
 canvas.addEventListener('pointerdown',e=>{
   if(!cityReady()||!city.walking||city.mapOpen||city.lookPointer!==null||e.button!==0)return;
@@ -4730,9 +4844,7 @@ canvas.addEventListener('pointermove',e=>{
 });
 for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,e=>{if(city.lookPointer===e.pointerId)city.lookPointer=null;});
 window.addEventListener('keydown',e=>{
-  if(!cityReady()||e.ctrlKey||e.altKey||e.metaKey)return;
-  if(['KeyW','KeyS','ArrowUp','ArrowDown'].includes(e.code)){e.preventDefault();keys.add(e.code);}
-  if(e.repeat)return;
+  if(!cityReady()||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
   if(e.code==='KeyF'){e.preventDefault();cityAccessShip();}
   if(e.code==='KeyM'){e.preventDefault();cityToggleMap();}
   if(e.code==='KeyG'){e.preventDefault();cityToggleTrail();}
