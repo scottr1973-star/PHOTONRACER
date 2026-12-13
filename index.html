@@ -3588,6 +3588,112 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   for(const mat of [s5Machine,s5Black,s5Copper,s5Screen,arsSteel,arsEdge,arsFrame,arsWorn,arsYellow,steel,duct,beam]){
     mat.envMap=s5ReflectionTarget.texture;
   }
+  /* HCPS-03.G2: asset-grounded maintenance workshop */
+  {
+    const X=-97.35,Z=-96,R='v05_photoreal/',P='v10_pbr/';
+    const env=s5ReflectionTarget.texture;
+    function material(color,roughness,metalness,path='',rx=1,ry=1){
+      return new THREE.MeshStandardMaterial({color,roughness,metalness,envMap:env,envMapIntensity:.95,map:path?finishMap(root+path,rx,ry):null});
+    }
+    function pbr(name,color,rx=1,ry=1,grain=.4){
+      const p=P+name+'/'+name+'_',m=material(color,1,1,p+'basecolor.png',rx,ry);
+      m.normalMap=finishMap(root+p+'normal.png',rx,ry,false);m.normalScale.set(grain,grain);
+      m.roughnessMap=finishMap(root+p+'roughness.png',rx,ry,false);
+      m.metalnessMap=finishMap(root+p+'metalness.png',rx,ry,false);return m;
+    }
+    const black=material(0x08090b,.94,0);black.envMapIntensity=.04;
+    const frame=material(0x202b33,.49,.55),metal=material(0xd7dce0,.23,.92),chrome=material(0xf0f3f5,.17,.97);
+    const blue=material(0x92c3ef,.39,.06,R+'walls/blue_painted_steel_panel_diffuse_candidate.png',.36,.36);
+    const red=material(0xffffff,.40,.06,R+'pipes/pipe_red_paint_worn_diffuse_candidate.png',.88,.84);
+    // These repeat keys are unique to the workshop in the audited baseline.
+    blue.map.offset.set(.07,.57);red.map.offset.set(.06,.08);
+    const iron=material(0xa5b7ca,.58,.35,R+'metals/cast_iron_rough_diffuse_candidate.png');
+    const castBlue=material(0x669bc3,.53,.16,R+'metals/cast_iron_rough_diffuse_candidate.png');
+    const yellow=material(0xffdb88,.39,.08,R+'machinery/crane_safety_yellow_chipped_v05b04_diffuse_candidate.png');
+    const worktop=material(0xdfe5e8,.30,.82,R+'metals/stainless_brushed_master_diffuse_candidate.png');
+    const diamond=pbr('diamond_tread_steel',0xffffff,2,1.4,.65),rubber=pbr('rubber_grip',0x9da0a2,1,1,.25);
+    const matGrip=material(0xb3b7b9,.83,0,R+'machinery/rubber_ribbed_black_v05b05_diffuse_candidate.png',5,1.5);
+    const peg=material(0xa8afb4,.62,.24,R+'walls/steel_brushed_wall_clean_basecolor.png');
+    const copper=material(0xc07643,.29,.94),pvc=material(0xb6bcbe,.46,0);
+    const galv=material(0xc0c5ca,.43,.66,R+'metals/galvanized_zinc_spangle_diffuse_candidate.png');
+    const lamp=new THREE.MeshStandardMaterial({color:0xfff6e7,emissive:0xfff3da,emissiveIntensity:2.4,roughness:.36});
+    // Per-face tonal variation: dark recesses, soft value gradients and narrow edge highlights.
+    function frontMaterial(base){
+      const m=base.clone();
+      m.onBeforeCompile=s=>{
+        if(!s.vertexShader.includes('#include <uv_vertex>')||!s.fragmentShader.includes('#include <color_fragment>'))return;
+        s.vertexShader='varying vec2 vHCPSUV;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvHCPSUV=uv;');
+        s.fragmentShader='varying vec2 vHCPSUV;\n'+s.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+          vec2 e=min(vHCPSUV,1.0-vHCPSUV);
+          float inset=smoothstep(0.0,.065,min(e.x,e.y));
+          float tone=.64+.38*smoothstep(.04,.96,vHCPSUV.y);
+          float edge=(vHCPSUV.y-.91)/.045;
+          diffuseColor.rgb*=((.46+.54*inset)*tone+.14*exp(-edge*edge));`);
+      };m.customProgramCacheKey=()=> 'hcps-room-g2-face';return m;
+    }
+    const rf=frontMaterial(red),bf=frontMaterial(blue),tubes=new Map();
+    function b(m,x,y,z,w,h,d,r=.012){industrialPart(X+x,y,Z+z,w,h,d,m,r);}
+    function flat(m,x,z,w,d,y){batch(markGeo,m,X+x,y,Z+z,w,1,d);}
+    function t(m,a,c,r,n=16){if(!tubes.has(n))tubes.set(n,new THREE.CylinderGeometry(1,1,1,n));s5Span(tubes.get(n),m,new THREE.Vector3(X+a[0],a[1],Z+a[2]),new THREE.Vector3(X+c[0],c[1],Z+c[2]),r,r);}
+    function shadow(x,z,w,d){flat(arsShadowMat,x,z,w,d,.002);}
+    function grip(x,y,z,w){b(black,x,y-.007,z,w+.025,.052,.016,.004);for(const s of [-1,1])b(frame,x+s*(w/2-.015),y,z+.018,.033,.038,.032,.004);b(chrome,x,y+.004,z+.031,w,.029,.026,.008);}
+    function bolt(x,y,z,r=.015){t(metal,[x,y,z],[x,y,z+.012],r,6);}
+    function drawers(body,face,x,z,w,d,h,count,bottom){
+      b(body,x,bottom+h/2,z,w,h,d,.02);const pitch=(h-.09)/count;
+      for(let i=0;i<count;i++){const y=bottom+.045+(i+.5)*pitch;const f=z+d/2;
+        b(black,x,y,f+.012,w-.035,pitch-.006,.029,.004);b(face,x,y,f+.035,w-.085,pitch-.028,.036,.008);grip(x,y+.02,f+.053,w*.72);
+        for(const s of [-1,1])bolt(x+s*(w*.40),y+.02,f+.057,.008);
+      }
+    }
+    const floor=material(0xc2c2c2,.68,.03,R+'floors/epoxy_charcoal_scuffed_v05b04_diffuse_candidate.png',3,3);floor.envMapIntensity=.38;
+    batch(markGeo,floor,-94,-.014,-93,15,1,13);
+    const wall=material(0xb5b5b5,.88,.02,'v06_environmental/architectural/weathered_concrete_panel_grid.png',2,1);
+    const ceiling=material(0xa0a6aa,.89,.02,R+'ceilings/concrete_ceiling_aged_diffuse_candidate.png',2,2);
+    batch(boxGeo,ceiling,-94,4.10,-93,15.1,.20,13.1);
+    batch(boxGeo,wall,-94,2,-99.48,15,4,.035);for(const x of [-101.48,-86.52])batch(boxGeo,wall,x,2,-93,.035,4,13);
+    for(const x of [-98.15,-89.85])batch(boxGeo,wall,x,2,-86.52,6.7,4,.035);
+    // Workbench and steel worktop.
+    const bx=-1.35,bz=-2.86;shadow(bx,bz,5.2,1.5);
+    for(const x of [-3.35,.64]){b(frame,x,.075,bz,.68,.15,.65);drawers(blue,bf,x,bz,.90,.77,.78,5,.10);}
+    for(const x of [-.9,-.15]){b(blue,x,.48,bz,.08,.86,.08);b(metal,x,.07,bz+.1,.16,.06,.18);}
+    b(frame,-.60,.52,bz-.36,2.95,.72,.10);b(worktop,bx,.94,bz,4.69,.10,.97,.018);b(black,bx,.87,bz,4.55,.035,.87);
+    b(frame,bx,1.75,-3.39,4.55,1.52,.075);b(peg,bx,1.75,-3.335,4.43,1.39,.04);
+    for(let x=-3.48;x<.83;x+=.14)for(let y=1.12;y<2.40;y+=.14)t(black,[x,y,-3.310],[x,y,-3.306],.011,6);
+    b(blue,bx,2.50,-3.22,4.55,.10,.48);b(frame,bx,2.44,-3.17,4.45,.065,.27);b(lamp,bx,2.40,-3.16,4.27,.032,.15,.005);
+    // Real tool shapes, not flat photographic cutouts.
+    for(let j=0;j<6;j++){const x=-3.30+j*.19,y=1.40,len=.24+j*.037,z=-3.25;t(chrome,[x,y,z],[x,y+len,z],.024,12);t(metal,[x,y-.055,z],[x,y,z],.047,16);for(let k=0;k<12;k++){const a=.22*Math.PI+k*1.56*Math.PI/12,c=a+1.56*Math.PI/12;t(metal,[x+.074*Math.cos(a),y+len+.055+.074*Math.sin(a),z],[x+.074*Math.cos(c),y+len+.055+.074*Math.sin(c),z],.022,8);}}
+    for(let j=0;j<5;j++){const x=-1.95+j*.16,y=1.52+(j%2)*.14;t(chrome,[x,y,-3.25],[x,y+.26,-3.25],.016,10);t(j%2?red:rubber,[x,y+.24,-3.25],[x,y+.43,-3.25],.041,14);}
+    for(let j=0;j<3;j++){const x=-.94+j*.28,y=1.70;for(const s of [-1,1]){t(red,[x+s*.09,y-.30,-3.23],[x,y,-3.23],.035,12);t(metal,[x,y,-3.23],[x+s*.07,y+.16,-3.23],.034,12);}t(chrome,[x,y,-3.21],[x,y,-3.18],.041,14);}
+    // Cast vise, jaws and sliding spindle.
+    const vx=-3.03,vz=-2.61;t(metal,[vx,1,vz],[vx,1.06,vz],.17,32);b(castBlue,vx,1.18,vz,.33,.24,.39,.05);
+    for(const s of [-1,1]){b(castBlue,vx,1.31,vz+s*.14,.37,.17,.12,.025);b(chrome,vx,1.40,vz+s*.14,.36,.055,.09,.008);}
+    t(chrome,[vx,1.19,vz+.13],[vx,1.19,vz+.35],.034);t(chrome,[vx-.15,1.19,vz+.35],[vx+.18,1.19,vz+.35],.017);
+    // Bench grinder: separate wheel surfaces, cast base and metal fasteners.
+    const gx=-.98,gz=-2.75,gy=1.28;b(iron,gx,1.05,gz,.70,.12,.39,.025);t(yellow,[gx-.23,gy,gz],[gx+.23,gy,gz],.16,32);
+    for(let j=-4;j<=4;j++)t(frame,[gx+j*.035-.004,gy,gz],[gx+j*.035+.004,gy,gz],.168,32);
+    for(const s of [-1,1]){const x=gx+s*.31;t(metal,[gx+s*.20,gy,gz],[x,gy,gz],.042,24);t(yellow,[x-.12,gy,gz],[x+.12,gy,gz],.235,40);t(iron,[x-.129,gy,gz],[x+.129,gy,gz],.181,40);t(chrome,[x-.136,gy,gz],[x+.136,gy,gz],.052,24);b(metal,x,gy-.14,gz+.22,.24,.035,.13);for(const q of [-1,1])b(frame,x+q*.09,gy+.30,gz+.15,.017,.20,.025);b(metal,x,gy+.40,gz+.15,.19,.023,.025);}
+    b(red,gx,1.10,gz+.22,.09,.04,.02);
+    // Parts cabinet: each small red drawer has a black recess and metallic lip.
+    b(red,.38,1.23,-3.03,.66,.48,.33);b(black,.38,1.23,-2.859,.615,.435,.024);
+    for(let j=0;j<4;j++)for(const x of [.18,.38,.58]){const y=1.075+j*.106;b(rf,x,y,-2.828,.177,.087,.043,.005);b(black,x,y+.002,-2.800,.137,.049,.014,.003);b(rf,x,y-.009,-2.790,.128,.023,.012,.003);b(chrome,x,y+.018,-2.788,.095,.009,.010,.002);}
+    for(let j=0;j<5;j++){const x=-2.14+j*.09;t(metal,[x,1,-2.55],[x,1.06,-2.55],.039,16);t(black,[x,1.061,-2.55],[x,1.063,-2.55],.024,12);}
+    // Lockers with recessed doors, vent slots and metal hardware.
+    for(let j=0;j<3;j++){const x=1.52+j*.73;shadow(x,-2.96,.87,1.1);b(blue,x,1.04,-3.01,.70,1.94,.78,.025);b(black,x,1.04,-2.61,.65,1.84,.025);b(bf,x,1.04,-2.588,.62,1.80,.040);for(const y of [1.65,1.70,1.75,1.80,.27,.32,.37]){b(black,x,y,-2.563,.37,.030,.014,.002);b(bf,x,y+.009,-2.548,.37,.014,.019,.003);b(metal,x,y+.018,-2.546,.37,.004,.012,.001);}b(metal,x+.17,1,-2.54,.045,.20,.042);bolt(x+.17,.84,-2.537,.018);b(black,x-.10,1.42,-2.558,.24,.085,.015);b(metal,x-.10,1.42,-2.545,.20,.052,.008,.002);for(const y of [.42,1.69])b(metal,x-.30,y,-2.55,.045,.13,.03);}
+    // Four pipe finishes and clamps against the existing west wall.
+    for(let i=0;i<4;i++){const y=1.55+i*.31,x=-3.78;t([pvc,red,copper,metal][i],[x,y,-2.12],[x,y,2.70],.068,40);for(const z of [-1.7,.3,2.25]){t(frame,[x,y,z-.045],[x,y,z+.045],.081,24);t(metal,[x,y,z-.023],[x,y,z+.023],.089,24);b(frame,-4.05,y,z,.20,.11,.17);}}
+    for(const z of [-.9,1.50])t(galv,[-3.78,2.72,z],[-3.78,3.22,z],.053,24);
+    // Mobile red toolbox and diamond-plate countertop.
+    const tx=3.1,tz=-.94;shadow(tx,tz,1.2,1.1);drawers(red,rf,tx,tz,.86,.61,.90,5,.15);b(diamond,tx,1.085,tz,.94,.065,.68,.012);b(worktop,tx,1.047,tz,.942,.015,.682,.004);
+    for(const x of [tx-.31,tx+.31])for(const z of [tz-.21,tz+.21]){t(rubber,[x-.046,.085,z],[x+.046,.085,z],.08,24);t(metal,[x-.054,.085,z],[x+.054,.085,z],.031);for(const s of [-1,1])b(metal,x+s*.059,.13,z,.018,.112,.063);}
+    // Stool, floor mat, distribution box and physical ceiling fixtures.
+    shadow(-.7,-1.63,.85,.85);t(rubber,[-.7,.62,-1.63],[-.7,.70,-1.63],.24,32);for(let i=0;i<4;i++){const a=i*Math.PI/2+.65;t(metal,[-.7+.16*Math.cos(a),.60,-1.63+.16*Math.sin(a)],[-.7+.25*Math.cos(a),.05,-1.63+.25*Math.sin(a)],.026);}
+    flat(matGrip,-1.25,-1.37,4.70,1.20,.011);for(const z of [-1.98,-.76])flat(yellowMark,-1.25,z,4.72,.045,.013);
+    b(galv,3.60,1.80,-3.34,.31,.47,.22);b(frame,3.60,1.80,-3.21,.26,.42,.05);t(galv,[3.60,2.04,-3.34],[3.60,3.91,-3.34],.020);
+    for(const x of [-1.8,2.05]){b(frame,x,3.26,-.95,2.8,.15,.43,.026);b(metal,x,3.17,-.95,2.68,.045,.35);for(const s of [-1,1]){t(lamp,[x-1.26,3.114,-.95+s*.086],[x+1.26,3.114,-.95+s*.086],.041,20);t(frame,[x+s*1.03,3.34,-.95],[x+s*1.03,4,-.95],.02,10);}}
+    for(const [id,x,z,w,d] of [['bench',bx,-2.75,4.75,1.28],['locker1',1.52,-3.01,.74,.90],['locker2',2.25,-3.01,.74,.90],['locker3',2.98,-3.01,.74,.90],['cart',tx,tz,.95,.85],['stool',-.7,-1.63,.58,.58],['pipework',-3.78,.29,.36,5.02]])obstacle('hcps-maintenance-'+id,X+x,Z+z,w,d);
+    for(const [x,y,z,color,power,range] of [[bx,2.35,-3.02,0xffead0,10,2.4],[-1.8,3.07,-.95,0xe8f3ff,22,4], [2.05,3.07,-.95,0xe8f3ff,22,4]]){const l=new THREE.SpotLight(color,power,range,.60,.70,2);l.position.set(X+x,y,Z+z);l.target.position.set(X+x,.1,Z+z+.3);environment.add(l,l.target);}
+    wallFace(brand+'building_identification/maintenance_clean.png',X+bx,3.18,Z-3.45,3.2,.46,0);
+  }
   // Vary appearance within shared batches, without cloning textures.
   const tint=new THREE.Color();
   for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
@@ -6048,6 +6154,76 @@ function renderCityEquipment(dt){
     renderer.info.autoReset=oldInfo;
   }
 }
+/* HCPS-03.G2V: cyan vehicle image presentation. */
+const hcpsShipRoot='images/vehicles_and_ships/cyan/PR_SHIP_01_cyan_';
+const hcpsChasePath='images/3rd-person-ship-backend.png';
+const hcpsViews=[
+  ['front',false,2.44],['front_three_quarter',true,3.05],
+  ['right_side_nose_right',false,3.35],['rear_three_quarter',true,3.05],
+  ['rear',false,2.44],['rear_three_quarter',false,3.05],
+  ['left_side_nose_left',false,3.35],['front_three_quarter',false,3.05]
+];
+const hcpsTextures=new Map(),hcpsLoader=new THREE.TextureLoader();
+let hcpsSprite=null,hcpsSector=null,hcpsPreloaded=false;
+function hcpsLoadImage(path){
+  if(hcpsTextures.has(path))return hcpsTextures.get(path);
+  const entry={ready:false};hcpsTextures.set(path,entry);
+  hcpsLoader.load(path,tex=>{
+    try{
+      const im=tex.image,w=im.width,h=im.height,c=document.createElement('canvas');
+      c.width=w;c.height=h;
+      const ctx=c.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(im,0,0);const a=ctx.getImageData(0,0,w,h).data;
+      let x0=w,y0=h,x1=-1,y1=-1,transparent=false;
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const alpha=a[(y*w+x)*4+3];
+        if(alpha<32)transparent=true;
+        if(alpha>96){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y);}
+      }
+      if(!transparent||x1<=x0||y1<=y0)throw Error('Unusable alpha silhouette');
+      x0=Math.max(0,x0-2);y0=Math.max(0,y0-2);x1=Math.min(w-1,x1+2);y1=Math.min(h-1,y1+2);
+      const rw=x1-x0+1,rh=y1-y0+1;
+      tex.colorSpace=THREE.SRGBColorSpace;tex.repeat.set(rw/w,rh/h);
+      tex.offset.set(x0/w,1-(y1+1)/h);tex.needsUpdate=true;
+      const mirror=tex.clone();mirror.repeat.x=-rw/w;mirror.offset.x=(x1+1)/w;mirror.needsUpdate=true;
+      Object.assign(entry,{ready:true,texture:tex,mirror,aspect:rw/rh});
+    }catch(e){tex.dispose();console.warn('HCPS ship image fallback:',path,e);}
+  },undefined,()=>console.warn('HCPS ship image unavailable:',path));
+  return entry;
+}
+function hcpsSelectView(dx,dz,dir){
+  const angle=Math.atan2(-dx*dir.z+dz*dir.x,dx*dir.x+dz*dir.z),step=Math.PI/4;
+  let sector=Math.round(angle/step);
+  if(hcpsSector!==null&&Math.abs(Math.atan2(Math.sin(angle-hcpsSector*step),Math.cos(angle-hcpsSector*step)))<step*.62)sector=hcpsSector;
+  hcpsSector=sector;return hcpsViews[(sector+8)%8];
+}
+function hcpsPreparePlayer(restore){
+  if(!started||!player.ship.visible)return;
+  const walking=activeMode.city&&city.walking;
+  if(!walking){hcpsSector=null;if(cameraDirector.mode!=='third')return;}
+  const dx=camera.position.x-player.pos.x,dz=camera.position.z-player.pos.z;
+  const distance=Math.hypot(dx,dz),dy=camera.position.y-player.pos.y-.6;
+  if(walking&&!hcpsPreloaded){hcpsPreloaded=true;for(const [view] of hcpsViews)hcpsLoadImage(hcpsShipRoot+view+'.png');}
+  if(distance<(walking?2.35:3)||Math.abs(Math.atan2(dy,distance))>(walking?.65:.85))return;
+  let path=hcpsChasePath,flip=false,width=2.44;
+  if(walking){const [view,mirror,w]=hcpsSelectView(dx,dz,player.dir);path=hcpsShipRoot+view+'.png';flip=mirror;width=w;}
+  const image=hcpsLoadImage(path);if(!image.ready)return;
+  if(!hcpsSprite){
+    hcpsSprite=new THREE.Sprite(new THREE.SpriteMaterial({color:0xffffff,transparent:true,alphaTest:.32,depthTest:true,depthWrite:true,toneMapped:false}));
+    hcpsSprite.name='HCPS / cyan vehicle image';hcpsSprite.center.set(.5,.18);hcpsSprite.visible=false;player.ship.add(hcpsSprite);
+  }
+  const map=flip?image.mirror:image.texture;
+  if(hcpsSprite.material.map!==map){hcpsSprite.material.map=map;hcpsSprite.material.needsUpdate=true;}
+  hcpsSprite.position.set(0,.14,0);hcpsSprite.scale.set(width,width/image.aspect,1);
+  hcpsSprite.material.rotation=walking?0:(player.bank||0);
+  const exhausts=player.ship.userData.exhausts||[];
+  for(const child of player.ship.children){restore.push([child,child.visible]);child.visible=child===hcpsSprite||(!walking&&exhausts.includes(child)&&child.visible);}
+}
+function hcpsRenderWorld(){
+  const restore=[];
+  try{hcpsPreparePlayer(restore);renderer.render(scene,camera);}
+  finally{for(const [child,visible] of restore)child.visible=visible;}
+}
 /* ===== Shared frame scheduler ===== */
 cameraDirector.set('first');
 
@@ -6061,7 +6237,7 @@ requestAnimationFrame(function tick(now){
   activeMode.update(dt);
 
   const renderStart=performance.now();
-  renderer.render(scene,camera);
+  hcpsRenderWorld();
   renderCityEquipment(dt);
 
   const radarStart=performance.now();
