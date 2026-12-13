@@ -1040,13 +1040,13 @@
   #host.cityWalking:not(.cityMapOpen) #radarWrap{display:none}
   #host.cityWalking #walkerHud{display:block;position:absolute;inset:0;z-index:70;pointer-events:none}
   #walkerCrosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:20px monospace;color:#dbfaff;text-shadow:0 1px 4px #000}
-  #walkerControls{position:absolute;left:max(15px,env(safe-area-inset-left));bottom:max(15px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,clamp(36px,6vw,54px));gap:5px}
+  #walkerControls{position:absolute;left:max(15px,env(safe-area-inset-left));right:max(15px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,clamp(36px,6vw,54px));grid-template-rows:repeat(2,minmax(42px,auto));gap:5px;pointer-events:none}
   #walkerControls .btn{pointer-events:auto;padding:5px;min-height:42px;font-size:12px;touch-action:none}
   #walkerControls .btn:nth-child(1){grid-area:1/2}
   #walkerControls .btn:nth-child(2){grid-area:2/1}
   #walkerControls .btn:nth-child(3){grid-area:2/2}
   #walkerControls .btn:nth-child(4){grid-area:2/3}
-  #walkerControls .btn:nth-child(5){grid-area:1/3;font-size:10px}
+  #walkerControls .btn:nth-child(5){position:absolute;right:0;bottom:calc(100% + 8px);width:clamp(58px,9vw,84px);font-size:10px;z-index:1}
   #walkerStatus{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));font-size:10px;line-height:1.6;color:#d0e6ee;max-width:42vw}
   #walkerStatus strong{font-size:11px;color:#b6f6e8}
   #host.cityMapOpen #walkerCrosshair,#host.cityMapOpen #walkerControls,#host.cityMapOpen #walkerStatus{display:none}
@@ -1901,15 +1901,10 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
           0.25+factoryRough*1.65+
           min(factoryTravel*0.012,1.4);
 
-        float factoryLightShape=
-          (1.0-smoothstep(
-            4.0,4.0+factoryBlur,
-            factoryFixtureOffset.x
-          ))*
-          (1.0-smoothstep(
-            0.30,0.30+factoryBlur,
-            factoryFixtureOffset.y
-          ));
+          // Soft reflection lobes, not a flat rectangular brightness stamp.
+          vec2 factorySigma=vec2(2.7+factoryBlur*.65,0.45+factoryBlur*.85);
+          vec2 factoryProfile=factoryFixtureOffset/factorySigma;
+          float factoryLightShape=exp(-dot(factoryProfile,factoryProfile)*1.5);
 
         float factoryGrazing=
           smoothstep(0.12,0.28,factoryReflectRay.y);
@@ -2100,40 +2095,11 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   function detail(x,z,w,h,d,mat,y){box('',x,z,w,h,d,mat,y,false);}
 
 
-  for(let i=0;i<2;i++){
-
-
-    const q=FACTORY_SECTORS[i];
-    for(const [dx,dz,w,h,d] of [[-24,-12,8,3,5],[24,14,10,4,6],[-20,27,6,2.5,8],[27,-25,4,5,4]]){
-      const x=q.cx+dx,z=q.cz+dz;
-      box('equipment-'+wallSerial++,x,z,w,0.45,d,steel);
-      detail(x,z,w*0.94,0.15,d*0.94,hazard,0.52);
-      if(i===0){
-        detail(x,z,w*0.84,h*0.55,d*0.78,armor,0.6+h*0.275);
-        detail(x-w*0.24,z,w*0.21,h*0.84,d*0.65,vent,0.6+h*0.42);
-        detail(x+w*0.2,z,w*0.29,h*0.7,d*0.64,steel,0.6+h*0.35);
-        detail(x,z+d*0.405,w*0.40,0.25,0.12,neon[i],0.6+h*0.32);
-        batch(pipeX,dark,x,0.9+h*0.82,z,w*0.70,0.24,0.24);
-      }else if(i===1){
-        detail(x,z,w*0.79,0.35,d*0.74,vent,0.8);
-        for(const sx of [-1,1])for(const sz of [-1,1])detail(x+sx*w*0.36,z+sz*d*0.32,0.28,h,0.28,armor,0.6+h/2);
-        for(const sz of [-1,1])detail(x,z+sz*d*0.32,w*0.82,0.36,0.38,steel,h+0.6);
-        detail(x,z,w*0.34,0.75,d*0.50,armor,1.35);
-        detail(x,z+d*0.32,w*0.74,0.14,0.42,neon[i],h+0.31);
-      }else if(i===2){
-        const diameter=Math.min(w*0.58,d*0.76);
-        batch(cylinder,armor,x,0.6+h*0.5,z,diameter,h,diameter);
-        for(const sy of [0.15,0.48,0.81])batch(cylinder,neon[i],x,0.6+h*sy,z,diameter*1.07,0.12,diameter*1.07);
-        batch(cylinder,dark,x,h+0.73,z,diameter*0.85,0.25,diameter*0.85);
-        detail(x+w*0.37,z,w*0.16,h*0.55,d*0.56,vent,0.6+h*0.275);
-      }else{
-        for(const sx of [-1,1]){
-          const xx=x+sx*w*0.23;
-          detail(xx,z,w*0.43,h*0.43,d*0.82,cargo,0.6+h*0.215);
-          detail(xx,z,w*0.39,h*0.43,d*0.76,steel,0.6+h*0.66);
-          for(const sz of [-1,1])detail(xx,z+sz*d*0.416,w*0.37,0.14,0.09,neon[i],0.6+h*0.3);
-        }
-      }
+  // STAGE5: retain exactly the established Q1/Q2 equipment footprints.
+  // Their detailed visual construction occurs after shared materials initialize.
+  for(const q of FACTORY_SECTORS.slice(0,2)){
+    for(const [dx,dz,w,d] of [[-24,-12,8,5],[24,14,10,6],[-20,27,6,8],[27,-25,4,4]]){
+      obstacle('equipment-'+wallSerial++,q.cx+dx,q.cz+dz,w,d);
     }
   }
 
@@ -2142,54 +2108,106 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   wallSerial+=8;
 
 
-  /* CP3: common ceiling structure and organized utility runs. */
-  const roof=surface(root+'v05_photoreal/ceilings/concrete_ceiling_aged_diffuse_candidate.png',0x73777b,0.92,0.02);
-  const duct=surface(root+'v05_photoreal/ducts/galvanized_duct_panel_diffuse_candidate.png',0x899298,0.83,0.15);
-  const beam=surface(root+'v05_photoreal/architectural/steel_ibeam_panel_diffuse_candidate.png',0x454c53,0.82,0.18);
-  const ceilingGeo=new THREE.PlaneGeometry(12,12);
-  ceilingGeo.rotateX(Math.PI/2);
-  const whiteLight=new THREE.MeshBasicMaterial({color:0xe8f5ff,toneMapped:false});
-  const warmLight=new THREE.MeshBasicMaterial({color:0xffe0ab,toneMapped:false});
-  box('',0,0,240,0.5,240,dark,11.8,false);
-  for(let z=0;z<20;z++)for(let x=0;x<20;x++){
-    batch(ceilingGeo,roof,-114+x*12,11.52,-114+z*12);
+  /* STAGE5: dedicated industrial reflection environment and ceiling assemblies. */
+  const roof=surface(root+'v05_photoreal/ceilings/concrete_ceiling_aged_diffuse_candidate.png',0x73777b,.92,.02);
+  const duct=surface(root+'v05_photoreal/ducts/galvanized_duct_panel_diffuse_candidate.png',0x899298,.48,.65);
+  const beam=surface(root+'v05_photoreal/architectural/steel_ibeam_panel_diffuse_candidate.png',0x454c53,.58,.48);
+  const ceilingGeo=new THREE.PlaneGeometry(12,12);ceilingGeo.rotateX(Math.PI/2);
+  const s5Studio=new THREE.Scene();
+  s5Studio.background=new THREE.Color(0x202a35);
+  function s5Panel(w,h,x,y,z,color,strength,rx=0,ry=0){
+    const mesh=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({
+      color:new THREE.Color(color).multiplyScalar(strength),side:THREE.DoubleSide,toneMapped:false
+    }));
+    mesh.position.set(x,y,z);mesh.rotation.set(rx,ry,0);s5Studio.add(mesh);
   }
-
-  // Flange/web/flange I-sections, aligned with the column grid.
+  for(const x of [-6,0,6])for(const z of [-6,0,6]){
+    s5Panel(5.2,.70,x,7,z,0xeaf5ff,4.0,-Math.PI/2);
+  }
+  s5Panel(2.0,13,-9,1,0,0xa8caff,1.35,0,Math.PI/2);
+  s5Panel(2.0,13,9,1,0,0xffdcb0,1.55,0,Math.PI/2);
+  s5Panel(11,2,0,0,-9,0xddeaff,.78);
+  s5Panel(18,18,0,-7,0,0x66727b,.42,-Math.PI/2);
+  const s5Pmrem=new THREE.PMREMGenerator(renderer);
+  let s5ReflectionTarget;
+  try{s5ReflectionTarget=s5Pmrem.fromScene(s5Studio,.025,.1,60);}
+  catch(error){console.warn('Stage 5 reflection fallback:',error);s5ReflectionTarget=vehicleReflectionTarget;}
+  finally{
+    s5Studio.traverse(obj=>{if(obj.isMesh){obj.geometry.dispose();obj.material.dispose();}});
+    s5Pmrem.dispose();
+  }
+  environment.userData.s5ReflectionTarget=s5ReflectionTarget;
+  function s5Metal(color,roughness,metalness,map=null){
+    return new THREE.MeshStandardMaterial({color,roughness,metalness,map,envMap:s5ReflectionTarget.texture,envMapIntensity:1.22});
+  }
+  const s5Bright=s5Metal(0xd7e0e7,.22,.94,steel.map);
+  const s5Flange=s5Metal(0x77838b,.34,.86,steel.map);
+  const s5Under=s5Metal(0x242d36,.58,.65);
+  const s5DuctMetal=s5Metal(0xc1c9ce,.30,.86,duct.map);
+  const s5Paint=s5Metal(0xd7a52c,.33,.18);
+  const s5FixtureCool=new THREE.MeshStandardMaterial({color:0xe6eff5,emissive:0xd7edff,emissiveIntensity:2.1,roughness:.42,metalness:0});
+  const s5FixtureWarm=new THREE.MeshStandardMaterial({color:0xffe5c1,emissive:0xffcb82,emissiveIntensity:1.85,roughness:.42,metalness:0});
+  const s5Pipe=new THREE.CylinderGeometry(.5,.5,1,32);s5Pipe.rotateX(Math.PI/2);
+  box('',0,0,240,.5,240,dark,11.8,false);
+  for(let z=0;z<20;z++)for(let x=0;x<20;x++)batch(ceilingGeo,roof,-114+x*12,11.52,-114+z*12);
+  // Separate webs, shadowed recesses, and polished light-catching flange edges.
   for(let t=-108;t<=108;t+=24){
-    detail(0,t,238,0.62,0.24,beam,10.94);
-    for(const y of [10.55,11.33])detail(0,t,238,0.16,0.90,beam,y);
-    detail(t,0,0.20,0.50,238,beam,10.15);
-    for(const y of [9.82,10.48])detail(t,0,0.72,0.16,238,beam,y);
+    detail(0,t,238,.62,.24,beam,10.94);
+    detail(0,t,238,.16,.90,s5Under,11.33);
+    detail(0,t,238,.16,.90,s5Flange,10.55);
+    for(const side of [-1,1])detail(0,t+side*.427,238,.055,.045,s5Bright,10.455);
+    detail(t,0,.20,.50,238,beam,10.15);
+    detail(t,0,.72,.16,238,s5Under,10.48);
+    detail(t,0,.72,.16,238,s5Flange,9.82);
+    for(const side of [-1,1])detail(t+side*.338,0,.045,.055,238,s5Bright,9.725);
   }
-
   for(let i=0;i<4;i++){
-    const q=FACTORY_SECTORS[i];
+    const q=FACTORY_SECTORS[i],lamp=i===3?s5FixtureWarm:s5FixtureCool;
     for(const dx of [-36,-12,12,36])for(const dz of [-36,-12,12,36]){
       const x=q.cx+dx,z=q.cz+dz;
-      detail(x,z,8.6,0.30,1.10,dark,9.55);
-      detail(x,z,8.2,0.08,0.75,i===3?warmLight:whiteLight,9.36);
+      // Suspended housing, recessed underside, reflectors and twin diffusers.
+      detail(x,z,8.6,.27,1.10,s5Under,9.58);
+      detail(x,z,8.40,.045,.94,s5Bright,9.419);
+      for(const side of [-1,1]){
+        detail(x,z+side*.49,8.52,.16,.10,s5Flange,9.42);
+        detail(x,z+side*.24,8.10,.055,.29,lamp,9.35);
+        detail(x+side*4.22,z,.12,.20,.91,s5Flange,9.44);
+        batch(cylinder,s5Under,x+side*3.1,10.59,z,.055,1.75,.055);
+        detail(x+side*3.1,z,.32,.08,.30,s5Flange,11.47);
+      }
     }
     for(const dx of [-17,17]){
       const x=q.cx+dx;
-      detail(x,q.cz,1.50,0.70,112,duct,9.20);
+      // Cylindrical ducts catch a changing specular streak as the viewer moves.
+      batch(s5Pipe,s5DuctMetal,x,9.20,q.cz,1.50,.70,112);
       for(let dz=-48;dz<=48;dz+=12){
-        detail(x,q.cz+dz,1.64,0.79,0.12,steel,9.20);
-        for(const side of [-1,1])detail(x+side*0.72,q.cz+dz,0.10,1.65,0.10,dark,10.36);
+        batch(s5Pipe,s5Under,x,9.20,q.cz+dz,1.55,.75,.13);
+        batch(s5Pipe,s5Flange,x,9.20,q.cz+dz,1.62,.82,.085);
+        for(const side of [-1,1]){
+          detail(x+side*.74,q.cz+dz,.10,1.58,.11,s5Under,10.39);
+          detail(x+side*.74,q.cz+dz,.29,.10,.28,s5Flange,11.22);
+        }
+        detail(x,q.cz+dz,1.86,.13,.23,s5Under,8.74);
       }
-      for(const dz of [-30,30])detail(x,q.cz+dz,1.3,0.12,1.9,vent,8.79);
+      for(const dz of [-30,30]){
+        detail(x,q.cz+dz,1.12,.14,1.92,s5Under,8.80);
+        detail(x,q.cz+dz,1.02,.10,1.80,vent,8.68);
+      }
     }
     for(const dx of [-28,28]){
       const x=q.cx+dx;
-      batch(pipeZ,steel,x,9.05,q.cz,0.38,0.38,112);
-      detail(x+1.25,q.cz,0.82,0.13,112,dark,9.1);
+      batch(s5Pipe,s5Bright,x,9.05,q.cz,.38,.38,112);
+      batch(s5Pipe,s5Paint,x+.51,9.05,q.cz,.27,.27,112);
+      detail(x+1.25,q.cz,.82,.13,112,s5Under,9.1);
       for(let dz=-48;dz<=48;dz+=6){
-        detail(x+1.25,q.cz+dz,0.94,0.14,0.12,steel,9.18);
+        batch(s5Pipe,s5Flange,x,9.05,q.cz+dz,.44,.44,.12);
+        batch(s5Pipe,s5Under,x+.51,9.05,q.cz+dz,.32,.32,.12);
+        detail(x+1.25,q.cz+dz,.94,.14,.12,s5Flange,9.18);
       }
-      for(const side of [-1,1])detail(x+1.25+side*0.42,q.cz,0.08,0.30,112,safety,9.26);
+      for(const side of [-1,1])detail(x+1.25+side*.42,q.cz,.08,.30,112,s5Paint,9.26);
     }
   }
-  environment.add(new THREE.HemisphereLight(0xc3d8ec,0x34383c,0.24));
+  environment.add(new THREE.HemisphereLight(0xc3d8ec,0x34383c,.24));
 
   /* ===== CP2.8.2: Physical wayfinding ===== */
   const signGeo=new THREE.PlaneGeometry(1,1);
@@ -3438,6 +3456,137 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
     obstacle('facility-service-riser-'+z,117.5,z,.50,.50);
     arsGroundShade(117.5,z,1.0,1.0);
+  }
+  /* STAGE5: modular fabrication and assembly cells. */
+  const s5Machine=industrialFinish(0x697681,.37,.24,1.20,cabinetSkin.map,.09);
+  const s5Black=industrialFinish(0x141b20,.49,.40,.85);
+  const s5Copper=industrialFinish(0xbc7437,.29,.89,1.25);
+  const s5Screen=new THREE.MeshStandardMaterial({color:0x10404a,roughness:.22,metalness:.35,emissive:0x0b6072,emissiveIntensity:.55});
+  const s5Cyan=new THREE.MeshBasicMaterial({color:0x55eaff,toneMapped:false});
+  const s5Amber=new THREE.MeshBasicMaterial({color:0xffb44d,toneMapped:false});
+  const s5LinkGeo=industrialChamfer(1,1,1,.09);
+  function s5Span(geo,mat,a,b,w,d){
+    const delta=new THREE.Vector3().subVectors(b,a),length=delta.length();
+    if(length<.0001)return;
+    let byMat=batches.get(geo);
+    if(!byMat){byMat=new Map();batches.set(geo,byMat);}
+    let matrices=byMat.get(mat);
+    if(!matrices){matrices=[];byMat.set(mat,matrices);}
+    temp.position.copy(a).addScaledVector(delta,.5);
+    temp.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.divideScalar(length));
+    temp.scale.set(w,length,d);
+    temp.updateMatrix();matrices.push(temp.matrix.clone());
+  }
+  function s5Product(x,y,z,size=1){
+    batch(pipeX,arsFrame,x,y,z,1.80*size,.74*size,.74*size);
+    for(const side of [-1,1]){
+      batch(pipeX,arsWorn,x+side*.78*size,y,z,.16*size,1.02*size,1.02*size);
+      batch(pipeX,arsEdge,x+side*.88*size,y,z,.045*size,.91*size,.91*size);
+      batch(pipeX,arsDark,x+side*.91*size,y,z,.035*size,.62*size,.62*size);
+      batch(pipeX,arsSteel,x+side*.99*size,y,z,.14*size,.29*size,.29*size);
+    }
+    for(let j=-3;j<=3;j++){
+      batch(pipeX,j%2===0?s5Copper:arsSteel,x+j*.16*size,y,z,.075*size,.94*size,.94*size);
+    }
+    industrialPart(x,y+.48*size,z,.44*size,.12*size,.36*size,s5Black,.025);
+    industrialPart(x,y+.55*size,z,.28*size,.025*size,.19*size,s5Cyan,.008);
+  }
+  function s5Robot(x,z,targetX){
+    batch(cylinder,arsFrame,x,1.39,z,.86,.28,.86);
+    batch(cylinder,arsEdge,x,1.565,z,.68,.07,.68);
+    batch(cylinder,arsYellow,x,1.76,z,.59,.32,.59);
+    const a=new THREE.Vector3(x,1.95,z);
+    const b=new THREE.Vector3(x+(targetX-x)*.40,3.05,z);
+    const c=new THREE.Vector3(targetX,2.70,z);
+    s5Span(s5LinkGeo,arsYellow,a,b,.29,.29);
+    s5Span(s5LinkGeo,arsYellow,b,c,.24,.25);
+    for(const p of [a,b,c]){
+      batch(pipeZ,arsDark,p.x,p.y,p.z,.46,.46,.36);
+      for(const side of [-1,1]){
+        batch(pipeZ,arsWorn,p.x,p.y,p.z+side*.195,.35,.35,.055);
+        batch(pipeZ,arsEdge,p.x,p.y,p.z+side*.231,.16,.16,.027);
+      }
+    }
+    const hoseA=new THREE.Vector3(a.x-.10,a.y,a.z+.23);
+    const hoseB=new THREE.Vector3(b.x-.10,b.y-.12,b.z+.23);
+    const hoseC=new THREE.Vector3(c.x,c.y+.10,c.z+.23);
+    s5Span(cylinder,s5Black,hoseA,hoseB,.065,.065);
+    s5Span(cylinder,s5Black,hoseB,hoseC,.065,.065);
+    batch(cylinder,arsWorn,c.x,2.47,c.z,.18,.27,.18);
+    for(const side of [-1,1])industrialPart(c.x+side*.105,2.31,c.z,.08,.16,.17,arsFrame,.015);
+  }
+  function s5Console(x,z,label){
+    industrialPart(x,.62,z,.52,.33,.56,arsFrame,.04);
+    industrialPart(x,1.10,z,.25,.68,.28,arsWorn,.035);
+    industrialPart(x,1.57,z,.66,.48,.24,s5Black,.045);
+    industrialPart(x,1.62,z+.13,.51,.28,.025,s5Screen,.012);
+    industrialPart(x,1.67,z+.148,.32,.025,.008,s5Cyan,.003);
+    industrialPart(x-.20,1.43,z+.14,.08,.065,.025,arsRed,.01);
+    industrialPart(x+.20,1.43,z+.14,.08,.065,.025,s5Amber,.01);
+    sign(label,x,1.22,z+.15,.46,.17,0);
+  }
+  function s5Cell(x,z,w,d,kind,label){
+    // Original collision footprint remains the authoritative solid base.
+    industrialPart(x,.225,z,w,.45,d,arsFrame,.055);
+    industrialPart(x,.475,z,w*.94,.10,d*.94,tread,.02);
+    if(kind==='cnc'){
+      industrialPart(x,1.64,z,w*.70,2.24,d*.70,s5Machine,.09);
+      industrialPart(x,1.69,z+d*.355,w*.62,1.80,.055,arsDark,.02);
+      for(const side of [-1,1]){
+        industrialPart(x+side*w*.155,1.69,z+d*.355+.08,w*.275,1.63,.13,s5Black,.035);
+        industrialPart(x+side*w*.155,1.88,z+d*.355+.158,w*.23,.88,.025,s5Screen,.015);
+        industrialPart(x+side*w*.035,1.40,z+d*.355+.18,.10,.44,.08,arsEdge,.02);
+      }
+      industrialPart(x,2.83,z,w*.70,.15,d*.70,arsWorn,.035);
+      industrialPart(x,2.55,z+d*.36,w*.43,.08,.09,arsEdge,.014);
+      for(let j=-3;j<=3;j++)industrialPart(x+j*w*.077,.84,z+d*.38,w*.06,.06,.035,arsWorn,.008);
+      batch(cylinder,arsDark,x+w*.25,2.95,z,.20,.12,.20);
+      batch(cylinder,s5Amber,x+w*.25,3.06,z,.15,.12,.15);
+      s5Console(x+w*.39,z+d*.24,label);
+    }else{
+      // Open assembly / test station with visible workpiece and structural frame.
+      const tw=w*.80,td=d*.69;
+      for(const sx of [-1,1])for(const sz of [-1,1]){
+        industrialPart(x+sx*tw*.42,.78,z+sz*td*.40,.22,.61,.22,arsFrame,.025);
+      }
+      industrialPart(x,1.13,z,tw,.18,td,arsWorn,.035);
+      industrialPart(x,1.235,z,tw*.93,.045,td*.92,s5Black,.01);
+      for(let j=0;j<=3;j++){
+        batch(pipeZ,arsSteel,x+j*tw*.113,1.30,z,.09,.09,td*.85);
+      }
+      s5Product(x+w*.11,1.345+.49*Math.min(1,w*.19),z-d*.12,Math.min(1,w*.19));
+      if(kind==='robot')s5Robot(x-w*.27,z-d*.12,x+w*.11-.45);
+      for(const side of [-1,1]){
+        industrialPart(x+side*w*.435,1.14,z,.10,1.26,.10,arsYellow,.015);
+        industrialPart(x+side*w*.435,1.77,z,.11,.12,d*.87,arsYellow,.018);
+      }
+      industrialPart(x,1.77,z-d*.435,w*.87,.12,.11,arsYellow,.018);
+      s5Console(x+w*.36,z+d*.27,label);
+      for(const side of [-1,1]){
+        industrialPart(x+side*w*.34,2.17,z-d*.40,.16,2.85,.16,arsFrame,.025);
+      }
+      industrialPart(x,3.59,z-d*.40,w*.73,.23,.26,arsWorn,.035);
+      industrialPart(x,3.455,z-d*.40,w*.65,.035,.14,s5FixtureCool,.005);
+    }
+    sign(label,x, .34,z+d*.501,Math.min(w*.66,2.5),.27,0);
+  }
+  const s5StationSpec=[[-24,-12,8,5],[24,14,10,6],[-20,27,6,8],[27,-25,4,4]];
+  for(let sector=0;sector<2;sector++){
+    const q=FACTORY_SECTORS[sector];
+    for(let j=0;j<s5StationSpec.length;j++){
+      const [dx,dz,w,d]=s5StationSpec[j],x=q.cx+dx,z=q.cz+dz;
+      const kind=sector===0&&j===0?'cnc':j===3?'test':'robot';
+      const title=kind==='cnc'?'PRECISION FABRICATION':kind==='test'?'MODULE INSPECTION':sector===0?'POWER MODULE FABRICATION':'POWER MODULE ASSEMBLY';
+      const label=signMaterial(title,`MOONSKAI LABS / ${q.id}-${j+1}`,q.color);
+      s5Cell(x,z,w,d,kind,label);
+      if(j===0||j===1){
+        const light=new THREE.PointLight(sector===0?0xffe2b7:0xe1f4ff,48,14,2);
+        light.position.set(x,5.0,z+d*.30);environment.add(light);
+      }
+    }
+  }
+  for(const mat of [s5Machine,s5Black,s5Copper,s5Screen,arsSteel,arsEdge,arsFrame,arsWorn,arsYellow,steel,duct,beam]){
+    mat.envMap=s5ReflectionTarget.texture;
   }
   // Vary appearance within shared batches, without cloning textures.
   const tint=new THREE.Color();
