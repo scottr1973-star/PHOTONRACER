@@ -3694,6 +3694,1088 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     for(const [x,y,z,color,power,range] of [[bx,2.35,-3.02,0xffead0,10,2.4],[-1.8,3.07,-.95,0xe8f3ff,22,4], [2.05,3.07,-.95,0xe8f3ff,22,4]]){const l=new THREE.SpotLight(color,power,range,.60,.70,2);l.position.set(X+x,y,Z+z);l.target.position.set(X+x,.1,Z+z+.3);environment.add(l,l.target);}
     wallFace(brand+'building_identification/maintenance_clean.png',X+bx,3.18,Z-3.45,3.2,.46,0);
   }
+  /* HCPS-03.G3B.1: Personnel facilities and planar mirrors. */
+  {
+    const G3Z=-93;
+    const G3H=4;
+    const G3Floor=.022;
+    const G3Env=s5ReflectionTarget.texture;
+    const G3Mirrors=[];
+
+    const G3MirrorPath=
+      'images/architectural_components/mirrors/mirror1.png';
+
+    const G3TileRoot=
+      root+'v05_photoreal/walls/ceramic_utility_wall_tiles_';
+
+    const G3GreenRoot=
+      root+'v10_pbr/emerald_glazed_tile/emerald_glazed_tile_';
+
+    const G3TubeGeo=new THREE.CylinderGeometry(.5,.5,1,24);
+    const G3SphereGeo=new THREE.SphereGeometry(.5,24,16);
+
+    function g3Material(color,roughness,metalness,map=null){
+      return new THREE.MeshStandardMaterial({
+        color,
+        roughness,
+        metalness,
+        map,
+        envMap:G3Env,
+        envMapIntensity:.90
+      });
+    }
+
+    function g3MappedTile(path,rx,ry,color,roughness){
+      const mat=g3Material(
+        color,roughness,0,
+        finishMap(path+'basecolor.png',rx,ry)
+      );
+
+      mat.normalMap=finishMap(path+'normal.png',rx,ry,false);
+      mat.normalScale.set(.35,.35);
+      mat.roughnessMap=finishMap(path+'roughness.png',rx,ry,false);
+
+      return mat;
+    }
+
+    const G3TileCache=new Map();
+
+    function g3WallTile(w,h,green=false){
+      const rx=Math.max(.5,w/2);
+      const ry=Math.max(.5,h/2);
+      const key=[rx,ry,green].join('|');
+
+      if(!G3TileCache.has(key)){
+        G3TileCache.set(key,g3MappedTile(
+          green?G3GreenRoot:G3TileRoot,
+          rx,ry,
+          green?0xffffff:0xe8e8e3,
+          green?.27:.48
+        ));
+      }
+
+      return G3TileCache.get(key);
+    }
+
+    const G3FloorMat=g3MappedTile(
+      G3TileRoot,6,6.5,0x929c9d,.78
+    );
+
+    const G3WetTile=g3MappedTile(
+      G3TileRoot,1,1.5,0xb1bfc1,.40
+    );
+
+    const G3Ceiling=g3Material(
+      0xd0d1cd,.84,.02,
+      finishMap(
+        root+'v05_photoreal/ceilings/concrete_ceiling_aged_diffuse_candidate.png',
+        3,3
+      )
+    );
+
+    const G3Brushed=g3Material(
+      0xe0e4e6,.30,.84,
+      finishMap(
+        root+'v05_photoreal/metals/stainless_brushed_master_diffuse_candidate.png'
+      )
+    );
+
+    const G3Chrome=g3Material(0xf5f8fb,.12,.98);
+    const G3Dark=g3Material(0x172127,.74,.08);
+    const G3Partition=g3Material(0xaabbb9,.46,.12);
+    const G3Wood=g3Material(0x987044,.42,.02);
+    const G3Rubber=g3Material(0x202326,.89,0);
+    const G3Drain=g3Material(0x59666c,.38,.75);
+
+    const G3Porcelain=new THREE.MeshPhysicalMaterial({
+      color:0xf7f6f0,
+      roughness:.21,
+      metalness:0,
+      clearcoat:1,
+      clearcoatRoughness:.10,
+      envMap:G3Env,
+      envMapIntensity:1.15
+    });
+
+    const G3Water=new THREE.MeshPhysicalMaterial({
+      color:0x91aeb7,
+      roughness:.07,
+      metalness:0,
+      clearcoat:1,
+      clearcoatRoughness:.04,
+      transparent:true,
+      opacity:.87,
+      envMap:G3Env,
+      envMapIntensity:1.25
+    });
+
+    const G3Light=new THREE.MeshStandardMaterial({
+      color:0xf5faff,
+      emissive:0xe7f4ff,
+      emissiveIntensity:2,
+      roughness:.36
+    });
+
+    const G3Soap=g3Material(0x326c82,.35,.04);
+    const G3Towel=g3Material(0xf2eee2,.91,0);
+
+    function g3Lathe(profile){
+      return new THREE.LatheGeometry(
+        profile.map(p=>new THREE.Vector2(p[0],p[1])),
+        48
+      );
+    }
+
+    const G3ToiletFoot=g3Lathe([
+      [0,0],[.20,0],[.24,.035],
+      [.22,.11],[.18,.24],[.23,.30],[0,.30]
+    ]);
+
+    const G3ToiletBowl=g3Lathe([
+      [0,.17],[.14,.17],[.22,.21],
+      [.30,.31],[.33,.40],[.33,.45],
+      [.30,.48],[.26,.47],[.24,.42],
+      [.21,.34],[.14,.27],[0,.25]
+    ]);
+
+    const G3Basin=g3Lathe([
+      [0,0],[.13,0],[.22,.035],
+      [.33,.10],[.40,.19],[.41,.23],
+      [.39,.25],[.34,.25],[.31,.20],
+      [.25,.12],[.15,.065],[0,.06]
+    ]);
+
+    const G3RimGeo=new THREE.TorusGeometry(.29,.027,12,48);
+    G3RimGeo.rotateX(-Math.PI/2);
+
+    function g3Box(x,y,z,w,h,d,mat,r=.015){
+      industrialPart(x,y+G3Floor,z,w,h,d,mat,r);
+    }
+
+    function g3Tube(mat,a,b,diameter){
+      s5Span(
+        G3TubeGeo,mat,
+        new THREE.Vector3(a[0],a[1]+G3Floor,a[2]),
+        new THREE.Vector3(b[0],b[1]+G3Floor,b[2]),
+        diameter,diameter
+      );
+    }
+
+    function g3Surface(mat,x,y,z,w,h,angle){
+      batch(signGeo,mat,x,y,z,w,h,1,angle);
+    }
+
+    function g3Solid(id,x,z,w,h,d,mat){
+      box(id,x,z,w,h,d,mat,h/2+G3Floor,true);
+    }
+
+    function g3Shadow(x,z,w,d){
+      batch(markGeo,arsShadowMat,x,G3Floor+.002,z,w,1,d);
+    }
+
+    function g3DrainAt(x,z,size){
+      g3Box(x,.014,z,size,.022,size,G3Brushed,.005);
+
+      for(let i=-3;i<=3;i++){
+        g3Box(
+          x+i*size*.115,.028,z,
+          size*.045,.008,size*.78,
+          G3Dark,.001
+        );
+      }
+    }
+
+    // Live planar reflection component.
+    // The reflected eye is projected through the physical mirror aperture.
+
+    function g3MakeMirror(cx,sideX,z,y){
+      const mx=sideX+.055;
+
+      const group=new THREE.Group();
+      group.name='HCPS / live restroom mirror';
+
+      group.position.set(mx,y,z);
+      group.rotation.y=Math.PI/2;
+      environment.add(group);
+
+      const target=new THREE.WebGLRenderTarget(512,256,{
+        minFilter:THREE.LinearFilter,
+        magFilter:THREE.LinearFilter,
+        depthBuffer:true,
+        stencilBuffer:false
+      });
+
+      target.texture.generateMipmaps=false;
+      target.texture.colorSpace=THREE.LinearSRGBColorSpace;
+      target.texture.repeat.x=-1;
+      target.texture.offset.x=1;
+
+      const glassMat=new THREE.MeshBasicMaterial({
+        color:0x66747d,
+        toneMapped:false
+      });
+
+      const glass=new THREE.Mesh(
+        new THREE.PlaneGeometry(1,1),
+        glassMat
+      );
+
+      glass.scale.set(3.25,1.45,1);
+      group.add(glass);
+
+      const frameFallback=new THREE.Group();
+      group.add(frameFallback);
+
+      const frameGeo=new THREE.BoxGeometry(1,1,1);
+
+      for(const side of [-1,1]){
+        const top=new THREE.Mesh(frameGeo,G3Brushed);
+        top.position.set(0,side*.765,.018);
+        top.scale.set(3.41,.08,.06);
+
+        const edge=new THREE.Mesh(frameGeo,G3Brushed);
+        edge.position.set(side*1.665,0,.018);
+        edge.scale.set(.08,1.53,.06);
+
+        frameFallback.add(top,edge);
+      }
+
+      const frameMat=new THREE.MeshBasicMaterial({
+        color:0xffffff,
+        alphaTest:.12,
+        toneMapped:false
+      });
+
+      const frame=new THREE.Mesh(
+        new THREE.PlaneGeometry(1,1),
+        frameMat
+      );
+
+      frame.position.z=.035;
+      frame.visible=false;
+      group.add(frame);
+
+      const entry={
+        cx,
+        x:mx,
+        z,
+        y,
+        width:3.25,
+        height:1.45,
+        target,
+        glass,
+        glassMat,
+        frame,
+        virtualCamera:new THREE.PerspectiveCamera(),
+        disposed:false,
+        failed:false
+      };
+
+      G3Mirrors.push(entry);
+
+      glassMat.addEventListener('dispose',()=>{
+        entry.disposed=true;
+        target.dispose();
+      });
+
+      // Determine the real transparent glass opening from the asset.
+      // Keep the physical trim if the image aperture is unsuitable.
+
+      new THREE.TextureLoader().load(
+        G3MirrorPath,
+        tex=>{
+          if(entry.disposed){
+            tex.dispose();
+            return;
+          }
+
+          try{
+            const im=tex.image;
+            const w=im.width,h=im.height;
+
+            const c=document.createElement('canvas');
+            c.width=w;c.height=h;
+
+            const ctx=c.getContext('2d',{
+              willReadFrequently:true
+            });
+
+            ctx.drawImage(im,0,0);
+
+            const a=ctx.getImageData(0,0,w,h).data;
+            const alpha=(x,y)=>a[(y*w+x)*4+3];
+
+            const px=Math.floor(w/2);
+            const py=Math.floor(h/2);
+
+            if(alpha(px,py)>32){
+              throw Error('Mirror center is not transparent');
+            }
+
+            let l=px,r=px,t=py,b=py;
+
+            while(l>0&&alpha(l-1,py)<32)l--;
+            while(r<w-1&&alpha(r+1,py)<32)r++;
+            while(t>0&&alpha(px,t-1)<32)t--;
+            while(b<h-1&&alpha(px,b+1)<32)b++;
+
+            const ow=r-l+1;
+            const oh=b-t+1;
+
+            if(
+              l===0||r===w-1||t===0||b===h-1||
+              ow<w*.35||oh<h*.25
+            ){
+              throw Error('Unusable mirror aperture');
+            }
+
+            let clear=0,samples=0;
+
+            for(let yy=t+4;yy<b-4;yy+=12){
+              for(let xx=l+4;xx<r-4;xx+=12){
+                samples++;
+                if(alpha(xx,yy)<32)clear++;
+              }
+            }
+
+            if(!samples||clear/samples<.95){
+              throw Error('Mirror aperture contains opaque imagery');
+            }
+
+            const ratio=ow/oh;
+
+            entry.height=Math.min(1.55,3.40/ratio);
+            entry.width=entry.height*ratio;
+
+            glass.scale.set(entry.width,entry.height,1);
+
+            const fw=entry.width*w/ow;
+            const fh=entry.height*h/oh;
+
+            frame.scale.set(fw,fh,1);
+
+            frame.position.x=
+              (.5-(l+r+1)/(2*w))*fw;
+
+            frame.position.y=
+              ((t+b+1)/(2*h)-.5)*fh;
+
+            tex.colorSpace=THREE.SRGBColorSpace;
+
+            frameMat.map=tex;
+            frameMat.needsUpdate=true;
+
+            frame.visible=true;
+            frameFallback.visible=false;
+          }catch(error){
+            tex.dispose();
+            console.warn('G3 mirror frame fallback:',error);
+          }
+        },
+        undefined,
+        error=>console.warn('G3 mirror image unavailable:',error)
+      );
+    }
+
+    const G3Frustum=new THREE.Frustum();
+    const G3ProjectionView=new THREE.Matrix4();
+    const G3Viewport=new THREE.Vector4();
+    const G3Scissor=new THREE.Vector4();
+
+    environment.userData.hcpsRenderMirrors=function(){
+      const eye=camera.position;
+
+      // No reflection work outside the personnel facilities.
+      if(eye.z<-99.5||eye.z>-86.5)return;
+
+      let selected=null;
+
+      camera.updateMatrixWorld(true);
+      environment.updateMatrixWorld(true);
+
+      G3ProjectionView.multiplyMatrices(
+        camera.projectionMatrix,
+        camera.matrixWorldInverse
+      );
+
+      G3Frustum.setFromProjectionMatrix(G3ProjectionView);
+
+      for(const m of G3Mirrors){
+        if(m.failed||m.disposed)continue;
+        if(Math.abs(eye.x-m.cx)>5.5)continue;
+        if(eye.x<=m.x+.08)continue;
+        if(!G3Frustum.intersectsObject(m.glass))continue;
+
+        selected=m;
+        break;
+      }
+
+      if(!selected)return;
+
+      const m=selected;
+      const virtual=m.virtualCamera;
+
+      const distance=eye.x-m.x;
+      const near=distance+.012;
+      const far=250;
+      const k=near/distance;
+
+      // Reflection of the observer across the mirror's X plane.
+      virtual.position.set(2*m.x-eye.x,eye.y,eye.z);
+      virtual.up.set(0,1,0);
+
+      virtual.lookAt(
+        virtual.position.x+1,
+        virtual.position.y,
+        virtual.position.z
+      );
+
+      virtual.near=near;
+      virtual.far=far;
+
+      // Off-axis projection through the four aperture edges.
+      const left=(m.z-m.width/2-eye.z)*k;
+      const right=(m.z+m.width/2-eye.z)*k;
+      const bottom=(m.y-m.height/2-eye.y)*k;
+      const top=(m.y+m.height/2-eye.y)*k;
+
+      virtual.projectionMatrix.makePerspective(
+        left,right,top,bottom,near,far
+      );
+
+      virtual.projectionMatrixInverse
+        .copy(virtual.projectionMatrix).invert();
+
+      virtual.updateMatrixWorld(true);
+
+      const oldTarget=renderer.getRenderTarget();
+      const oldViewport=renderer.getViewport(G3Viewport);
+      const oldScissor=renderer.getScissor(G3Scissor);
+      const oldScissorTest=renderer.getScissorTest();
+      const oldAutoClear=renderer.autoClear;
+      const oldXR=renderer.xr.enabled;
+      const oldShadowUpdate=renderer.shadowMap.autoUpdate;
+
+      const visibility=G3Mirrors.map(
+        item=>[item.glass,item.glass.visible]
+      );
+
+      try{
+        // All mirror glass is excluded from the reflection pass.
+        // This prevents recursive reflection rendering.
+
+        for(const [glass] of visibility)glass.visible=false;
+
+        renderer.xr.enabled=false;
+        renderer.shadowMap.autoUpdate=false;
+        renderer.autoClear=true;
+
+        renderer.setRenderTarget(m.target);
+        renderer.setScissorTest(false);
+        renderer.render(scene,virtual);
+
+        if(m.glassMat.map!==m.target.texture){
+          m.glassMat.map=m.target.texture;
+          m.glassMat.color.setHex(0xffffff);
+          m.glassMat.needsUpdate=true;
+        }
+      }catch(error){
+        m.failed=true;
+        console.warn('G3 planar mirror disabled:',error);
+      }finally{
+        renderer.setRenderTarget(oldTarget);
+        renderer.setViewport(oldViewport);
+        renderer.setScissor(oldScissor);
+        renderer.setScissorTest(oldScissorTest);
+        renderer.autoClear=oldAutoClear;
+        renderer.xr.enabled=oldXR;
+        renderer.shadowMap.autoUpdate=oldShadowUpdate;
+
+        for(const [glass,visible] of visibility){
+          glass.visible=visible;
+        }
+      }
+    };
+
+    // Physical toilet assembly.
+
+    function g3Toilet(id,x,z){
+      g3Shadow(x,z,.85,1.05);
+
+      batch(
+        G3ToiletFoot,G3Porcelain,
+        x,G3Floor,z,
+        1,1,1.16
+      );
+
+      batch(
+        G3ToiletBowl,G3Porcelain,
+        x,G3Floor+.06,z+.09,
+        1,1,1.30
+      );
+
+      batch(
+        G3RimGeo,G3Porcelain,
+        x,.55+G3Floor,z+.09,
+        1,1,1.30
+      );
+
+      batch(
+        cylinder,G3Water,
+        x,.33+G3Floor,z+.09,
+        .29,.012,.38
+      );
+
+      g3Box(
+        x,.42,z-.34,
+        .44,.30,.30,G3Porcelain,.055
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x,.55,z-.36],
+        [x,1.08,z-.36],.065
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x,1.08,z-.36],
+        [x,1.08,z-.72],.065
+      );
+
+      batch(
+        cylinder,G3Chrome,
+        x,1.10+G3Floor,z-.36,
+        .17,.15,.17
+      );
+
+      g3Box(
+        x+.11,1.12,z-.36,
+        .16,.035,.035,G3Chrome
+      );
+
+      g3Box(
+        x+.61,.82,z-.18,
+        .16,.14,.24,G3Brushed,.025
+      );
+
+      batch(
+        pipeX,G3Towel,
+        x+.61,.74+G3Floor,z-.18,
+        .13,.12,.12
+      );
+
+      obstacle(id,x,z,.78,1.12);
+    }
+
+    // Three individual washbasins with open bowls and real plumbing.
+
+    function g3Sink(id,x,z){
+      g3Shadow(x,z,1.0,1.05);
+
+      batch(
+        G3Basin,G3Porcelain,
+        x,.72+G3Floor,z,
+        .88,1.05,1.16
+      );
+
+      batch(
+        cylinder,G3Chrome,
+        x,.793+G3Floor,z,
+        .11,.012,.11
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x,.72,z],
+        [x,.35,z],.065
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x,.35,z],
+        [x-.40,.35,z],.065
+      );
+
+      g3Box(
+        x-.32,.74,z,
+        .20,.40,.66,G3Brushed,.015
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x-.26,.96,z],
+        [x-.26,1.23,z],.055
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x-.26,1.23,z],
+        [x+.02,1.23,z],.055
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x+.02,1.23,z],
+        [x+.02,1.16,z],.047
+      );
+
+      for(const dz of [-.17,.17]){
+        batch(
+          cylinder,G3Chrome,
+          x-.25,.995+G3Floor,z+dz,
+          .12,.06,.12
+        );
+      }
+
+      g3Box(
+        x-.38,1.35,z+.37,
+        .15,.32,.17,G3Soap,.025
+      );
+
+      obstacle(id,x-.03,z,.84,1.0);
+    }
+
+    // Locker banks: physical bodies, inset doors and hardware.
+
+    function g3Locker(id,x,z){
+      g3Shadow(x,z,.95,.68);
+
+      g3Box(
+        x,1.04,z,
+        .72,1.96,.59,G3Brushed,.025
+      );
+
+      g3Box(
+        x-.371,1.04,z,
+        .035,1.84,.55,G3Dark,.005
+      );
+
+      g3Box(
+        x-.398,1.04,z,
+        .045,1.78,.50,G3Brushed,.012
+      );
+
+      for(const y of [1.60,1.65,1.70,1.75,.29,.34,.39]){
+        g3Box(
+          x-.423,y,z,
+          .008,.023,.32,G3Dark,.002
+        );
+
+        g3Box(
+          x-.430,y+.012,z,
+          .012,.008,.32,G3Brushed,.001
+        );
+      }
+
+      g3Box(
+        x-.445,1.02,z+.16,
+        .07,.20,.045,G3Chrome,.009
+      );
+
+      g3Box(
+        x-.428,1.36,z,
+        .012,.075,.23,G3Dark,.002
+      );
+
+      for(const y of [.42,1.68]){
+        g3Box(
+          x-.44,y,z-.23,
+          .07,.13,.045,G3Chrome
+        );
+      }
+
+      for(const dz of [-.20,.20]){
+        g3Box(
+          x,.045,z+dz,
+          .57,.09,.09,G3Dark
+        );
+      }
+
+      obstacle(id,x,z,.88,.60);
+    }
+
+    function g3Bench(id,x,z){
+      g3Shadow(x,z,.95,3.50);
+
+      for(const dx of [-.19,0,.19]){
+        g3Box(
+          x+dx,.47,z,
+          .16,.085,3.28,G3Wood,.018
+        );
+
+        for(const dz of [-1.16,1.16]){
+          batch(
+            cylinder,G3Chrome,
+            x+dx,.518+G3Floor,z+dz,
+            .025,.008,.025
+          );
+        }
+      }
+
+      for(const dz of [-1.16,1.16]){
+        for(const dx of [-.19,.19]){
+          g3Box(
+            x+dx,.22,z+dz,
+            .065,.40,.075,G3Brushed
+          );
+
+          g3Box(
+            x+dx,.025,z+dz,
+            .15,.05,.18,G3Brushed
+          );
+        }
+
+        g3Box(
+          x,.27,z+dz,
+          .45,.055,.07,G3Brushed
+        );
+      }
+
+      g3Box(
+        x,.16,z,
+        .07,.07,2.38,G3Brushed
+      );
+
+      obstacle(id,x,z,.62,3.30);
+    }
+
+    function g3Partition(id,x,z,w,d,h=2.05){
+      g3Solid(id,x,z,w,h,d,G3Partition);
+
+      g3Box(
+        x,h+.015,z,
+        w+.025,.035,d+.025,G3Brushed
+      );
+    }
+
+    function g3Shower(x,z){
+      batch(
+        markGeo,G3WetTile,
+        x,G3Floor+.008,z,
+        1.87,1,2.55
+      );
+
+      g3DrainAt(x,z+.45,.30);
+
+      g3Tube(
+        G3Chrome,
+        [x,1.0,z-1.12],
+        [x,2.24,z-1.12],.045
+      );
+
+      g3Tube(
+        G3Chrome,
+        [x,2.24,z-1.12],
+        [x,2.24,z-.73],.045
+      );
+
+      batch(
+        cylinder,G3Chrome,
+        x,2.19+G3Floor,z-.73,
+        .29,.075,.29
+      );
+
+      batch(
+        cylinder,G3Dark,
+        x,2.145+G3Floor,z-.73,
+        .24,.012,.24
+      );
+
+      for(let i=0;i<8;i++){
+        const a=i*Math.PI/4;
+
+        batch(
+          G3SphereGeo,G3Chrome,
+          x+.082*Math.cos(a),
+          2.135+G3Floor,
+          z-.73+.082*Math.sin(a),
+          .012,.012,.012
+        );
+      }
+
+      g3Box(
+        x,1.12,z-1.10,
+        .24,.13,.10,G3Brushed,.025
+      );
+
+      for(const dx of [-.08,.08]){
+        batch(
+          pipeZ,G3Chrome,
+          x+dx,1.12+G3Floor,z-1.025,
+          .09,.09,.08
+        );
+      }
+
+      g3Box(
+        x+.47,1.35,z-1.10,
+        .28,.06,.23,G3Brushed
+      );
+
+      g3Box(
+        x+.47,1.43,z-1.10,
+        .13,.10,.10,G3Soap
+      );
+    }
+
+    // New dividing walls. The original office-east wall is retained.
+
+    g3Solid(
+      'g3-personnel-center-wall',
+      -74,G3Z,1,G3H,14,concrete
+    );
+
+    g3Solid(
+      'g3-personnel-east-wall',
+      -62,G3Z,1,G3H,14,concrete
+    );
+
+    function g3BuildPersonnelRoom(cx,id,title,accent){
+      const z=G3Z;
+      const west=cx-5.47;
+      const east=cx+5.47;
+
+      // Full-height enclosure, independent southern entrance.
+
+      g3Solid(
+        id+'-north',
+        cx,z-7,12,G3H,1,concrete
+      );
+
+      for(const s of [-1,1]){
+        g3Solid(
+          id+'-south-'+s,
+          cx+s*3.60,z+7,
+          4.80,G3H,1,concrete
+        );
+
+        g3Box(
+          cx+s*1.22,1.40,z+7,
+          .13,2.80,1.04,G3Brushed
+        );
+      }
+
+      // Header is visual overhead structure, not a floor obstacle.
+
+      g3Box(
+        cx,3.43,z+7,
+        2.40,1.14,1.0,concrete
+      );
+
+      g3Box(
+        cx,2.84,z+7,
+        2.60,.15,1.04,G3Brushed
+      );
+
+      const signMat=signMaterial(
+        title,'LOCKERS / RESTROOM / SHOWERS',accent
+      );
+
+      sign(
+        signMat,cx,3.43,z+7.53,
+        3.15,.73,0
+      );
+
+      batch(
+        markGeo,G3FloorMat,
+        cx,G3Floor,z,11,1,13
+      );
+
+      batch(
+        boxGeo,G3Ceiling,
+        cx,4.10,z,11.1,.20,13.1
+      );
+
+      // Continuous internal ceramic wall linings.
+
+      for(const y of [.98,2.99]){
+        const green=y<1.5;
+        const h=green?1.96:2.02;
+
+        g3Surface(
+          g3WallTile(13,h,green),
+          west,y,z,13,h,Math.PI/2
+        );
+
+        g3Surface(
+          g3WallTile(13,h,green),
+          east,y,z,13,h,-Math.PI/2
+        );
+
+        g3Surface(
+          g3WallTile(11,h,green),
+          cx,y,z-6.47,11,h,0
+        );
+
+        for(const s of [-1,1]){
+          g3Surface(
+            g3WallTile(4.27,h,green),
+            cx+s*3.335,y,z+6.47,
+            4.27,h,Math.PI
+          );
+        }
+      }
+
+      // Low protective metal strips.
+
+      for(const s of [-1,1]){
+        g3Box(
+          cx+s*5.40,.085,z,
+          .08,.17,12.85,G3Brushed
+        );
+      }
+
+      g3Box(
+        cx,.085,z-6.40,
+        10.85,.17,.08,G3Brushed
+      );
+
+      // Toilet stalls on the left, showers on the right.
+      // The rear facilities open onto a clear transverse aisle.
+
+      for(const dx of [-3.30,-1.20,1.20,3.30]){
+        g3Partition(
+          id+'-stall-divider-'+dx,
+          cx+dx,z-4.95,.13,2.90
+        );
+      }
+
+      for(const dx of [-4.35,-2.25,2.25,4.35]){
+        g3Partition(
+          id+'-stall-privacy-'+dx,
+          cx+dx-.57,z-3.50,
+          .72,.13,2.05
+        );
+      }
+
+      g3Toilet(id+'-toilet-1',cx-4.35,z-5.43);
+      g3Toilet(id+'-toilet-2',cx-2.25,z-5.43);
+
+      g3Shower(cx+2.25,z-5.11);
+      g3Shower(cx+4.35,z-5.11);
+
+      g3DrainAt(cx+3.30,z-2.78,.32);
+
+      // Washbasins and mirror on the west wall.
+
+      for(let i=0;i<3;i++){
+        g3Sink(
+          id+'-sink-'+i,
+          cx-4.94,z-.10+i*1.40
+        );
+      }
+
+      g3MakeMirror(cx,west,z+1.30,2.03);
+
+      // Changing area opposite the sinks.
+
+      for(let i=0;i<6;i++){
+        g3Locker(
+          id+'-locker-'+i,
+          cx+5.02,z-.35+i*.62
+        );
+      }
+
+      g3Bench(id+'-bench',cx+3.0,z+1.25);
+
+      // Privacy screen inside the entrance.
+      // Both ends remain accessible.
+
+      g3Partition(
+        id+'-entry-screen',
+        cx,z+4.55,3.60,.24,2.40
+      );
+
+      // Towel dispenser and small waste receptacle.
+
+      g3Box(
+        cx-5.15,1.43,z+4.20,
+        .38,.47,.38,G3Brushed,.035
+      );
+
+      g3Box(
+        cx-4.94,1.29,z+4.20,
+        .018,.07,.27,G3Dark
+      );
+
+      g3Box(
+        cx-4.92,1.23,z+4.20,
+        .025,.10,.24,G3Towel
+      );
+
+      batch(
+        cylinder,G3Brushed,
+        cx-4.98,.32+G3Floor,z+5.15,
+        .40,.64,.40
+      );
+
+      batch(
+        cylinder,G3Dark,
+        cx-4.98,.66+G3Floor,z+5.15,
+        .36,.045,.36
+      );
+
+      obstacle(
+        id+'-waste',
+        cx-4.98,z+5.15,.42,.42
+      );
+
+      // Ceiling ventilation and independently illuminated areas.
+
+      g3Box(
+        cx+3.80,3.94,z-4.80,
+        .75,.10,.65,G3Dark
+      );
+
+      for(let n=-4;n<=4;n++){
+        g3Box(
+          cx+3.80+n*.073,3.865,z-4.80,
+          .035,.04,.57,G3Brushed
+        );
+      }
+
+      for(const dz of [-4.35,.10,4.15]){
+        g3Box(
+          cx,3.83,z+dz,
+          3.80,.14,.55,G3Dark,.025
+        );
+
+        g3Box(
+          cx,3.73,z+dz,
+          3.62,.065,.44,G3Light,.018
+        );
+      }
+
+      for(const dz of [-3.85,2.50]){
+        const light=new THREE.PointLight(
+          0xe8f4ff,35,11,2
+        );
+
+        light.position.set(cx,3.55,z+dz);
+        environment.add(light);
+      }
+
+      sign(
+        signMaterial('SHOWERS','WET AREA',accent),
+        cx+3.30,2.62,z-3.43,
+        2.40,.45,0
+      );
+
+      sign(
+        signMaterial('RESTROOM','SANITARY FACILITIES',accent),
+        cx-3.30,2.62,z-3.43,
+        2.40,.45,0
+      );
+    }
+
+    g3BuildPersonnelRoom(
+      -80,'g3-men','MEN','#74c6e8'
+    );
+
+    g3BuildPersonnelRoom(
+      -68,'g3-women','WOMEN','#c7a8d8'
+    );
+  }
   // Vary appearance within shared batches, without cloning textures.
   const tint=new THREE.Color();
   for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
@@ -6221,8 +7303,21 @@ function hcpsPreparePlayer(restore){
 }
 function hcpsRenderWorld(){
   const restore=[];
-  try{hcpsPreparePlayer(restore);renderer.render(scene,camera);}
-  finally{for(const [child,visible] of restore)child.visible=visible;}
+  try{
+    if(started&&activeMode.city&&city.walking){
+      const facility=world.children.find(
+        child=>child.name==='Environment/factory'
+      );
+      if(facility&&facility.userData.hcpsRenderMirrors){
+        facility.userData.hcpsRenderMirrors();
+      }
+    }
+    hcpsPreparePlayer(restore);
+    renderer.render(scene,camera);
+  }
+  finally{
+    for(const [child,visible] of restore)child.visible=visible;
+  }
 }
 /* ===== Shared frame scheduler ===== */
 cameraDirector.set('first');
