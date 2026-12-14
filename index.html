@@ -1447,6 +1447,9 @@
 <div id="err"></div>
 
 <script src="js/three.min.js"></script>
+<script src="js/quay.js"></script>
+<script src="js/office.js"></script>
+<script src="js/rooms.js"></script>
 <script src="js/wing.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/cascade.js"></script>
@@ -6127,7 +6130,7 @@ function drawRadar(){
     cascade.drawMap(ctx,WX,WZ);
     if(full){
       ctx.save();ctx.font='bold 11px system-ui';ctx.fillStyle='#a2ffff';
-      for(const [x,z,name] of [[117,-55,'OFFICES'],[108,104,'BAY 04'],[-94,-86,'WORKSHOP']]){
+      for(const [x,z,name] of [[60,-117,'NORTH'],[117,-55,'OFFICES'],[108,104,'BAY 04'],[-94,-86,'WORKSHOP']]){
         ctx.textAlign=x>0?'right':'left';
         ctx.fillRect(WX(x)-3,WZ(z)-3,6,6);
         ctx.fillText(name,WX(x)+(x>0?-6:6),WZ(z)+4);

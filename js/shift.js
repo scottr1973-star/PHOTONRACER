@@ -3,7 +3,7 @@ const shift=(()=>{
   const saveKey='photon.cascade.v1',factorySites=[
     ['wing','Office corridor',117.9,-55],['tools','Parts locker',-95,-97.99],
     ['bench','Service bench',-87.6,-92],['cargo','Inspect consignment',108,113],
-    ['tech','Talk to Luis',-43,-46],['security','Talk to security',-40,-55]
+    ['tech','Talk to Luis',-43,-46],['security','Talk to security',-40,-55],['north','Gate 01 • Waterfront',60,-117.8]
   ].map(([key,name,x,z])=>({key,name,x,z}));
   const el=id=>document.getElementById(id);
   const pos=()=>city.walkPos;
@@ -19,6 +19,29 @@ const shift=(()=>{
         [pick('L:data',['archive','cad','scope'])]:'signal trace',
         aid:'medical kit',cargo:'cargo manifest',tools:'repair kit'},
       encounters:Object.fromEntries(['B','L'].map(id=>[id,{side:pick(id+':aisle',[-1,1]),hp:id==='B'?2:3}]))};
+  }
+  let voiced=true;
+  function speak(who,line){
+    note(who+'  /  '+line);until=clock+5;
+    if(!voiced||!window.speechSynthesis||document.hidden)return;
+    const voice=new SpeechSynthesisUtterance(line);voice.lang='en-US';voice.rate=.99;
+    voice.pitch=who==='Luis'?.88:1.04;voice.volume=.8;
+    // Only use a local voice. Subtitles remain available on devices without one.
+    const local=speechSynthesis.getVoices().filter(v=>v.localService&&v.lang.startsWith('en'));
+    if(!local.length)return;
+    voice.voice=local[who==='Luis'?0:Math.min(local.length-1,1)];
+    speechSynthesis.cancel();speechSynthesis.speak(voice);
+  }
+  const samples=new Map();
+  function sound(name){
+    if(!audioCtx||audioCtx.state!=='running'||!master)return;
+    const ctx=audioCtx;
+    if(!samples.has(name))samples.set(name,fetch('audio/'+(name==='harbor_water_swell'?'09_environment/':'06_machinery/')+name+'.wav').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).catch(()=>null));
+    samples.get(name).then(buffer=>{
+      if(!buffer||ctx!==audioCtx||paused)return;
+      const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buffer;
+      gain.gain.value=.46;src.connect(gain).connect(master);src.start();
+    });
   }
   function install(part,solid,sign,label,dark,steel,yellow,cool,cargoUnit,worn,wallFace,brand){
     const box=(id,x,y,z,w,h,d,m)=>{solid(id,x,z,w,d);part(x,y,z,w,h,d,m)};
@@ -81,6 +104,7 @@ const shift=(()=>{
   function reset(){
     generation++;busy=false;zone?.dispose();zone=null;clock=until=0;
     state=campaign(crypto.getRandomValues(new Uint32Array(1))[0]);
+    window.speechSynthesis?.cancel();window.speechSynthesis?.getVoices();
     modal.classList.remove('cabin');worker=factoryActors.find(a=>a.kind==='human').mesh;
     close();sync();
   }
@@ -110,26 +134,27 @@ const shift=(()=>{
     pos().set(x,0,z);city.yaw=yaw;city.pitch=0;mgeResetGait();updateCityCamera();sync();
   }
   async function travel(id,core,restore=null){
-    if(busy||!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
+    if(busy||id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
     busy=true;const ticket=++generation;
     const target=restore?.state||state;
     prompt.hidden=true;
-    const name=wingKit.titles[id]||'01  •  Factory';
+    const name=id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     modal.classList.toggle('cabin',core!=='door');
-    dialog(core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift','Doors closed   /   Preparing '+name,[],true);
-    cascade.cue(360);
+    dialog(core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift','Doors closed   /   Preparing '+name,[],true);
+    cascade.cue(360);sound('service_elevator_start');
     let next,timer;
     try{
-      if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{});
+      if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{},target.flags);
       await Promise.race([Promise.all([next?.ready,new Promise(r=>setTimeout(r,850))]),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Floor load timed out')),18000))]);
       if(ticket!==generation){next?.dispose();return}
       if(restore){cascade.restore(restore.story);state=target;state.cool=0}
       if(target.encounters[id])target.encounters[id].next=0;
       zone?.dispose();zone=next||null;state.floor=id;
-      if(!zone){const p=restore?.position||[116,-55,-Math.PI/2];enter(...p)}
+      if(!zone){const p=restore?.position||(core==='north'?[60,-115,0]:[116,-55,-Math.PI/2]);enter(...p)}
+      else if(id==='W')enter(0,18,Math.PI);
       else if(core==='door'&&id==='G')enter(-12.6,.2,2.35);
       else enter(core==='P'?13:-13,0,core==='P'?-Math.PI/2:Math.PI/2);
-      close();save();cascade.cue(820);note(name);
+      close();save();cascade.cue(820);note(name);if(id==='W')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
     }catch(error){
       next?.dispose();console.error(error);
       if(ticket===generation)dialog('Doors reopened','Unable to load '+name+'. Your previous floor is still available.');
@@ -140,6 +165,7 @@ const shift=(()=>{
   }
   function nearest(){
     let best=null,r=2.55;
+    if(!zone){factorySites[4].x=worker.position.x;factorySites[4].z=worker.position.z}
     for(const site of zone?.sites||factorySites){
       const d=distance(site);
       if(d>=r||site.key==='tech'&&['choice','tools'].includes(cascade.snapshot().phase))continue;
@@ -151,6 +177,7 @@ const shift=(()=>{
   }
   function objective(){
     const f=state.flags;
+    if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
     if(!f.pass)return '01  /  Ask reception for access';
     if(!f.pump&&!f.bypass)return 'B1  /  Clear pump fault';
     if(!f.power)return 'B1  /  Find regulator and restart UPS';
@@ -166,10 +193,30 @@ const shift=(()=>{
     const say=line=>dialog(name,line);
     const mark=(key,line)=>{f[key]=true;save();say(line)};
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
-    if(k==='wing'||k==='back'){travel(zone?'factory':'G','door');return true}
-    if(k==='F'||k==='P'){
-      dialog(name,'Choose destination',Object.entries(wingKit.titles).filter(([id])=>id!==state.floor).map(([id,title])=>[title,()=>f.pass||id==='G'?travel(id,k):say('Check in at reception first.')]));
+    if(k==='north'||k==='inland'){
+      if(k==='north'&&!['return','done'].includes(cascade.snapshot().phase))say('Reset the Q1 rover before leaving the plant.');
+      else travel(k==='north'?'W':'factory','north');
+      return true;
+    }
+    if(k==='dispatch'&&f.job)say(objective());
+    else if(k==='dispatch'){
+      speak('Dispatch','We need the seal from warehouse one. Follow the yellow lane to the water.');
+      offer('The relief shipment is stranded. Check warehouse 01, west of the yellow lane.','Accept recovery',()=>mark('job','Find the yellow priority crate inside warehouse 01.'))
+    }else if(k==='dispatchBox'){
+      if(f.job)mark('seal','Seal recovered. Dispatch the forklift by the warehouse entrance.');
+      else say('Dock supervisor authorization needed. Check the factory gate.');
+    }else if(k==='truck'){
+      if(!f.seal)say('Find the priority seal in warehouse 01 first.');
+      else if(f.sent)say(f.delivered?'Shipment delivered.':'Delivery in progress. Keep the lane clear.');
+      else mark('sent','Cargo assigned. Step clear of the yellow lane.');
+    }else if(k==='pilot'){
+      if(f.delivered)mark('pilot',f.signal?'We received your network signal. Relief cargo secured for the bay crossing.':'Cargo secured. Restore communications at the labs to reach the next port.');
+      else say('Dispatch needs the relief cargo first. Check in with the supervisor at Gate 01.');
+    }else if(k==='wing'||k==='back'){travel(zone?'factory':'G','door');return true}
+    else if(k==='F'||k==='P'){
+      dialog(name,f.emitter?'Choose destination':'Intruders reported upstairs and below. You are unarmed. Visit Security beside Reception on 01 for an emitter, or avoid contact.',Object.entries(wingKit.titles).filter(([id])=>id!==state.floor).map(([id,title])=>[title,()=>f.pass||id==='G'?travel(id,k):say('Check in at reception first.')]));
     }else if(k==='host'){
+      speak('Mara',f.pass?'Welcome back. How are things downstairs?':'Check in with security next door before you head downstairs.');
       if(f.pass)say(f.safe?'Everyone from my desk is accounted for.':'A mechanic is still down in emergency stores.');
       else if(!['return','done'].includes(cascade.snapshot().phase))say('Dispatch needs the Q1 rover reset. Return through the staff corridor by the freight lift.');
       else dialog('Mara  /  Reception','The city exchange is down. Can you check on our people below?',[
@@ -182,7 +229,7 @@ const shift=(()=>{
       else offer('Intruders entered the service levels. Take a photon field emitter or keep out of sight.','Accept emitter',()=>{f.equipped=true;sync();mark('emitter','Aim with the crosshair. Click or tap Pulse. R restores charge.')});
     }else if(k==='tech')say(cascade.snapshot().priority==='worker'?'Thanks for getting me down. Prepare a bypass at the workshop bench with the repair kit.':cascade.snapshot().priority==='relay'?'The line has power. My lift still needs a backup cell.':'Morning. Dispatch wants that field kit checked.');
     else if(k==='bench')f['repair kit']?mark('bypass','Service module prepared. You can bypass the pump fault.'):say('Check the blue lockers for a repair kit.');
-    else if(k==='pump')mark('pump','Drainage restored. The UPS can come back online.');
+    else if(k==='pump'){if(!f.pump)sound('valve_pressure_relief');mark('pump','Drainage restored. The UPS can come back online.')}
     else if(k==='ups'){
       if(!f.pump&&!f.bypass)say('Drainage fault. Visit pumps or use a prepared service module.');
       else if(!f.regulator)say('Search thermal, ventilation or mechanical for a regulator.');
@@ -191,7 +238,10 @@ const shift=(()=>{
       if(f.safe)say('I got the evacuation signal. Thanks for coming back.');
       else if(!state.med)say('I need a medical kit from the staff lounge.');
       else offer('A mechanic needs help.','Give medical kit',()=>{state.med--;state.cells+=3;mark('safe','Mechanic safe. Three spare photon cells recovered.')});
-    }else if(k==='scientist')f.power?mark('science','I released the prototype lock. Find a signal trace and bring both to communications.'):say('Research systems are offline. Restore backup power on B1.');
+    }else if(k==='scientist'){
+      const line=f.power?'I released the prototype lock. Find a signal trace and bring both to communications.':'Research systems are offline. Restore backup power on B1.';
+      speak('Dr. Lin',line);if(f.power)mark('science',line);else say(line);
+    }
     else if(k==='sample')f.science?mark('sample','Prototype recovered.'):say('Materials authorization required.');
     else if(k==='signal')f.sample&&f['signal trace']?mark('signal',f['cargo manifest']?'Dispatch linked. The last shipment arrived before the city outage.':'Dispatch linked. The outage began beyond the waterfront. Check bay 04.'):say(objective());
     else if(k==='street')say('Visitor entrance closed by city order. Use the staff corridor.');
@@ -210,10 +260,10 @@ const shift=(()=>{
     const f=state.flags;
     if(cmd==='journal'){
       let last;try{last=JSON.parse(localStorage.getItem(saveKey))}catch{}
-      const choices=[['Save checkpoint',()=>{note('Checkpoint saved');save()}]];
+      const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)window.speechSynthesis?.cancel();else speak('Luis','Radio check.')}],['Save checkpoint',()=>{note('Checkpoint saved');save()}]];
       if(last?.state&&last.story)choices.push(['Resume '+last.state.seed,()=>travel(last.state.floor,'door',last)]);
       if(state.med&&state.hp<100)choices.push(['Use medical kit',()=>{state.hp=Math.min(100,state.hp+55);state.med--;save()}]);
-      dialog('Shift '+state.seed+'   /   '+state.hp+' HP',objective()+'\nQ1 workshop −94, −90  •  Q4 bay 04 at 108, 104\nOffices via Q2 east wall at 118, −55. Both lifts serve all floors.\n'+Object.keys(f).join(' · ')+'\nMedical kits '+state.med,choices);
+      dialog('Shift '+state.seed+'   /   '+state.hp+' HP',objective()+'\nQ1 workshop −94, −90  •  Q4 bay 04 at 108, 104\nOffices via Q2 east wall at 118, −55. North Exit at 60, −118 leads to the waterfront.\n'+Object.keys(f).join(' · ')+'\nMedical kits '+state.med,choices);
     }else if(f.emitter){
       const enemy=zone?.enemy,enc=state.encounters[state.floor];
       if(cmd==='equip'){f.equipped=!f.equipped;sync()}
@@ -244,7 +294,7 @@ const shift=(()=>{
     prompt.hidden=!site;
     if(site)cityText(prompt,'E  /  '+site.name);
     if(!zone){
-      worker.userData.animate(pos(),clock,false,site?.key==='tech');
+      worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);
     }else{
       const enemy=zone.enemy,e=state.encounters[state.floor];
       let moving=false;
@@ -252,7 +302,7 @@ const shift=(()=>{
         enemy.visible=e.hp>0;
         const p=enemy.position,d=distance(p);
         if(enemy.visible&&d<12&&clear(p,pos(),.03)){
-          if(!e.next){e.next=clock+2.6;note('Intruder  /  Move behind cover')}
+          if(!e.next){e.next=clock+4.5;note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Find cover or return to Security on 01')}
           enemy.material.color.lerp(new THREE.Color(0xffffff),Math.min(1,dt*5));
           if(d>2.1){
             const to=p.clone().lerp(pos(),dt*1.42/d);
@@ -260,13 +310,23 @@ const shift=(()=>{
           }
           if(clock>=e.next){
             e.next=clock+2.6;state.hp=Math.max(0,state.hp-(state.floor==='L'?24:17));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
-            if(!state.hp)dialog('Signal lost','Recover at the passenger lift.',[['Recover',()=>{state.hp=100;state.charge=3;travel(state.floor,'P')}]],true);
+            if(!state.hp)dialog('Knocked out • 0 HP','The intruder caught you. Recover at the passenger lift with full health and keep your progress. '+(state.flags.emitter?'Use Pulse or move out of sight.':'Get a photon emitter from Security on 01.'),[['Recover',()=>{state.hp=100;state.charge=3;travel(state.floor,'P')}]],true);
           }else if(clock>=until)note('Intruder  /  Move behind cover');
         }else e.next=0;
       }
-      for(const m of zone.people)m.userData.animate(pos(),clock,m===enemy&&moving,m!==enemy&&!!site);
+      for(const animate of zone.moving)animate(dt);
+      for(const m of zone.people){
+        const route=m.userData.route,talking=route&&route.key===site?.key;
+        let walking=m===enemy&&moving;
+        if(route&&!talking){
+          const target=route.x+route.span*Math.sin(clock*.87+route.z);
+          const dx=THREE.MathUtils.clamp(target-m.position.x,-dt*.86,dt*.86);
+          m.position.x+=dx;walking=Math.abs(dx)>dt*.13;
+        }
+        m.userData.animate(pos(),clock,walking,talking);
+      }
       renderer.toneMappingExposure=state.floor==='B'&&!state.flags.power?.79:1.14;
-      cityText(el('citySector'),wingKit.titles[state.floor]);
+      cityText(el('citySector'),state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
       cityText(el('walkerRange'),state.hp+' HP  •  '+state.med+' KIT');
     }
     let message='';
@@ -274,9 +334,9 @@ const shift=(()=>{
     else if(['return','done'].includes(cascade.snapshot().phase)){
       const angle=Math.atan2(118-pos().x,-55-pos().z)-city.yaw;
       const arrow=['↑','↖','←','↙','↓','↘','→','↗'][((Math.round(angle*4/Math.PI)%8)+8)%8];
-      message=arrow+'  Q2 offices  •  '+Math.round(distance(factorySites[0]))+' u  /  M map';
+      message=state.flags.signal?'Gate 01 • Waterfront  /  60, −118':arrow+'  Q2 offices  •  '+Math.round(distance(factorySites[0]))+' u  /  M map';
     }
     cityText(status,clock<until?feedback:message);
   }
-  return {install,reset,clear,tick,use,travel,campaign,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
+  return {install,reset,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
 })();

@@ -1,7 +1,7 @@
 ﻿// The Last Ordinary Shift. Scene objects live for the lifetime of the factory.
 // Resetting the shift only changes their state.
 const cascade=(()=>{
-  let phase,elapsed,priority,lamps,beacon,panel,action,heading,brief,guide,lift;
+  let walkOff=0,phase,elapsed,priority,lamps,beacon,panel,action,heading,brief,guide,lift;
   const sites={};
   const kit={x:-50,z:-56},relay={x:-55,z:-41};
   const locked=()=>['tools','choice','rover'].includes(phase);
@@ -69,10 +69,10 @@ const cascade=(()=>{
     if(next!=='shift')cue(next==='tools'?130:740);
   }
   function reset(){
-    elapsed=0;priority=null;
+    elapsed=0;priority=null;walkOff=0;
     sites.kit.p=kit;sites.relay.p=relay;
     sites.worker.p=factoryActors.find(a=>a.kind==='human').pos;
-    lift.position.set(sites.worker.p.x,1.48,sites.worker.p.z);
+    sites.worker.p.set(-43,0,-46);lift.position.set(-43,1.48,-46);
     sites.rover.p=factoryActors.find(a=>a.kind==='robot').pos;
     sites.ship.p=player.pos;
     city.walkPos.set(-56,0,-56);city.yaw=Math.PI/2;city.pitch=0;
@@ -126,7 +126,12 @@ const cascade=(()=>{
     lamps[1].emissiveIntensity=outage ? .15 : 1.85;
     beacon.intensity=outage?55+140*pulse:0;
     if(priority==='worker')lift.position.y=Math.max(.31,lift.position.y-dt*.86);
-    sites.worker.p.y=lift.position.y;
+    if(priority==='worker'&&lift.position.y<=.31){
+      const previous=walkOff;
+      walkOff=Math.min(3.15,walkOff+dt*1.24);
+      if(previous<1.25&&walkOff>=1.25)shift.speak('Luis','Thanks for getting me down. I owe you one. Check the workshop for a repair kit.');
+    }
+    sites.worker.p.set(-43-walkOff,Math.max(0,lift.position.y-Math.max(0,walkOff-.59)*.68),-46+Math.max(0,walkOff-1.45)*.54);
     for(const s of Object.values(sites))if(s.mesh.visible){
       s.mesh.position.set(s.p.x,2.65+pulse*.18+(s===sites.worker?lift.position.y:0),s.p.z);
       s.mesh.rotation.y=elapsed*1.6;
@@ -152,12 +157,12 @@ const cascade=(()=>{
     priority=data.priority;
     if(data.phase!=='shift'){
       show(data.phase,'DISPATCH',data.line,data.ids);
-      if(priority==='worker')lift.position.y=.31;
+      if(priority==='worker'){lift.position.y=.31;walkOff=3.15}
       update(0);
     }
   }
   function snapshot(){
     return {phase,priority,line:brief.textContent,ids:Object.keys(sites).filter(id=>sites[id].mesh.visible)};
   }
-  return {install,reset,update,use,locked,drawMap,cue,restore,snapshot};
+  return {get walkingOff(){return walkOff>0&&walkOff<3.15},install,reset,update,use,locked,drawMap,cue,restore,snapshot};
 })();
