@@ -1,6 +1,6 @@
 ﻿// Moonskai fixture library. Pixel rectangles refer to the original source sheets.
 // One shared material per sheet. Only visible meshes need their GPU textures.
-function createFixtureLibrary(T,root){
+function createFixtureLibrary(T,root,resolveMap){
   const materials=new Map(),templates=new Map(),views=[];
   const tiles={
     locker:[16,9,245,87],restroom:[259,9,455,86],showers:[471,9,669,86],
@@ -12,7 +12,7 @@ function createFixtureLibrary(T,root){
   };
   function material(file){
     if(!materials.has(file)){
-      const map=new T.TextureLoader().load('images/06_props/interiors/'+file+'.png');
+      const map=resolveMap?resolveMap(file):new T.TextureLoader().load('images/06_props/interiors/'+file+'.png');
       map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;
       materials.set(file,new T.MeshStandardMaterial({map,emissiveMap:map,emissive:0xffffff,
         emissiveIntensity:.25,metalness:.27,roughness:.37,alphaTest:.54,side:T.DoubleSide}));

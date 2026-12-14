@@ -1031,6 +1031,22 @@
     max-width:min(250px,48vw);pointer-events:none;
   }
   #citySector{margin-bottom:5px;text-shadow:0 1px 5px #000}
+  #campaign,.inWing #cityAccess,.inWing #cityMap,.inWing #shift{display:none}
+  #host.cityWalking:not(.cityMapOpen) #campaign{display:block;position:absolute;inset:0;pointer-events:none;z-index:96;font:600 13px system-ui;color:white}
+  #campaign button{pointer-events:auto;cursor:pointer;background:#102333ed;color:white;border:1px solid #548598;border-radius:5px;padding:9px;font:600 12px system-ui;min-height:36px}
+  #campaign button:hover{background:#205264}
+  #shiftTools{position:absolute;right:2%;top:17%;display:grid;gap:4px}
+  #context,#mission{position:absolute;left:50%;transform:translateX(-50%);text-align:center;background:#071825ef}
+  #context{bottom:24%;border-color:#ffcb66!important}
+  #mission{top:4%;padding:7px 12px;max-width:48%;color:#ffe1a1;border-radius:5px}
+  #mission:empty{display:none}
+  #dialogue{pointer-events:auto;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,78%);padding:20px;max-height:75%;overflow:auto;background:#071520f7;border:1px solid #557283;border-top:3px solid #61e7ed;box-shadow:0 14px 60px #0009;white-space:pre-line;line-height:1.55}
+  #dialogue.cabin:not([hidden]){width:100%;height:100%;max-height:100%;display:grid;place-content:center;text-align:center;background:linear-gradient(90deg,#071420 0 10%,#394753dd 10% 49.8%,#0d1a20 49.8% 50.2%,#394753dd 50.2% 90%,#071420 90%),url('images/01_materials/v05_photoreal/walls/brushed_steel_panel_clean_diffuse_candidate.png') center/cover}
+  #dialogue.cabin::after{content:'';height:3px;background:#aefbff;animation:liftbar .85s ease-out}
+  @keyframes liftbar{from{transform:scaleX(.02)}to{transform:scaleX(1)}}
+  #dialogue strong{color:#9cf9ff;font-size:16px}
+  #dialogue button{margin:3px}
+  @media(max-height:520px){#campaign{font-size:11px!important}#shiftTools{top:19%;grid-template-columns:auto auto}#context{bottom:13%}}
   #shift{margin-top:7px;background:rgba(5,15,24,.9);border-left:3px solid #ffc452;padding:10px 12px;color:#edf8ff;font:13px/1.4 system-ui;max-width:222px}
   #shift strong,#shift small{display:block;color:#ffd078;font:bold 11px/1.6 monospace;letter-spacing:.6px}
   #shift small{color:#91efff;margin-top:4px}
@@ -1431,6 +1447,8 @@
 <div id="err"></div>
 
 <script src="js/three.min.js"></script>
+<script src="js/wing.js"></script>
+<script src="js/shift.js"></script>
 <script src="js/cascade.js"></script>
 <script src="js/foundry.js"></script>
 <script src="js/fixtures.js"></script>
@@ -4655,6 +4673,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     story:activeMode.story});
   const tint=new THREE.Color();
   if(activeMode.story){
+    shift.install(industrialPart,obstacle,sign,signMaterial,s5Black,arsEdge,arsYellow,s5FixtureCool,cargoUnit,arsWorn,wallFace,brand);
     cascade.install(environment,industrialPart,obstacle,sign,signMaterial,
       s5Black,arsEdge,arsYellow,s5FixtureCool,s5FixtureWarm);
   }
@@ -5355,7 +5374,7 @@ btnHow.addEventListener('click',()=>{
   const selected=modeRegistry.get(modeSelect.value);
   if(selected?.city){
     if(selected.story){
-      alert('The Last Ordinary Shift • CASCADE\nWalk with WASD, turn with the arrow keys or drag, and hold Shift to run. Follow the amber markers. Press E or tap the action when close. M opens the map. F boards your parked ship. Restart from Pause to try the other outcome.');
+      alert('The Last Ordinary Shift • CASCADE\nWalk with WASD, turn with the arrow keys or drag, and hold Shift to run. Follow the amber markers. Press E or tap the action when close. M opens the map. F boards your parked ship. I opens your journal and checkpoints. After resetting the rover, visit the offices on the Q2 east wall. Restart from Pause to try the other outcome.');
       return;
     }
     alert('Factory: W/S or Up/Down adjusts throttle. A/D steers, Q/E snaps 90°. SHIFT boosts moving ships. V changes view. G deploys energy barriers, T changes trail type. Stop, then F exits or enters the nearby ship. On foot: WASD moves, drag the view to look, SHIFT runs, M opens the map. Touch controls are available.');return;
@@ -6104,7 +6123,18 @@ function drawRadar(){
   }
   drawTrail(player.walls,'player');
   drawTrail(ai.walls,'ai');
-  if(activeMode.story)cascade.drawMap(ctx,WX,WZ);
+  if(activeMode.story){
+    cascade.drawMap(ctx,WX,WZ);
+    if(full){
+      ctx.save();ctx.font='bold 11px system-ui';ctx.fillStyle='#a2ffff';
+      for(const [x,z,name] of [[117,-55,'OFFICES'],[108,104,'BAY 04'],[-94,-86,'WORKSHOP']]){
+        ctx.textAlign=x>0?'right':'left';
+        ctx.fillRect(WX(x)-3,WZ(z)-3,6,6);
+        ctx.fillText(name,WX(x)+(x>0?-6:6),WZ(z)+4);
+      }
+      ctx.restore();
+    }
+  }
 
   function drawBlip(ent,color){
     const x=WX(ent.pos.x),z=WZ(ent.pos.z);
@@ -6271,23 +6301,8 @@ function buildFactoryActors(environment,steel){
   function part(parent,geo,material,x,y,z,w,h,d){
     const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(w,h,d);parent.add(m);return m;
   }
-  const worker=new THREE.Group();worker.name='NPC / maintenance technician';
-  part(worker,cube,cloth,0,0.87,0,0.40,0.25,0.27);
-  part(worker,cube,vest,0,1.18,0,0.44,0.49,0.30);
-  for(const x of [-0.12,0.12]){
-    part(worker,cube,cloth,x,0.48,0,0.17,0.67,0.21);
-    part(worker,cube,rubber,x,0.10,0.035,0.21,0.20,0.32);
-  }
-  for(const x of [-0.29,0.29]){
-    part(worker,sphere,cloth,x,1.34,0,0.21,0.22,0.22);
-    part(worker,cube,cloth,x,1.10,0,0.16,0.42,0.18);
-    part(worker,sphere,skin,x,0.85,0,0.15,0.18,0.15);
-  }
-  part(worker,sphere,skin,0,1.64,0,0.27,0.32,0.27);
-  part(worker,sphere,metal,0,1.73,-0.015,0.34,0.25,0.34);
-  part(worker,cube,metal,0,1.69,0.09,0.38,0.05,0.31);
-  for(const z of [-0.157,0.157])part(worker,cube,lamp,0,1.14,z,0.36,0.045,0.015);
-  environment.add(worker);
+  const worker=wingKit.person(environment,0,-43,-46);
+  worker.name='NPC / Luis, maintenance';
   factoryActors.push({id:'maintenance-01',kind:'human',mesh:worker,pos:worker.position,radius:0.48});
   const rover=new THREE.Group();rover.name='NPC / security patrol rover';
   part(rover,cube,rubber,0,0.32,0,1.34,0.40,1.68);
@@ -6314,7 +6329,7 @@ function buildFactoryActors(environment,steel){
 function resetFactoryActors(){
   for(const actor of factoryActors){
     if(actor.kind==='human'){
-      actor.pos.set(-43,0,-46);actor.mesh.rotation.set(0,Math.PI/2,0);
+      actor.pos.set(-43,0,-46);actor.mesh.rotation.set(0,0,0);
     }else{
       actor.pos.copy(actor.route[0]);actor.next=1;actor.wait=0.8;actor.phase=0;
       actor.mesh.rotation.set(0,0,0);actor.turret.rotation.y=0;
@@ -6479,6 +6494,7 @@ function citySetWalking(value){
   citySyncHud();updateCityCamera();
 }
 function cityAccessShip(){
+  if(activeMode.story&&(shift.zone||shift.blocked))return;
   if(!cityReady())return;
   if(city.walking){
     const approach=city.walkPos.clone().sub(player.pos).normalize().multiplyScalar(2.2).add(player.pos);
@@ -6507,6 +6523,7 @@ function cityToggleTrail(){
   citySyncHud();cityTell(city.trailEnabled?'Energy barrier armed.':'Energy barrier off.');
 }
 function cityToggleMap(){
+  if(activeMode.story&&(shift.zone||shift.blocked))return;
   if(!cityReady()||!city.walking)return;
   city.mapOpen=!city.mapOpen;resetDriveInput();citySyncHud();
 }
@@ -6542,7 +6559,7 @@ for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addE
 window.addEventListener('keydown',e=>{
   if(!cityReady()||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
   if(e.code==='KeyF'){e.preventDefault();cityAccessShip();}
-  if(e.code==='KeyE' && activeMode.story && city.walking){e.preventDefault();cascade.use();}
+  if(e.code==='KeyE' && activeMode.story && city.walking){e.preventDefault();if(!shift.use())cascade.use();}
   if(e.code==='KeyM'){e.preventDefault();cityToggleMap();}
   if(e.code==='KeyG'){e.preventDefault();cityToggleTrail();}
 });
@@ -6579,10 +6596,11 @@ function resetCity(){
   resetFactoryActors();
   roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
   btnRestart.textContent='Restart Exploration';cityTell('W/S or throttle: speed. Stop to exit.');
-  if(activeMode.story)cascade.reset();
+  if(activeMode.story){cascade.reset();shift.reset()}
 }
 function updateCity(dt){
-  if(!started||paused)return;
+  if(!started||paused||activeMode.story&&shift.blocked)return;
+  const annex=activeMode.story&&shift.zone;
   trailClockMs+=dt*1000;
   updateTrailLifetimes();
   city.impactCD=Math.max(0,city.impactCD-dt);
@@ -6617,7 +6635,7 @@ function updateCity(dt){
           const b=a.clone().add(move);
 
           if(
-            !cityStaticClear(a,b,0.35) ||
+            annex?!shift.clear(a,b):!cityStaticClear(a,b,0.35) ||
             !cityShipClear(a,b,player,0.35) ||
             !cityShipClear(a,b,ai,0.35) ||
             !factoryActorClear(a,b,0.35) ||
@@ -6681,9 +6699,13 @@ function updateCity(dt){
       document.querySelectorAll('.velocityBars i').forEach((bar,i)=>{bar.style.background=i<lit?(i>=7?'#ffbb55':'#0edcf3'):'#263c4b';bar.style.boxShadow='none';});
     }
   }
-  updateFactoryActors(dt);
-  if(activeMode.story)cascade.update(dt);
+  if(!annex){
+    updateFactoryActors(dt);
+    if(activeMode.story)cascade.update(dt);
+    else factoryActors[0].mesh.userData.animate(camera.position,performance.now()/1000);
+  }
   updateCityCamera();citySyncHud();
+  if(activeMode.story)shift.tick(dt);
 }
 
 /* ===== Game-mode registry ===== */
@@ -7186,6 +7208,9 @@ function hcpsPreparePlayer(restore){
   for(const child of player.ship.children){restore.push([child,child.visible]);child.visible=child===hcpsSprite||(!walking&&exhausts.includes(child)&&child.visible);}
 }
 function hcpsRenderWorld(){
+  if(started&&activeMode.story&&shift.zone){
+    renderer.render(shift.zone.scene,camera);return;
+  }
   setHumFreq();
   const restore=[];
   const autoStats=renderer.info.autoReset;

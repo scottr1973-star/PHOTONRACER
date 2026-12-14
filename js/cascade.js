@@ -147,5 +147,17 @@ const cascade=(()=>{
     }
     ctx.restore();
   }
-  return {install,reset,update,use,locked,drawMap};
+  function restore(data){
+    reset();
+    priority=data.priority;
+    if(data.phase!=='shift'){
+      show(data.phase,'DISPATCH',data.line,data.ids);
+      if(priority==='worker')lift.position.y=.31;
+      update(0);
+    }
+  }
+  function snapshot(){
+    return {phase,priority,line:brief.textContent,ids:Object.keys(sites).filter(id=>sites[id].mesh.visible)};
+  }
+  return {install,reset,update,use,locked,drawMap,cue,restore,snapshot};
 })();
