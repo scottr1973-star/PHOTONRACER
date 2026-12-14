@@ -134,11 +134,11 @@ const shift=(()=>{
     pos().set(x,0,z);city.yaw=yaw;city.pitch=0;mgeResetGait();updateCityCamera();sync();
   }
   async function travel(id,core,restore=null){
-    if(busy||id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
+    if(busy||id!=='R01'&&id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
     busy=true;const ticket=++generation;
     const target=restore?.state||state;
     prompt.hidden=true;
-    const name=id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
+    const name=id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     modal.classList.toggle('cabin',core!=='door');
     dialog(core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift','Doors closed   /   Preparing '+name,[],true);
     cascade.cue(360);sound('service_elevator_start');
@@ -151,16 +151,18 @@ const shift=(()=>{
       if(target.encounters[id])target.encounters[id].next=0;
       zone?.dispose();zone=next||null;state.floor=id;
       if(!zone){const p=restore?.position||(core==='north'?[60,-115,0]:[116,-55,-Math.PI/2]);enter(...p)}
+      else if(id==='R01')enter(...(restore?.position||[120,456,Math.PI]));
       else if(id==='W')enter(0,18,Math.PI);
       else if(core==='door'&&id==='G')enter(-12.6,.2,2.35);
       else enter(core==='P'?13:-13,0,core==='P'?-Math.PI/2:Math.PI/2);
-      close();save();cascade.cue(820);note(name);if(id==='W')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
+      close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
     }catch(error){
       next?.dispose();console.error(error);
       if(ticket===generation)dialog('Doors reopened','Unable to load '+name+'. Your previous floor is still available.');
     }finally{clearTimeout(timer);if(ticket===generation){busy=false;modal.classList.remove('cabin')}}
   }
   function clear(a,b,pad=.35){
+    if(zone.clear)return zone.clear(a,b,pad);
     return !zone.solids.some(o=>segmentHitsObstacle(a,b,o,pad));
   }
   function nearest(){
@@ -177,6 +179,7 @@ const shift=(()=>{
   }
   function objective(){
     const f=state.flags;
+    if(state.floor==='R01')return portObjective(zone,f,pos()).text;
     if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
     if(!f.pass)return '01  /  Ask reception for access';
     if(!f.pump&&!f.bypass)return 'B1  /  Clear pump fault';
@@ -193,9 +196,29 @@ const shift=(()=>{
     const say=line=>dialog(name,line);
     const mark=(key,line)=>{f[key]=true;save();say(line)};
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
+    if(state.floor==='R01'){
+      if(k==='G01'){travel('factory','north');return true}
+      if(k.startsWith('G0')){say('Route closed. Use the southern gate to return to Moonskai Labs.');return true}
+      const task=portTask(f);
+      if(task&&task.entry[0]===k){
+        const {id,n,step,entry}=task;
+        f[id]=step+1;
+        if(id==='I-M3'&&step===2)f.crewSafe=true;
+        if(f[id]===portJobs[n].length&&n!==1)state.med++;
+        save();dialog(portPlan.missions[n].title,entry[2]);
+      }else if(k==='I-B04-L0-R1')say('Head east to Quay Avenue for dock control and marine supplies. The road west is closed.');
+      else if(k==='I-B01-L0-R1')say('All arrivals are routed through Gate Road. Press I for the district map and job list.');
+      else if(k==='I-B09-L0-R1')say('Rural and highway connections suspended. The return gate remains open.');
+      else say(task?'Current assignment • '+task.entry[1]+'. Select a different job in the journal.':'All dock assignments complete.');
+      return true;
+    }
     if(k==='north'||k==='inland'){
       if(k==='north'&&!['return','done'].includes(cascade.snapshot().phase))say('Reset the Q1 rover before leaving the plant.');
-      else travel(k==='north'?'W':'factory','north');
+      else if(k==='north')dialog('Gate 01  /  Waterfront','Choose a district. Both routes return to the factory.',[
+        ['Industrial park • WA-01',()=>travel('R01','north')],
+        ['North Quay • relief shipment',()=>travel('W','north')]
+      ]);
+      else travel('factory','north');
       return true;
     }
     if(k==='dispatch'&&f.job)say(objective());
@@ -263,6 +286,14 @@ const shift=(()=>{
       const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)window.speechSynthesis?.cancel();else speak('Luis','Radio check.')}],['Save checkpoint',()=>{note('Checkpoint saved');save()}]];
       if(last?.state&&last.story)choices.push(['Resume '+last.state.seed,()=>travel(last.state.floor,'door',last)]);
       if(state.med&&state.hp<100)choices.push(['Use medical kit',()=>{state.hp=Math.min(100,state.hp+55);state.med--;save()}]);
+      if(state.floor==='R01'){
+        const task=portTask(f);
+        for(const [i,m] of portPlan.missions.entries()){
+          if((f[m.id]||0)<portJobs[i].length)choices.push([m.title,()=>{f.portJob=i;save();note(objective())}]);
+        }
+        dialog('R01   /   Industrial park',task?task.entry[1]+'  •  '+objective()+'\nCyan • you    Gold • objective    White • doors':'All assignments completed. Return through Gate 01.',choices);
+        modal.insertBefore(portMap(zone,f,pos()),modal.children[2]);return;
+      }
       dialog('Shift '+state.seed+'   /   '+state.hp+' HP',objective()+'\nQ1 workshop −94, −90  •  Q4 bay 04 at 108, 104\nOffices via Q2 east wall at 118, −55. North Exit at 60, −118 leads to the waterfront.\n'+Object.keys(f).join(' · ')+'\nMedical kits '+state.med,choices);
     }else if(f.emitter){
       const enemy=zone?.enemy,enc=state.encounters[state.floor];
@@ -326,8 +357,8 @@ const shift=(()=>{
         m.userData.animate(pos(),clock,walking,talking);
       }
       renderer.toneMappingExposure=state.floor==='B'&&!state.flags.power?.79:1.14;
-      cityText(el('citySector'),state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
-      cityText(el('walkerRange'),state.hp+' HP  •  '+state.med+' KIT');
+      cityText(el('citySector'),state.floor==='R01'?'R01  /  Industrial park':state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
+      cityText(el('walkerRange'),state.floor==='R01'?'I  /  Map and jobs':state.hp+' HP  •  '+state.med+' KIT');
     }
     let message='';
     if(zone)message=objective();

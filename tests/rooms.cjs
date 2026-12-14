@@ -10,7 +10,7 @@ const assets=new Set();
 T.TextureLoader.prototype.loadAsync=async path=>{
   assert(fs.existsSync(path),path);assets.add(path);return new T.Texture();
 };
-const source=['fixtures','office','quay','rooms','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
+const source=['fixtures','office','quay','wa01-r01','port-missions','port','rooms','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
 const kit=vm.runInNewContext(source+'\nwingKit',world);
 (async()=>{
   for(const id of ['G','L','B','W']){
@@ -32,6 +32,47 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
     console.log(id,zone.sites.length,'sites',seen.size,'accessible grid points');
     zone.dispose();
   }
+  const port=kit.build('R01',{},{});
+  await port.ready;
+  const {portPlan,portJobs}=vm.runInNewContext('({portPlan,portJobs})',world);
+  const rooms=portPlan.buildings.flatMap(b=>b.interiors[0].rooms);
+  assert.equal(rooms.length,36);
+  for(const job of portJobs)for(const [key] of job)assert(port.aims[key],key);
+  // Half-metre flood with a player radius, including all pier approaches.
+  const width=1281,grid=new Uint8Array(width*961),queue=new Int32Array(grid.length);
+  for(const o of port.solids){
+    const left=Math.max(0,Math.ceil(2*(o.minX-.35))),right=Math.floor(2*(o.maxX+.35));
+    for(let z=Math.max(0,Math.ceil(2*(o.minZ-.35)));z<=2*(o.maxZ+.35);z++)
+      grid.fill(1,z*width+left,z*width+right+1);
+  }
+  let tail=0;
+  function visit(i){
+    if(grid[i]===0){grid[i]=2;queue[tail++]=i}
+  }
+  visit(912*width+240);
+  for(let i=0;i<tail;i++){
+    const p=queue[i];
+    visit(p+1);visit(p-1);visit(p-width);visit(p+width);
+  }
+  const targets=rooms.map(({id,interaction_anchor:[x,z]})=>({key:id,x,z}));
+  for(const s of [...targets,...port.sites]){
+    let reachable=false;
+    for(let i=-4;i<=4;i++)for(let j=-4;j<=4;j++)
+      if(i*i+j*j<=16&&grid[(Math.round(s.z*2)+j)*width+Math.round(s.x*2)+i]===2)reachable=true;
+    assert(reachable,s.key);
+  }
+  const route=vm.runInNewContext('portRoute',world);
+  let pos={x:120,z:456};
+  for(const job of portJobs)for(const [key] of job){
+    const goal=port.aims[key],path=route(port,pos,goal);
+    assert(path.length>0,key+' route');
+    pos=path.at(-1);
+    assert(Math.hypot(pos.x-goal.x,pos.z-goal.z)<2.55,key);
+  }
+  assert(route(port,pos,{x:120,z:478}).length>0);
+  assert.equal(grid[300*width+1000],0,'water must be inaccessible');
+  console.log('R01',rooms.length,'rooms',port.sites.length,'sites',tail,'accessible grid points');
+  port.dispose();
   console.log(assets.size,'asset paths resolved');
   if(process.argv.includes('--tracked')){
     const git=require('node:child_process').execFileSync('git',['ls-files'],{encoding:'utf8'});

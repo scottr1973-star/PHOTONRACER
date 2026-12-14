@@ -1,0 +1,259 @@
+// WA-01. Compile the district directly from the supplied region data.
+function buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad}){
+  const plan=portPlan, amber=glow(0xffbd54),ice=glow(0x7aeaff);
+  const hazard=surface(0xffaf3b,photo('machinery/crane_safety_yellow_chipped_v05b04'),.17);
+  const concrete=surface(0xb7b4b0,photo('walls/concrete_slab_panels',3,1));
+  const brick=surface(0xb69984,photo('walls/industrial_brick_aged',3,2));
+  const tin=surface(0x9ba8b4,photo('walls/corrugated_galvanized_wall',4,1),.22);
+  const pavement=surface(0xa4adba,photo('floors/asphalt_weathered',52,52));
+  const wet=asset('images/01_materials/asphalt_wet.png');
+  const street=surface(0x65778d,wet,.26);street.roughness=.29;
+  const water=surface(0x347597,asset('images/01_materials/asphalt_wet.png',9,16),.36);
+  const glass=glow(0xb9cbde,asset('images/02_facades/industrial/v03_office_warm.png'));
+  const shutter=surface(0xd7e2ef,asset('images/02_facades/industrial/v03_loading_bay.png'));
+  const caution=surface(0xffffff,asset('images/03_decals/warnings/hazard_yellow_black.png'));
+  const gritty=asset('images/01_materials/corrugated_steel_rust.png',2,1);
+  const containers=[0xba522d,0x307e84,0x475b91,0xe79e43].map(c=>surface(c,gritty));
+  const timber=surface(0xad815f,photo('walls/brushed_steel_panel_aged'));
+  const sky=asset('images/10_environment/skylines/v04_industrial_sunset.png',4,1);
+  sky.wrapS=T.MirroredRepeatWrapping;
+  const horizon=glow(0xffdcbf,sky);horizon.side=T.BackSide;horizon.fog=false;
+  // Keep the skyline near the horizon and fade into dusk overhead.
+  const shellGeometry=own(new T.SphereGeometry(510,80,48));
+  const uv=shellGeometry.attributes.uv,colors=[];
+  for(let i=0;i<uv.count;i++){
+    const altitude=(uv.getY(i)-.5)*Math.PI;
+    uv.setY(i,T.MathUtils.clamp(.305+Math.min(.19,altitude)*1.61+Math.max(0,altitude-.19)*.61,.002,.998));
+    const shade=T.MathUtils.smoothstep(altitude,.16,.84);
+    colors.push(1-.95*shade,1-.86*shade,1-.63*shade);
+  }
+  shellGeometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+  sky.wrapT=T.ClampToEdgeWrapping;horizon.vertexColors=true;
+  const dome=new T.Mesh(shellGeometry,horizon);dome.rotation.y=.59;
+  scene.add(dome);
+  scene.background=new T.Color(0xe99c79);scene.fog=new T.FogExp2(0xa89491,.0062);
+  const sun=new T.DirectionalLight(0xffac72,2.35);sun.position.set(3,1,-1);scene.add(sun);
+  const ground=(x,z,w,d,m,h=0)=>part(x,h-.08,z,w,.16,d,m);
+  const box=(x,z,w,d,h,m)=>part(x,h/2,z,w,h,d,m,true);
+  const edge=(x,z,w,d)=>solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
+  ground(240,240,480,480,pavement);
+  ground(600,240,240,1150,water,-.68);
+  for(const s of [0,480]){
+    box(240,s,480,.6,1.28,concrete);
+    if(!s)box(0,240,.5,480,1.12,concrete);
+  }
+  // Keep all three pier approaches open by constructing
+  // only the four sections between piers below.
+  const piers=plan.areas.filter(a=>a.id.startsWith('P'));
+  let cursor=0;
+  for(const {bounds:[x,z,X,Z]} of piers){
+    box(480,(cursor+z)/2,.4,z-cursor,1.12,concrete);cursor=Z;
+    ground((x+X)/2,(z+Z)/2,X-x,Z-z,concrete,.03);
+    for(const k of [z,Z])box((x+X)/2,k,X-x,.18,1.06,dark);
+    box(X,(z+Z)/2,.18,Z-z,1.06,dark);
+    for(let u=485;u<X;u+=9)for(const k of [z+1,Z-1])part(u,.48,k,.47,.96,.47,hazard,false,tube);
+  }
+  box(480,(cursor+480)/2,.4,480-cursor,1.12,concrete);
+  const lights=[];
+  for(const road of plan.roads){
+    const [[x,z],[X,Z]]=road.centerline,v=x===X,w=road.width_m,len=Math.hypot(X-x,Z-z);
+    for(let t=0;t<len;t+=10){
+      const d=Math.min(10,len-t),u=Math.min(x,X)+(v?0:t+d/2),k=Math.min(z,Z)+(v?t+d/2:0);
+      ground(u,k,v?w:d,v?d:w,street,v?.017:.024);
+      ground(u,k,v?.12:4,v?4:.12,hazard,v?.036:.042);
+      if(t%40===0){
+        for(const s of [-1,1]){
+          const px=u+(v?s*(w/2-.47):0),pz=k+(v?0:s*(w/2-.47));
+          if(v&&[80,240,400].some(n=>Math.abs(n-pz)<11)||!v&&[120,360,440].some(n=>Math.abs(n-px)<11))continue;
+          lights.push([px,pz,s===1]);
+          part(px,3.7,pz,.17,7.4,.17,dark,true,tube);
+          part(px,7.38,pz,1.44,.22,.73,black);
+          part(px,7.24,pz,1.33,.08,.65,s===1?ice:amber);
+          part(px,.68,pz,.36,1.31,.36,hazard,false,tube);
+        }
+      }
+    }
+  }
+  const aims={},actors={};
+  function anchor(key,title,x,z,col){
+    site(key,title,x,z);aims[key]={x,z,name:title};
+    if(col!==undefined){
+      const m=actor(col,x,z);actors[key]=m;
+      m.userData.route={x,z,key,span:.66};
+    }else{
+      box(x,z,.92,.72,1.18,dark);part(x,1.23,z,1,.11,.82,amber);
+    }
+  }
+  const jobs={
+    'I-B02-L0-R4':['Meet freight dispatch',1],
+    'I-B05-L0-R2':['Inspect manifest'],
+    'I-B06-L0-R1':['Check harbor status',0],
+    'I-B07-L0-R2':['Collect emergency supplies'],
+    'I-B08-L0-R2':['Talk to medic',2],
+    'I-B03-L0-R2':['Find missing worker',0],
+    'I-B04-L0-R1':['Speak to mechanic',0],
+    'I-B01-L0-R1':['Check visitor log'],
+    'I-B09-L0-R1':['Read customs bulletin']
+  };
+  function furnish(p){
+    const [x,z,X,Z]=p.bounds,w=X-x,d=Z-z,u=(X+x)/2,v=(Z+z)/2,h=p.height_m;
+    if(p.name==='parking bay'){ground(u,v,w,d,street,.049);return}
+    edge(u,v,w,d);
+    const shelf=/rack|shelf/.test(p.name);
+    if(shelf||/table|desk|bench|counter/.test(p.name)){
+      const n=shelf?3:1;
+      for(const a of [-1,1])for(const b of [-1,1])part(u+a*(w/2-.07),h/2,v+b*(d/2-.07),.09,h,.09,shelf?hazard:dark);
+      for(let k=1;k<=n;k++){
+        part(u,k*h/n-.05,v,w,.1,d,shelf?metal:timber);
+        if(k<n)part(u,(k+.42)*h/n,v,.83*w,h/n*.72,d*.8,containers[k]);
+      }
+      if(!shelf)part(u,h+.15,v,.5,.3,.35,dark);
+    }else{
+      const soft=/seating|cot|bed/.test(p.name);
+      part(u,h*.5,v,w,h,d,soft?containers[1]:/crate/.test(p.name)?timber:metal);
+      part(u,h*.88,v,w+.02,.08,d+.02,soft?white:dark);
+    }
+  }
+  for(const [index,b] of plan.buildings.entries()){
+    const [x,z,X,Z]=b.bounds,[ex,ez]=b.entrance,east=b.entrance_side==='E',sign=b.entrance_side==='N'?-1:1;
+    const warehouse=index===1||index===2,h=warehouse?9:5.6;
+    const f=b.interiors[0], [cx,cz,cX,cZ]=f.corridor;
+    const width=east?cZ-cz:cX-cx;
+    const shell=warehouse?tin:index%2?brick:concrete;
+    ground((x+X)/2,(z+Z)/2,X-x,Z-z,concrete,.035);
+    part((x+X)/2,h+.16,(z+Z)/2,X-x+.8,.32,Z-z+.8,dark);
+    function wall(vertical,at,start,end,material,gaps=[]){
+      function segment(lo,hi){
+        if(hi-lo<.001)return;
+        const mid=(lo+hi)/2;
+        edge(vertical?at:mid,vertical?mid:at,vertical?.28:hi-lo,vertical?hi-lo:.28);
+        for(let u=lo;u<hi-.001;u+=12){
+          const span=Math.min(hi-u,12),m=u+span/2;
+          part(vertical?at:m,h/2,vertical?m:at,vertical?.28:span,h,vertical?span:.28,material);
+          part(vertical?at:m,.38,vertical?m:at,vertical?.35:span,.76,vertical?span:.35,dark);
+        }
+      }
+      let from=start;
+      for(const [c,w] of gaps.sort((a,b)=>a[0]-b[0])){
+        segment(from,c-w/2);from=c+w/2;
+        const rise=warehouse?4.8:3.24;
+        part(vertical?at:c,(rise+h)/2,vertical?c:at,vertical?.32:w,h-rise,vertical?w:.32,dark);
+        for(const s of [-1,1])part(vertical?at:c+s*w/2,rise/2,vertical?c+s*w/2:at,.23,rise,.23,hazard);
+      }
+      segment(from,end);
+    }
+    for(const k of [x,X])wall(true,k,z,Z,shell,east&&k===ex?[[ez,width]]:[]);
+    for(const k of [z,Z])wall(false,k,x,X,shell,!east&&k===ez?[[ex,width]]:[]);
+    for(const k of east?[cz,cZ]:[cx,cX]){
+      const cuts=f.rooms.filter(r=>r.door[east?1:0]===k).map(r=>[r.door[east?0:1],r.door_width]);
+      wall(!east,k,east?x:z,east?X:Z,concrete,cuts);
+    }
+    // The two cross walls stop at the spine so all four doors remain reachable.
+    if(east){wall(true,(x+X)/2,z,cz,concrete);wall(true,(x+X)/2,cZ,Z,concrete)}
+    else{wall(false,(z+Z)/2,x,cx,concrete);wall(false,(z+Z)/2,cX,X,concrete)}
+    const yaw=east?Math.PI/2:sign===1?0:Math.PI;
+    label(b.id+'  /  '+b.name,ex+(east?.23:0),warehouse?6.1:4.26,ez+(east?0:sign*.23),warehouse?14:9,yaw);
+    lights.push([ex,ez,index%2===0]);
+    for(const s of [-1,1]){
+      const dx=east?0:s*(width/2+.22),dz=east?s*(width/2+.22):0;
+      part(ex+dx,1.67,ez+dz,.41,3.32,.41,index%2?amber:ice);
+    }
+    for(let t=(east?z:x)+5;t<(east?Z:X)-3;t+=10){
+      if(Math.abs(t-(east?ez:ex))<width/2+4)continue;
+      face(east?ex+.18:t,warehouse?3.01:2.62,east?t:ez+sign*.18,8.22,warehouse?5.93:2.7,warehouse?shutter:glass,yaw);
+      part(east?ex+.44:t,warehouse?6.16:4.1,east?t:ez+sign*.44,east?.82:8.52,.15,east?8.52:.82,dark);
+    }
+    for(const room of f.rooms){
+      const [dx,dz]=room.door;
+      const toward=east?Math.sign((cz+cZ)/2-dz):Math.sign((cx+cX)/2-dx);
+      label(room.name,dx+(east?0:toward*.22),warehouse?5.24:3.62,dz+(east?toward*.22:0),3.38,east?(toward>0?0:Math.PI):toward*Math.PI/2);
+      for(const p of room.props)furnish(p);
+      const [l,t,r,bottom]=room.bounds;
+      for(let u=l+4;u<r;u+=12)for(let v=t+4;v<bottom;v+=12){
+        part(u,h-.16,v,3.6,.22,.65,dark);part(u,h-.31,v,3.34,.06,.54,white);
+      }
+      const job=jobs[room.id];
+      if(job)anchor(room.id,job[0],...room.interaction_anchor,job[1]);
+    }
+  }
+  for(let i=0;i<9;i++)for(let k=0;k<9;k++){
+    const x=151+i*21,z=269+13*k;
+    for(let level=0;level<1+(i+k)%3;level++){
+      const y=1.6+level*3.2;
+      part(x,y,z,12,3.2,4.75,containers[(i*7+k+level)%4],level===0);
+      for(const dy of [-1.49,1.49])part(x,y+dy,z,12.08,.15,4.81,dark);
+      for(const dx of [-5.9,5.9])part(x+dx,y,z,.22,3.2,4.84,dark);
+    }
+  }
+  for(let i=0;i<10;i++){
+    const z=267+i*12;
+    for(const x of [34,79]){
+      part(x,2.1,z,18,3.21,4,tin,true);part(x,.66,z,17,.44,3.9,dark);
+      for(const s of [-1,1])part(x+s*6,.55,z,1.96,1.1,4.11,black);
+    }
+  }
+  for(const z of [80,240,400]){
+    for(const dz of [-13,13]){
+      for(const x of [453,476])box(x,z+dz,1.1,1.1,24,hazard);
+      part(479,23,z+dz,60,1.69,1.45,hazard);
+      for(const x of [484,496])part(x,18.3,z+dz,.14,8,.14,dark);
+    }
+    part(490,14.24,z,13,.87,27,black);
+    part(490,13.78,z,13,.16,27,hazard);
+  }
+  for(const g of plan.gateways){
+    const [x,z]=g.trigger;
+    const yaw=g.id==='G01'?Math.PI:g.id==='G02'?Math.PI/2:g.id==='G04'?-Math.PI/2:0;
+    label(g.name,x+Math.sin(yaw),3.6,z+Math.cos(yaw),9,yaw);
+    part(x,3.56,z,Math.abs(Math.cos(yaw))*10+.3,1.79,Math.abs(Math.sin(yaw))*10+.3,dark);
+    site(g.id,g.name,x+1.2*Math.sin(yaw),z+1.2*Math.cos(yaw));
+  }
+  anchor('A02','Inspect container seal',182,275);
+  anchor('A03','Check trailer log',57,302);
+  anchor('P02','Check in with pilot',510,240,0);
+  // One shared decal for the entire yard, independent of the number of lamps.
+  const bake=document.createElement('canvas');bake.width=bake.height=1536;
+  const ctx=bake.getContext('2d');ctx.scale(3.2,3.2);
+  ctx.shadowColor='rgba(5,11,24,.72)';ctx.shadowBlur=6;
+  ctx.fillStyle='rgba(6,12,26,.68)';
+  for(const a of solids){
+    const w=a.maxX-a.minX,d=a.maxZ-a.minZ;
+    if(w>300||d>300)continue;
+    const cast=w>8&&d>3?3.6:.55;
+    ctx.fillRect(a.minX-cast,a.minZ,w+cast,d+cast*.36);
+  }
+  ctx.shadowBlur=0;ctx.shadowColor='transparent';
+  for(const [x,z,cool] of lights){
+    const tint=cool?'113,213,255':'255,173,72';
+    const g=ctx.createRadialGradient(x,z,0,x,z,9);
+    g.addColorStop(0,'rgba('+tint+',.54)');g.addColorStop(.48,'rgba('+tint+',.17)');
+    g.addColorStop(1,'rgba('+tint+',0)');ctx.fillStyle=g;ctx.fillRect(x-9,z-9,18,18);
+  }
+  const lightmap=own(new T.CanvasTexture(bake));lightmap.colorSpace=T.SRGBColorSpace;
+  const overlay=glow(0xffffff,lightmap);overlay.transparent=true;overlay.depthWrite=false;overlay.fog=false;
+  part(240,.057,240,480,480,1,overlay,false,quad,-Math.PI/2);
+  // Index solids once instead of testing every prop on every walking substep.
+  const cells=new Map();
+  function visit(lo,hi,fn){
+    for(let x=Math.floor(lo.x/12);x<=Math.floor(hi.x/12);x++)
+      for(let z=Math.floor(lo.z/12);z<=Math.floor(hi.z/12);z++)if(fn(x*256+z))return true;
+    return false;
+  }
+  for(const o of solids)visit({x:o.minX,z:o.minZ},{x:o.maxX,z:o.maxZ},key=>{
+    if(!cells.has(key))cells.set(key,[]);cells.get(key).push(o);
+  });
+  function clear(a,b,pad){
+    return !visit({x:Math.min(a.x,b.x)-pad,z:Math.min(a.z,b.z)-pad},
+      {x:Math.max(a.x,b.x)+pad,z:Math.max(a.z,b.z)+pad},
+      k=>cells.get(k)?.some(o=>segmentHitsObstacle(a,b,o,pad)));
+  }
+  const moving=[dt=>{
+    water.map.offset.x+=dt*.008;
+    dome.position.set(city.walkPos.x,1.7,city.walkPos.z);
+    for(const [key,m] of Object.entries(actors)){
+      m.visible=city.walkPos.distanceTo(m.position)<72;
+      if(key==='I-B03-L0-R2'&&flags.crewSafe)m.visible=false;
+    }
+  }];
+  return {moving,clear,aims};
+}

@@ -97,7 +97,9 @@ const wingKit=(()=>{
     scene.add(new T.HemisphereLight(0xf8fcff,0x8e989e,office?1.36:basement?1.25:1.85));
     const sun=new T.DirectionalLight(0xfff5dd,office?.76:1.45);sun.position.set(-4,7,3);scene.add(sun);
     let decor;
-    if(id==='W'){
+    if(id==='R01'){
+      decor=buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad});
+    }else if(id==='W'){
       decor=buildQuay({T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids});
       sites.push(decor.control);
     }else{
@@ -160,8 +162,8 @@ const wingKit=(()=>{
       ctx.fillRect(o.minX,o.minZ,o.maxX-o.minX,o.maxZ-o.minZ);
     }
     floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
-    const enemy=id==='G'||id==='W'?null:actor(3,state.side*5,0);
-    return {scene,sites,people,solids,enemy,moving:decor.moving,ready:Promise.all(pending),dispose(){owned.forEach(o=>o.dispose());scene.clear()}};
+    const enemy=id==='G'||id==='W'||id==='R01'?null:actor(3,state.side*5,0);
+    return {scene,sites,people,solids,enemy,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,titles,rooms};
 })();
