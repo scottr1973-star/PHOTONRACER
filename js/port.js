@@ -1,17 +1,16 @@
 // WA-01. Compile the district directly from the supplied region data.
-function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad}){
-  const plan=portPlan, amber=glow(0xffbd54),ice=glow(0x7aeaff);
+function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad}){
+  const bay=id==='R02',plan=bay?bayPlan:portPlan, amber=glow(0xffbd54),ice=glow(0x7aeaff);
   const hazard=surface(0xffaf3b,photo('machinery/crane_safety_yellow_chipped_v05b04'),.17);
   const concrete=surface(0xb7b4b0,photo('walls/concrete_slab_panels',3,1));
   const brick=surface(0xb69984,photo('walls/industrial_brick_aged',3,2));
   const tin=surface(0x9ba8b4,photo('walls/corrugated_galvanized_wall',4,1),.22);
-  const pavement=surface(0xa4adba,photo('floors/asphalt_weathered',52,52));
+  const pavement=!bay&&surface(0xa4adba,photo('floors/asphalt_weathered',52,52));
   const wet=asset('images/01_materials/asphalt_wet.png');
   const street=surface(0x65778d,wet,.26);street.roughness=.29;
-  const water=harborSurface(T,surface,asset,18,86);
+  const water=harborSurface(T,surface,asset,bay?135:18,bay?135:86);
   const glass=glow(0xb9cbde,asset('images/02_facades/industrial/v03_office_warm.png'));
   const shutter=surface(0xd7e2ef,asset('images/02_facades/industrial/v03_loading_bay.png'));
-  const caution=surface(0xffffff,asset('images/03_decals/warnings/hazard_yellow_black.png'));
   const gritty=asset('images/01_materials/corrugated_steel_rust.png',2,1);
   const containers=[0xba522d,0x307e84,0x475b91,0xe79e43].map(c=>surface(c,gritty));
   const veneer=asset('images/01_materials/office-surfaces.png',.487,.487);
@@ -26,6 +25,8 @@ function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,b
   const ground=(x,z,w,d,m,h=0)=>part(x,h-.08,z,w,.16,d,m);
   const box=(x,z,w,d,h,m)=>part(x,h/2,z,w,h,d,m,true);
   const edge=(x,z,w,d)=>solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
+  const lights=[];
+  if(!bay){
   ground(240,240,480,480,pavement);
   ground(600,240,240,1150,water,-.68);
   for(const s of [0,480]){
@@ -47,7 +48,6 @@ function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,b
     for(let u=485;u<X;u+=9)for(const k of [z+1,Z-1])part(u,.48,k,.47,.96,.47,hazard,false,tube);
   }
   box(480,(cursor+480)/2,.4,480-cursor,1.12,concrete);
-  const lights=[];
   for(const road of plan.roads){
     const [[x,z],[X,Z]]=road.centerline,v=x===X,w=road.width_m,len=Math.hypot(X-x,Z-z);
     for(let t=0;t<len;t+=10){
@@ -67,6 +67,7 @@ function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,b
       }
     }
   }
+  }
   const aims={},actors={};
   function anchor(key,title,x,z,col){
     site(key,title,x,z);aims[key]={x,z,name:title};
@@ -77,7 +78,7 @@ function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,b
       box(x,z,.92,.72,1.18,dark);part(x,1.23,z,1,.11,.82,amber);
     }
   }
-  const jobs={
+  const jobs=bay?bayJobs:{
     'I-B02-L0-R4':['Meet freight dispatch',1],
     'I-B05-L0-R2':['Inspect manifest'],
     'I-B06-L0-R1':['Check harbor status',0],
@@ -121,10 +122,10 @@ function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,b
   }
   for(const [index,b] of plan.buildings.entries()){
     const [x,z,X,Z]=b.bounds,[ex,ez]=b.entrance,east=b.entrance_side==='E',sign=b.entrance_side==='N'?-1:1;
-    const warehouse=index===1||index===2,h=warehouse?9:5.6;
+    const warehouse=!bay&&(index===1||index===2),h=warehouse?9:5.6;
     const f=b.interiors[0], [cx,cz,cX,cZ]=f.corridor;
     const width=east?cZ-cz:cX-cx;
-    const shell=warehouse?tin:index%2?brick:concrete;
+    const shell=bay?(index?brick:tin):warehouse?tin:index%2?brick:concrete;
     ground((x+X)/2,(z+Z)/2,X-x,Z-z,concrete,.035);
     part((x+X)/2,h+.16,(z+Z)/2,X-x+.8,.32,Z-z+.8,dark);
     function wall(vertical,at,start,end,material,gaps=[]){
@@ -181,6 +182,7 @@ function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,b
       if(job)anchor(room.id,job[0],...room.interaction_anchor,job[1]);
     }
   }
+  if(bay)return buildBay({T,scene,part,own,asset,flags,solids,aims,actors,site,launch,dome,water,ground,glow,surface,metal,dark,white,tube,quad,concrete,hazard,timber,containers,ice,amber,label});
   for(let i=0;i<9;i++)for(let k=0;k<9;k++){
     const x=151+i*21,z=269+13*k;
     for(let level=0;level<1+(i+k)%3;level++){

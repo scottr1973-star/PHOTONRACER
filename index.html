@@ -1033,7 +1033,12 @@
   #citySector{margin-bottom:5px;text-shadow:0 1px 5px #000}
   #campaign,.inWing #cityAccess,.inWing #cityMap,.inWing #shift{display:none}
   #host.cityWalking:not(.cityMapOpen) #campaign{display:block;position:absolute;inset:0;pointer-events:none;z-index:96;font:600 13px system-ui;color:white}
-  #campaign button{pointer-events:auto;cursor:pointer;background:#102333ed;color:white;border:1px solid #548598;border-radius:5px;padding:9px;font:600 12px system-ui;min-height:36px}
+  #host.atHelm #campaign::before{content:"";position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:min(100%,147vh);aspect-ratio:3;background:url("images/06_props/interiors/launch-helm.png") bottom center/contain no-repeat;pointer-events:none;z-index:-1}
+#host.atHelm #walkerCrosshair{display:none}
+#host.atHelm.cityWalking:not(.shiftDialog) #walkerHud{z-index:97}
+#host.atHelm.shiftDialog #walkerHud{visibility:hidden}
+#host.atHelm #walkerStatus{right:12px}
+#campaign button{pointer-events:auto;cursor:pointer;background:#102333ed;color:white;border:1px solid #548598;border-radius:5px;padding:9px;font:600 12px system-ui;min-height:36px}
   #campaign button:hover{background:#205264}
   #shiftTools{position:absolute;right:2%;top:17%;display:grid;gap:4px}
   #context,#mission{position:absolute;left:50%;transform:translateX(-50%);text-align:center;background:#071825ef}
@@ -1448,6 +1453,9 @@
 
 <script src="js/three.min.js"></script>
 <script src="js/wa01-r01.js"></script>
+<script src="js/wa01-r02.js"></script>
+<script src="js/bay-jobs.js"></script>
+<script src="js/bay.js"></script>
 <script src="js/port.js"></script>
 <script src="js/port-missions.js"></script>
 <script src="js/quay.js"></script>
@@ -1455,6 +1463,10 @@
 <script src="js/rooms.js"></script>
 <script src="js/lobby.js"></script>
 <script src="js/wing.js"></script>
+<script src="js/lines.js"></script>
+<script src="js/soundscape.js"></script>
+<script src="js/crew.js"></script>
+<script src="js/impacts.js"></script>
 <script src="js/employee.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/cascade.js"></script>
@@ -2356,6 +2368,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     const key=path+'|'+cutout;
     if(!faceMats.has(key)){
       const mat=surface(path,0x4b5156,0.82,0.05);
+      mat.userData.glass=/glass|window|storefront/i.test(path);
       if(cutout)mat.alphaTest=0.25;
       faceMats.set(key,mat);
     }
@@ -5137,6 +5150,7 @@ let audioCtx=null, master=null, propulsion=null;
 let audioPageInactive=false;
 
 function audioShutdown(){
+  shiftAudio.stop();
   const oldContext=audioCtx;
   const oldMaster=master;
   const oldPropulsion=propulsion;
@@ -5394,7 +5408,7 @@ startOverlay.addEventListener('click', (e)=>{ if(e.target===startOverlay) beginG
 startOverlay.addEventListener('touchstart', (e)=>{ if(e.target===startOverlay){ e.preventDefault(); beginGameOnce(); } }, {passive:false});
 
 /* ===== Pause / Fullscreen ===== */
-btnPause.onclick=()=>{ if(!started) return; paused=!paused; resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; setHumFreq(); };
+btnPause.onclick=()=>{ if(!started) return; paused=!paused; if(paused){shiftAudio.stop();shift.quiet()} resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; setHumFreq(); };
 btnResume.onclick=()=>{ paused=false; pauseOverlay.style.display='none'; };
 btnRestart.onclick=()=>{
   resetDriveInput();
@@ -6621,6 +6635,8 @@ function updateCity(dt){
     const gaitX=city.walkPos.x;
     const gaitZ=city.walkPos.z;
     if(!city.mapOpen){
+      if(annex?.bay?.afloat)annex.bay.drive(dt,held);
+      else {
       city.yaw+=(Number(held('ArrowLeft'))-Number(held('ArrowRight')))*1.7*dt;
       const forward=new THREE.Vector3(Math.sin(city.yaw),0,Math.cos(city.yaw));
       const right=new THREE.Vector3(-forward.z,0,forward.x);
@@ -6655,6 +6671,7 @@ function updateCity(dt){
           city.walkPos.copy(b);
         }
       }
+    }
     }
     mgeAdvanceGait(Math.hypot(
       city.walkPos.x-gaitX,
@@ -7217,6 +7234,7 @@ function hcpsPreparePlayer(restore){
 }
 function hcpsRenderWorld(){
   if(started&&activeMode.story&&shift.zone){
+    if(!paused&&shift.blocked)shift.converse();
     renderer.render(shift.zone.scene,camera);return;
   }
   setHumFreq();

@@ -34,7 +34,7 @@ const employeeKit=(()=>{
   return {open};
 })();
 
-function lobbyInteraction({k,f,state,say,offer,mark,travel,dialog,speak,save}){
+function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}){
   switch(k){
     case 'production':case 'exit':travel('factory','door');break;
     case 'admin':if(f.badge||f.pass)travel('G','door');else say('Register at the left desk for an employee badge.');break;
@@ -71,7 +71,7 @@ function lobbyInteraction({k,f,state,say,offer,mark,travel,dialog,speak,save}){
     case 'calibrate':
       if(f.calibrated)say('Service unit online. The vehicle inspection report is available at the next station.');
       else if(!f['repair kit'])say('Sensor fault. Retrieve the repair kit at the Q1 parts locker (−95, −98).');
-      else offer('The cradle reports an offline sensor.','Install sensor module',()=>{state.med++;mark('calibrated','Service unit online. Retrieved one emergency kit. Check the vehicle station at 117, −69.')});
+      else offer('The cradle reports an offline sensor.','Install sensor module',()=>{state.med++;sound?.('robot_scan');mark('calibrated','Service unit online. Retrieved one emergency kit. Check the vehicle station at 117, −69.')});
       break;
     case 'vehicleQA':
       if(!f.calibrated)say('Waiting for the calibration report from the robotics cradle at 117, −76.');

@@ -19,6 +19,8 @@ const wingKit=(()=>{
     m.userData.animate=(eye,time,walking=false,talking=false)=>{
       m.rotation.y=Math.atan2(eye.x-m.position.x,eye.z-m.position.z);
       const swing=Math.sin(time*7.2);
+      const gesture=talking?Math.sin(time*6.8):0;
+      const flinch=m.userData.flinch||0;
       for(let i=0;i<pos.count;i++){
         const x=base[i*3],y=base[i*3+1],side=Math.sign(x);
         const leg=Math.max(0,.84-y),arm=Math.abs(x)>.215&&y>.72&&y<1.45;
@@ -26,8 +28,8 @@ const wingKit=(()=>{
         const stride=walking?side*swing:0;
         const lift=leg*.13*Math.max(0,stride);
         const reach=arm?Math.max(0,1.45-y):0;
-        pos.setXYZ(i,x+side*hand+leg*stride*.067,
-          y+(walking?lift:.003*y*Math.sin(time*2))+hand,
+        pos.setXYZ(i,x+side*hand+leg*stride*.067+gesture*.017*Math.max(y-1,0)+flinch*y*.07,
+          y+(walking?lift+.016*Math.abs(swing):.003*y*Math.sin(time*2))+hand+gesture*.02*Math.max(0,y-1.39),
           stride*(leg*.28-reach*.19));
       }
       pos.needsUpdate=true;
@@ -43,6 +45,7 @@ const wingKit=(()=>{
       const key=[path,u,v].join('|');
       if(!textures.has(key)){
         const t=own(new T.Texture());
+        t.userData.glass=/glass|window|office_warm|office_wide/i.test(path);
         pending.push(loader.loadAsync(path).then(src=>{
           t.image=src.image;t.needsUpdate=true;src.dispose();
         }));
@@ -87,7 +90,7 @@ const wingKit=(()=>{
     const fixtures=createFixtureLibrary(T,scene,(file)=>asset('images/06_props/interiors/'+file+'.png'));
     function panel(...args){
       const m=fixtures.panel(...args);own(m.geometry);own(m.material);
-      if(id==='R01'){
+      if(id==='R01'||id==='R02'){
         // Batch identical sheet crops, including their cardinal orientation.
         m.updateMatrix();scene.remove(m);
         if(!batches.has(m.material))batches.set(m.material,new Map());
@@ -135,8 +138,8 @@ const wingKit=(()=>{
       decor={moving:[()=>scene.userData.updateFixtureViews(camera)]};
     }else if(id==='A'){
       decor=buildLobby({T,scene,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad});
-    }else if(id==='R01'){
-      decor=buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad});
+    }else if(id==='R01'||id==='R02'){
+      decor=buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad});
     }else if(id==='W'){
       decor=buildQuay({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids});
       sites.push(decor.control);
@@ -206,7 +209,7 @@ const wingKit=(()=>{
     }
     floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
-    return {scene,sites,people,solids,enemy,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){owned.forEach(o=>o.dispose());scene.clear()}};
+    return {scene,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,titles,rooms};
 })();

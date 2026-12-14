@@ -22,10 +22,29 @@ const shift=(()=>{
         aid:'medical kit',cargo:'cargo manifest',tools:'repair kit'},
       encounters:Object.fromEntries(['B','L'].map(id=>[id,{side:pick(id+':aisle',[-1,1]),hp:id==='B'?2:3}]))};
   }
-  let voiced=true;
+  let voiced=true,voiceClip,talker,spokenAt=0;
+  function quiet(){
+    if(voiceClip){voiceClip.pause();voiceClip=null}
+    window.speechSynthesis?.cancel();
+  }
+  function converse(){
+    if(talker&&zone?.people.includes(talker)){
+      const now=performance.now()*.001;
+      talker.userData.animate(pos(),now,false,now-spokenAt<5);
+    }
+  }
   function speak(who,line){
     note(who+'  /  '+line);until=clock+5;
-    if(!voiced||!window.speechSynthesis||document.hidden)return;
+    if(!voiced||document.hidden)return;
+    quiet();spokenAt=performance.now()*.001;
+    const clip=shiftLines.find(row=>row[2]===line);
+    if(clip){
+      const audio=voiceClip=new Audio('audio/12_dialogue/'+clip[0]+'.wav');
+      audio.volume=.72;audio.play().catch(()=>{if(audio===voiceClip)synthesize(who,line)});
+    }else synthesize(who,line);
+  }
+  function synthesize(who,line){
+    if(!window.speechSynthesis)return;
     const voice=new SpeechSynthesisUtterance(line);voice.lang='en-US';voice.rate=.99;
     voice.pitch=who==='Luis'?.88:1.04;voice.volume=.8;
     // Only use a local voice. Subtitles remain available on devices without one.
@@ -34,17 +53,7 @@ const shift=(()=>{
     voice.voice=local[who==='Luis'?0:Math.min(local.length-1,1)];
     speechSynthesis.cancel();speechSynthesis.speak(voice);
   }
-  const samples=new Map();
-  function sound(name){
-    if(!audioCtx||audioCtx.state!=='running'||!master)return;
-    const ctx=audioCtx;
-    if(!samples.has(name))samples.set(name,fetch('audio/'+(name==='harbor_water_swell'?'09_environment/':'06_machinery/')+name+'.wav').then(r=>r.arrayBuffer()).then(b=>ctx.decodeAudioData(b)).catch(()=>null));
-    samples.get(name).then(buffer=>{
-      if(!buffer||ctx!==audioCtx||paused)return;
-      const src=ctx.createBufferSource(),gain=ctx.createGain();src.buffer=buffer;
-      gain.gain.value=.46;src.connect(gain).connect(master);src.start();
-    });
-  }
+  function sound(name,volume){shiftAudio.play(name,volume)}
   function install(part,solid,sign,label,dark,steel,yellow,cool,cargoUnit,worn,wallFace,brand,fixtures){
     const box=(id,x,y,z,w,h,d,m)=>{solid(id,x,z,w,d);part(x,y,z,w,h,d,m)};
     // A short airlock at the eastern perimeter, inside the original bounds.
@@ -114,17 +123,21 @@ const shift=(()=>{
     canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0&&current()&&state.flags.equipped)command('pulse')});
   }
   function reset(){
+    quiet();shiftAudio.stop();talker=null;
     generation++;busy=false;zone?.dispose();zone=null;clock=until=0;
+    shiftImpacts.mount(scene);
     state=campaign(crypto.getRandomValues(new Uint32Array(1))[0]);
     window.speechSynthesis?.cancel();window.speechSynthesis?.getVoices();
     modal.classList.remove('cabin');worker=factoryActors.find(a=>a.kind==='human').mesh;
     close();sync();
   }
   function sync(){
-    const away=!!zone;
+    const away=!!zone,afloat=!!zone?.bay?.afloat;
+    cityHost.classList.toggle('atHelm',afloat);
+    document.querySelector('[data-walk="ShiftLeft"]').textContent=afloat?'FAST':'RUN';
     cityHost.classList.toggle('inWing',away);
     el('shift').hidden=away;prompt.hidden=true;
-    for(const b of tools.children)b.hidden=b.dataset.act!=='journal'&&!state.flags.emitter;
+    for(const b of tools.children)b.hidden=b.dataset.act!=='journal'&&(!state.flags.emitter||afloat);
     el('walkerStatus').querySelector('strong').textContent=state.flags.equipped?'PHOTON  '+state.charge+' / '+state.cells:'ON FOOT / UNARMED';
     status.textContent='';
   }
@@ -133,9 +146,9 @@ const shift=(()=>{
     catch{note('Storage unavailable • current session only')}
   }
   function note(text){feedback=text;until=clock+3}
-  function close(){modal.hidden=true;modal.replaceChildren();resetDriveInput()}
+  function close(){cityHost.classList.remove('shiftDialog');modal.hidden=true;modal.replaceChildren();resetDriveInput()}
   function dialog(title,line,choices=[],lock=false){
-    close();prompt.hidden=true;modal.hidden=false;
+    close();cityHost.classList.add('shiftDialog');prompt.hidden=true;modal.hidden=false;
     const h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=line;modal.append(h,p);
     if(!lock)choices.push(['Back',close]);
     for(const [text,fn] of choices){
@@ -146,15 +159,16 @@ const shift=(()=>{
     pos().set(x,0,z);city.yaw=yaw;city.pitch=0;mgeResetGait();updateCityCamera();sync();
   }
   async function travel(id,core,restore=null){
-    if(busy||id!=='WC'&&id!=='R01'&&id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
+    if(busy||id!=='R02'&&id!=='WC'&&id!=='R01'&&id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
+    shiftAudio.stop();talker=null;
     busy=true;const ticket=++generation;
     const target=restore?.state||state;
     prompt.hidden=true;
     if(['return','done'].includes(restore?.story?.phase??cascade.snapshot().phase))target.flags.breach=true;
-    const name=id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
+    const name=id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     modal.classList.toggle('cabin',core!=='door');
     dialog(core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift','Doors closed   /   Preparing '+name,[],true);
-    cascade.cue(360);sound('service_elevator_start');
+    cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':core==='door'?'terminal_power_on':'service_elevator_start');
     let next,timer;
     try{
       if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{},target.flags);
@@ -163,17 +177,20 @@ const shift=(()=>{
       if(restore){cascade.restore(restore.story);state=target;state.cool=0}
       if(target.encounters[id])target.encounters[id].next=0;
       zone?.dispose();zone=next||null;state.floor=id;
+      shiftImpacts.mount(zone?.scene||scene,state.damage?.[id]);
       if(!zone){const p=restore?.position||(core==='north'?[60,-115,0]:[116,-55,-Math.PI/2]);enter(...p)}
       else if(restore?.position)enter(...restore.position);
       else if(id==='WC')enter(0,1.9,Math.PI);
       else if(id==='A')enter(...(core==='wash'?[6,9,Math.PI]:core==='P'?[-11,9,Math.PI]:[0,8.7,Math.PI]));
+      else if(id==='R02'){state.flags.island=0;enter(185,400,Math.atan2(305,-125))}
       else if(core==='boat'&&id==='W')enter(12,-15,Math.PI);
       else if(core==='boat'&&id==='R01')enter(532,240,Math.PI/2);
       else if(id==='R01')enter(120,456,Math.PI);
       else if(id==='W')enter(0,18,Math.PI);
       else if(core==='door'&&id==='G')enter(-12.6,.2,2.35);
       else enter(core==='P'?13:-13,0,core==='P'?-Math.PI/2:Math.PI/2);
-      close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
+      if(core==='P'||core==='F')sound('freight_elevator_door');
+      close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01'||id==='R02')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
     }catch(error){
       next?.dispose();console.error(error);
       if(ticket===generation)dialog('Doors reopened','Unable to load '+name+'. Your previous floor is still available.');
@@ -184,10 +201,12 @@ const shift=(()=>{
     return !zone.solids.some(o=>segmentHitsObstacle(a,b,o,pad));
   }
   function nearest(){
+    if(zone?.bay?.afloat)return zone.bay.near();
     let best=null,r=2.55;
     if(!zone){factoryByKey.tech.x=worker.position.x;factoryByKey.tech.z=worker.position.z}
     for(const site of zone?.sites||factorySites){
       const d=distance(site);
+      if(site.key==='shelter'&&state.flags.evacuated)continue;
       if(site.key==='injured'&&state.flags.aided)continue;
       if(d>=r||site.key==='tech'&&['choice','tools'].includes(cascade.snapshot().phase))continue;
       const t=Math.max(0,1-.65/d),p=pos(),end={x:p.x+(site.x-p.x)*t,z:p.z+(site.z-p.z)*t};
@@ -198,10 +217,12 @@ const shift=(()=>{
   }
   function objective(){
     const f=state.flags;
+    if(zone?.bay)return bayGuide(zone,f,pos()).text;
     if(state.floor==='WC')return 'Return through the rear door';
     if(state.floor==='A')return !f.badge&&!f.pass?'Register at reception  /  Left desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  Right desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  Rear left';
     if(state.floor==='R01')return portObjective(zone,f,pos()).text;
     if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
+    if(state.floor==='B'&&f.escort)return 'Escort mechanic to east passenger lift';
     if(!f.pass)return '01  /  Ask reception for access';
     if(!f.pump&&!f.bypass)return 'B1  /  Clear pump fault';
     if(!f.power)return 'B1  /  Find regulator and restart UPS';
@@ -214,14 +235,16 @@ const shift=(()=>{
     if(!current()||busy||!modal.hidden)return true;
     const site=nearest();if(!site)return !!zone;
     const {key:k,name}=site,f=state.flags;
+    talker=zone?.people.find(m=>m.userData.route?.key===k);spokenAt=performance.now()*.001;
     const say=line=>dialog(name,line);
-    const mark=(key,line)=>{f[key]=true;save();say(line)};
+    const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;save();say(line)};
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
-    if(lobbyInteraction({k,f,state,say,offer,mark,travel,dialog,speak,save}))return true;
+    if(zone?.bay){bayUse({k,f,state,zone,dialog,say,offer,speak,enter,save,travel,sound});return true}
+    if(lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}))return true;
     if(state.floor==='R01'){
       if(k==='G01'){travel('factory','north');return true}
       if(k==='G04'){
-        if(f.pilot||f['I-M2']===3)offer('A launch is ready to cross the harbor.','Board for North Quay',()=>travel('W','boat'));
+        if(f.pilot||f['I-M2']===3)dialog('Harbor launch','Take the helm or use the local crossing.',[['Pilot the bay',()=>travel('R02','boat')],['Board for North Quay',()=>travel('W','boat')]]);
         else say('Launch suspended. Complete Clear the dock in the Journal to open this crossing.');
         return true;
       }
@@ -242,6 +265,7 @@ const shift=(()=>{
     if(k==='north'||k==='inland'){
       if(k==='north'&&!['return','done'].includes(cascade.snapshot().phase))say('Reset the Q1 rover before leaving the plant.');
       else if(k==='north')dialog('Gate 01  /  Waterfront','Choose a district. Both routes return to the factory.',[
+        ['Bay patrol • Pilot launch',()=>travel('R02','boat')],
         ['Industrial park • WA-01',()=>travel('R01','north')],
         ['North Quay • relief shipment',()=>travel('W','north')]
       ]);
@@ -260,7 +284,7 @@ const shift=(()=>{
       else if(f.sent)say(f.delivered?'Shipment delivered.':'Delivery in progress. Keep the lane clear.');
       else mark('sent','Cargo assigned. Step clear of the yellow lane.');
     }else if(k==='pilot'){
-      if(f.pilot||(!f.delivered&&f['I-M2']===3))offer('The east jetty is clear.','Board for Industrial park',()=>travel('R01','boat'));
+      if(f.pilot||(!f.delivered&&f['I-M2']===3))dialog('Harbor launch','Choose a route.',[['Pilot the bay',()=>travel('R02','boat')],['Board for Industrial park',()=>travel('R01','boat')]]);
       else if(f.delivered)mark('pilot',f.signal?'We received your network signal. Relief cargo secured. Speak to me again to board.':'Cargo secured. Speak to me again to board the harbor launch.');
       else say('Dispatch needs the relief cargo first. Check in with the supervisor at Gate 01.');
     }else if(k==='wing'||k==='back'){travel('A','door');return true}
@@ -286,9 +310,14 @@ const shift=(()=>{
       else if(!f.regulator)say('Search thermal, ventilation or mechanical for a regulator.');
       else {f.pump=true;mark('power','Backup online. Research systems restored.')}
     }else if(k==='shelter'){
-      if(f.safe)say('I got the evacuation signal. Thanks for coming back.');
+      if(f.escort)say('Lead me to the passenger lift at the east end of the corridor.');
+      else if(f.safe)say('I got the evacuation signal. Thanks for coming back.');
       else if(!state.med)say('I need a medical kit from the staff lounge.');
-      else offer('A mechanic needs help.','Give medical kit',()=>{state.med--;state.cells+=3;mark('safe','Mechanic safe. Three spare photon cells recovered.')});
+      else offer('A mechanic needs help.','Give medical kit',()=>{
+        state.med--;state.cells+=3;f.escort=true;
+        speak('Mechanic','I can walk. Lead me to the passenger lift.');
+        mark('safe','Mechanic treated. Lead him to the passenger lift for evacuation.');
+      });
     }else if(k==='scientist'){
       const line=f.power?'I released the prototype lock. Find a signal trace and bring both to communications.':'Research systems are offline. Restore backup power on B1.';
       speak('Dr. Lin',line);if(f.power)mark('science',line);else say(line);
@@ -311,10 +340,16 @@ const shift=(()=>{
     const f=state.flags;
     if(cmd==='journal'){
       let last;try{last=JSON.parse(localStorage.getItem(saveKey))}catch{}
-      const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)window.speechSynthesis?.cancel();else speak('Luis','Radio check.')}],['Save checkpoint',()=>{note('Checkpoint saved');save()}]];
+      const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)quiet();else speak('Luis','Radio check.')}],['Save checkpoint',()=>{note('Checkpoint saved');save()}]];
+      choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
       choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
       if(last?.state&&last.story)choices.push(['Resume '+last.state.seed,()=>travel(last.state.floor,'door',last)]);
       if(state.med&&state.hp<100)choices.push(['Use medical kit',()=>{state.hp=Math.min(100,state.hp+55);state.med--;save()}]);
+      if(zone?.bay){
+        const line=(f.beacon?'Beacon lit':'Restore the beacon')+'  /  '+(f.landed?'Passenger ashore':f.rescued?'Passenger aboard':f.salvage?'Find Nina':'Recover drifting cargo');
+        dialog('R02  /  Bay and islands',line+'\nW/S throttle • A/D turn • E dock or board • Return west for factory connections.',choices);
+        modal.insertBefore(bayChart(zone,f,pos()),modal.children[2]);return;
+      }
       if(state.floor==='R01'){
         const task=portTask(f);
         for(const [i,m] of portPlan.missions.entries()){
@@ -324,7 +359,7 @@ const shift=(()=>{
         modal.insertBefore(portMap(zone,f,pos()),modal.children[2]);return;
       }
       dialog('Shift '+state.seed+'   /   '+state.hp+' HP',objective()+'\nLobby 118, −55  •  Q2 robotics 117, −76\nQ1 workshop −94, −90  •  Q4 bay 04 at 108, 104\nNorth Exit at 60, −118 leads to the waterfront.\n'+Object.keys(f).join(' · ')+'\nMedical kits '+state.med,choices);
-    }else if(f.emitter){
+    }else if(f.emitter&&!zone?.bay?.afloat){
       const enemy=zone?.enemy,enc=state.encounters[state.floor];
       if(cmd==='equip'){f.equipped=!f.equipped;sync()}
       if(!f.equipped)return;
@@ -338,24 +373,25 @@ const shift=(()=>{
         const aim=new THREE.Vector3();camera.getWorldDirection(aim);
         const ray=new THREE.Ray(camera.position,aim);
         if(enemy&&enc.hp&&clear(pos(),enemy.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(enemy.position.clone().setY(y))<.49)){
+          enemy.userData.flinch=1;sound('metal_debris',.31);
           enc.hp--;enc.next=clock+1.45;enemy.visible=!!enc.hp;
           enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':'Aisle clear');
           if(!enc.hp)state.cells+=3;
-        }else note('Pulse discharged');
+        }else note(shiftImpacts.hit(ray,state,sound)||'Pulse discharged');
         save();
       }
     }
   }
   function tick(dt){
-    if(!current()){prompt.hidden=true;if(!zone)worker.userData.animate(camera.position,clock);return}
+    if(!current()){shiftAudio.stop();prompt.hidden=true;if(!zone)worker.userData.animate(camera.position,clock);return}
     if(!modal.hidden)return;
-    clock+=dt;
+    clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
     prompt.hidden=!site;
     if(site)cityText(prompt,'E  /  '+site.name);
     if(!zone){
       if(!state.flags.breach&&['return','done'].includes(cascade.snapshot().phase)){
-        state.flags.breach=true;save();cascade.cue(214);
+        state.flags.breach=true;save();cascade.cue(214);sound('vehicle_collision_metal');sound('glass_panel_break');
         speak('Security','A truck hit the public entrance. We have injured staff. Get to the Q2 lobby.');
       }
       worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);
@@ -364,14 +400,12 @@ const shift=(()=>{
       let moving=false;
       if(enemy){
         enemy.visible=e.hp>0;
-        const p=enemy.position,d=distance(p);
-        if(enemy.visible&&d<12&&clear(p,pos(),.03)){
-          if(!e.next){e.next=clock+4.5;note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Find cover or return to Security on 01')}
+        const chase=enemy.visible&&pursue(zone,pos(),clock,dt,clear,speak,note);
+        moving=!!chase.walking;
+        enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
+        if(chase.visible){
+          if(!e.next){e.next=clock+4.5;sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Find cover or return to Security on 01')}
           enemy.material.color.lerp(new THREE.Color(0xffffff),Math.min(1,dt*5));
-          if(d>2.1){
-            const to=p.clone().lerp(pos(),dt*1.42/d);
-            if(clear(p,to,.29)){p.copy(to);moving=true}
-          }
           if(clock>=e.next){
             e.next=clock+2.6;state.hp=Math.max(0,state.hp-Math.round((state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
             if(!state.hp)dialog('Knocked out • 0 HP','The intruder caught you. Recover at the passenger lift with full health and keep your progress. '+(state.flags.emitter?'Use Pulse or move out of sight.':'Get a photon emitter from Security on 01.'),[['Recover',()=>{state.hp=100;state.charge=3;travel(state.floor,'P')}]],true);
@@ -382,7 +416,14 @@ const shift=(()=>{
       for(const m of zone.people){
         const route=m.userData.route,talking=route&&route.key===site?.key;
         let walking=m===enemy&&moving||m.userData.evacuating;
-        if(route&&!talking){
+        if(route?.key==='shelter'&&state.flags.escort){
+          walking=crewStep(zone,m,pos(),3.3,dt,clock,clear,1.36);
+          if(distance(m.position,{x:15.4,z:0})<3.7&&distance({x:15.4,z:0})<3){
+            state.flags.escort=false;state.flags.evacuated=true;
+            state.med++;sound('freight_elevator_door');speak('Mechanic','Thanks. I can get upstairs from here.');save();
+          }
+        }else if(route?.key==='shelter'&&state.flags.evacuated){m.visible=false;continue}
+        else if(route&&!talking){
           const target=route.x+route.span*Math.sin(clock*.87+route.z);
           const dx=THREE.MathUtils.clamp(target-m.position.x,-dt*.86,dt*.86);
           m.position.x+=dx;walking=Math.abs(dx)>dt*.13;
@@ -390,8 +431,9 @@ const shift=(()=>{
         m.userData.animate(pos(),clock,walking,talking);
       }
       renderer.toneMappingExposure=state.floor==='B'&&!state.flags.power?.79:1.14;
-      cityText(el('citySector'),state.floor==='R01'?'R01  /  Industrial park':state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
-      cityText(el('walkerRange'),state.floor==='R01'?'I  /  Map and jobs':state.hp+' HP  •  '+state.med+' KIT');
+      if(zone.bay?.afloat)cityText(el('walkerStatus').querySelector('strong'),'LAUNCH  /  '+Math.round(zone.bay.speed*1.944)+' KT');
+      cityText(el('citySector'),zone.bay?'R02  /  Bay and islands':state.floor==='R01'?'R01  /  Industrial park':state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
+      cityText(el('walkerRange'),zone.bay?.afloat?'W/S throttle • A/D steer • I chart':state.floor==='R01'?'I  /  Map and jobs':state.hp+' HP  •  '+state.med+' KIT');
     }
     let message='';
     if(zone)message=objective();
@@ -402,5 +444,5 @@ const shift=(()=>{
     }
     cityText(status,clock<until?feedback:message);
   }
-  return {install,reset,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
+  return {install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
 })();
