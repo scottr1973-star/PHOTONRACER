@@ -136,7 +136,7 @@ const cascade=(()=>{
     if(!n)return;
     if(!action.hidden)cityText(action,(n.id==='ship'?'F':'E')+'  /  '+n.s.name);
     const angle=Math.atan2(n.dx,n.dz)-city.yaw;
-    const arrow=['↑','↖','←','↙','↓','↘','→','↗'][(Math.round(angle*4/Math.PI)+8)%8];
+    const arrow=['↑','↖','←','↙','↓','↘','→','↗'][((Math.round(angle*4/Math.PI)%8)+8)%8];
     cityText(guide,city.walking?arrow+'  '+n.s.name+'  ·  '+Math.ceil(n.d)+' u':'Stop and exit to interact');
   }
   function drawMap(ctx,X,Z){

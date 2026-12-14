@@ -1434,6 +1434,7 @@
 <script src="js/cascade.js"></script>
 <script src="js/foundry.js"></script>
 <script src="js/fixtures.js"></script>
+<script src="js/propulsion.js"></script>
 <script>
 /* ===== Crash surface ===== */
 window.addEventListener('error', e=>{
@@ -4111,7 +4112,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
         renderer.setRenderTarget(m.target);
         renderer.setScissorTest(false);
-        factoryView.reflectPlayer(camera,virtual);
+        factoryView.reflectPlayer(camera,virtual,m);
         renderer.render(scene,virtual);
 
         if(m.glassMat.map!==m.target.texture){
@@ -5054,135 +5055,113 @@ player.ship.visible=false;
 
 /* ===== Audio and Application Lifecycle ===== */
 
-let audioCtx=null, master=null, humP=null, humAI=null;
+let audioCtx=null, master=null, propulsion=null;
 let audioPageInactive=false;
 
 function audioShutdown(){
   const oldContext=audioCtx;
   const oldMaster=master;
-  const oldPlayerMotor=humP;
-  const oldOpponentMotor=humAI;
+  const oldPropulsion=propulsion;
 
   audioCtx=null;
   master=null;
-  humP=null;
-  humAI=null;
+  propulsion=null;
 
   if(oldMaster){
     try{
-      oldMaster.gain.cancelScheduledValues(
-        oldContext.currentTime
-      );
-
-      oldMaster.gain.setValueAtTime(
-        0,oldContext.currentTime
-      );
+      oldMaster.gain.cancelScheduledValues(oldContext.currentTime);
+      oldMaster.gain.setValueAtTime(0,oldContext.currentTime);
     }catch(e){}
-
-    try{
-      oldMaster.disconnect();
-    }catch(e){}
+    try{oldMaster.disconnect();}catch(e){}
   }
 
-  if(oldPlayerMotor){
-    try{oldPlayerMotor.stop();}catch(e){}
-    try{oldPlayerMotor.disconnect();}catch(e){}
+  if(oldPropulsion){
+    try{oldPropulsion.dispose();}catch(e){}
   }
 
-  if(oldOpponentMotor){
-    try{oldOpponentMotor.stop();}catch(e){}
-    try{oldOpponentMotor.disconnect();}catch(e){}
-  }
-
-  if(oldContext && oldContext.state!=='closed'){
-    try{
-      oldContext.close().catch(()=>{});
-    }catch(e){}
+  if(oldContext&&oldContext.state!=='closed'){
+    try{oldContext.close().catch(()=>{});}catch(e){}
   }
 }
 
 function audioStart(){
-  if(document.hidden || audioPageInactive) return;
+  if(document.hidden||audioPageInactive)return;
 
-  if(audioCtx && audioCtx.state==='closed'){
-    audioShutdown();
-  }
+  if(audioCtx&&audioCtx.state==='closed')audioShutdown();
 
   if(audioCtx){
     if(audioCtx.state!=='running'){
-      try{
-        audioCtx.resume().catch(()=>{});
-      }catch(e){}
+      try{audioCtx.resume().catch(()=>{});}catch(e){}
     }
-
     return;
   }
 
   try{
-    const AudioEngine=
-      window.AudioContext || window.webkitAudioContext;
+    const Engine=window.AudioContext||window.webkitAudioContext;
+    if(!Engine)return;
 
-    if(!AudioEngine) return;
-
-    audioCtx=new AudioEngine();
-
+    audioCtx=new Engine();
     master=audioCtx.createGain();
-    master.gain.value=0.55;
+    master.gain.value=.55;
     master.connect(audioCtx.destination);
 
-    humP=audioCtx.createOscillator();
-    humP.type='sawtooth';
-
-    humP.frequency.value=
-      110+player.speed*player.boost*2.6;
-
-    const hP=audioCtx.createGain();
-    hP.gain.value=0.06;
-
-    humP.connect(hP).connect(master);
-    humP.start();
-
-    humAI=audioCtx.createOscillator();
-    humAI.type='sawtooth';
-
-    humAI.frequency.value=
-      100+ai.speed*ai.boost*2.2;
-
-    const hA=audioCtx.createGain();
-    hA.gain.value=0.035;
-
-    humAI.connect(hA).connect(master);
-    humAI.start();
+    propulsion=createPhotonPropulsion(audioCtx,master);
 
     if(audioCtx.state!=='running'){
       audioCtx.resume().catch(()=>{});
     }
-
   }catch(e){
+    console.warn('MGE-R02 audio startup failed',e);
     audioShutdown();
   }
 }
 
 function setHumFreq(){
-  if(!audioCtx || document.hidden ||
-     audioPageInactive || audioCtx.state!=='running'){
+  if(!audioCtx||!propulsion||document.hidden||
+     audioPageInactive||audioCtx.state!=='running')return;
+
+  const enabled=started&&!paused&&
+    (activeMode.city||roundState==='playing');
+
+  if(!enabled){
+    propulsion.update(false,[]);
     return;
   }
 
-  const fP=110+player.speed*player.boost*2.6;
-  const fA=100+ai.speed*ai.boost*2.2;
+  const walking=activeMode.city&&city.walking;
 
-  if(humP){
-    humP.frequency.setTargetAtTime(
-      fP,audioCtx.currentTime,0.05
-    );
+  camera.updateMatrixWorld();
+
+  const rightX=camera.matrixWorld.elements[0];
+  const rightZ=camera.matrixWorld.elements[2];
+
+  function state(ship,own){
+    const onboard=own&&!walking;
+    const parked=activeMode.city&&own&&walking;
+
+    const dx=ship.pos.x-camera.position.x;
+    const dz=ship.pos.z-camera.position.z;
+    const distance=Math.hypot(dx,dz);
+
+    return {
+      active:ship.alive!==false&&
+        (onboard||ship.ship.visible),
+      speed:parked?0:Math.max(0,ship.speed*ship.boost),
+      boost:parked?0:THREE.MathUtils.clamp(
+        (ship.boost-1)/.8,0,1
+      ),
+      volume:onboard?.82:.62/(1+(distance/13)**2),
+      pan:onboard?0:THREE.MathUtils.clamp(
+        (dx*rightX+dz*rightZ)/Math.max(distance,1),
+        -1,1
+      )*.85
+    };
   }
 
-  if(humAI){
-    humAI.frequency.setTargetAtTime(
-      fA,audioCtx.currentTime,0.05
-    );
-  }
+  propulsion.update(true,[
+    state(player,true),
+    state(ai,false)
+  ]);
 }
 
 function sfxCollision(){
@@ -5337,7 +5316,7 @@ startOverlay.addEventListener('click', (e)=>{ if(e.target===startOverlay) beginG
 startOverlay.addEventListener('touchstart', (e)=>{ if(e.target===startOverlay){ e.preventDefault(); beginGameOnce(); } }, {passive:false});
 
 /* ===== Pause / Fullscreen ===== */
-btnPause.onclick=()=>{ if(!started) return; paused=!paused; resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; };
+btnPause.onclick=()=>{ if(!started) return; paused=!paused; resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; setHumFreq(); };
 btnResume.onclick=()=>{ paused=false; pauseOverlay.style.display='none'; };
 btnRestart.onclick=()=>{
   resetDriveInput();
@@ -6185,7 +6164,6 @@ function updateClassic(dt){
 
       cameraDirector.update();
       updateShipVisual(ai);
-      setHumFreq();
 
       if(endRound){
         roundState='over';
@@ -6646,7 +6624,7 @@ function updateCity(dt){
   }
   updateFactoryActors(dt);
   if(activeMode.story)cascade.update(dt);
-  updateCityCamera();citySyncHud();setHumFreq();
+  updateCityCamera();citySyncHud();
 }
 
 /* ===== Game-mode registry ===== */
@@ -7149,6 +7127,7 @@ function hcpsPreparePlayer(restore){
   for(const child of player.ship.children){restore.push([child,child.visible]);child.visible=child===hcpsSprite||(!walking&&exhausts.includes(child)&&child.visible);}
 }
 function hcpsRenderWorld(){
+  setHumFreq();
   const restore=[];
   const autoStats=renderer.info.autoReset;
   try{

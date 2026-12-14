@@ -31,19 +31,19 @@ function createFoundry(T,root,renderer,scene){
         vec2 coords=.5+.5*mgeClip.xy/mgeClip.w;
         vec2 ripple=vec2(normal.x,normal.y)*.018;
         vec2 screen=coords+ripple;
-        float spread=.002+factoryRough*.004;
+        float spread=.005+factoryRough*.008;
         vec3 mirror=texture2D(mgeMirror,screen).rgb*.4
-          +texture2D(mgeMirror,screen+vec2(.001,spread)).rgb*.3
-          +texture2D(mgeMirror,screen-vec2(.001,spread)).rgb*.3;
+          +texture2D(mgeMirror,screen+vec2(spread*.55,spread)).rgb*.3
+          +texture2D(mgeMirror,screen-vec2(spread*.55,spread)).rgb*.3;
         float fresnel=pow(1.-clamp(factoryReflectRay.y,0.,1.),3.);
-        float shine=(.22+.54*fresnel)*(1.-.48*factoryRough);
+        float shine=(.06+.22*fresnel)*(1.-.65*factoryRough);
         outgoingLight*=vec3(.36,.47,.58)*(.22+footprint*1.48);
         outgoingLight+=footprint*vec3(.045,.065,.085);
         outgoingLight=mix(outgoingLight,mirror*(.58+.42*mgePower),shine);
-        outgoingLight+=factoryLightColor*factoryReflection*mgePower*.62;
+        outgoingLight+=factoryLightColor*factoryReflection*mgePower*.42;
         `);
     };
-    mat.customProgramCacheKey=()=> 'mge-floor-2';
+    mat.customProgramCacheKey=()=> 'mge-floor-r01';
   }
 
   // Repeated steel framing, monitor graphics and backlit clerestory tiles.
@@ -398,6 +398,32 @@ function createFoundry(T,root,renderer,scene){
       root.add(figure);return figure;
     }
     portrait=character(0);guard=character(1);guard.position.set(-40,-.085,-55);
+    // MGE-R01: mirror-only hybrid character framing.
+    // Preserve the physical environmental reflection.
+    const portraitFrame=new T.Vector4(0,-.9,.5,1.8);
+    portrait.userData.mirrorFrame=portraitFrame;
+    portrait.frustumCulled=false;
+
+    portrait.material.onBeforeCompile=shader=>{
+      shader.uniforms.mgePortraitFrame={
+        value:portraitFrame
+      };
+
+      shader.vertexShader=
+        'uniform vec4 mgePortraitFrame;\n'+
+        shader.vertexShader.replace(
+          '#include <project_vertex>',
+          `#include <project_vertex>
+            gl_Position.xy=(
+              mgePortraitFrame.xy+
+              position.xy*mgePortraitFrame.zw
+            )*gl_Position.w;
+          `
+        );
+    };
+
+    portrait.material.customProgramCacheKey=
+      ()=> 'mge-mirror-portrait-r01';
     guardEcho=guard.clone();glass.add(guardEcho);
   }
 
@@ -418,13 +444,40 @@ function createFoundry(T,root,renderer,scene){
     }
     uv.needsUpdate=true;
   }
-  function reflectPlayer(camera,virtual){
+  function reflectPlayer(camera,virtual,mirror){
     root.userData.updateFixtureViews(virtual);
     const body=portrait;
     body.visible=guard.visible;
     body.position.copy(camera.position);body.position.y=-.035;
     camera.getWorldDirection(forward);
     faceObserver(body,virtual.position,Math.atan2(forward.x,forward.z));
+    // Smaller full-body image at distance.
+    // Larger upper-body image during approach.
+    const distance=Math.max(
+      .30,camera.position.x-mirror.x
+    );
+
+    const coverage=T.MathUtils.clamp(
+      .58+2.0/distance,.82,2.25
+    );
+
+    const imageHeight=2*coverage;
+
+    const imageWidth=imageHeight*
+      (mirror.height/mirror.width)*
+      (body.scale.x/body.scale.y);
+
+    const centerX=
+      2*(camera.position.z-mirror.z)/mirror.width;
+
+    const headTop=.88;
+
+    body.userData.mirrorFrame.set(
+      centerX,
+      headTop-imageHeight,
+      imageWidth,
+      imageHeight
+    );
     // Reflect only the enclosed room and the short approach behind it.
     for(const {mesh,records} of batches){
       let count=0;
