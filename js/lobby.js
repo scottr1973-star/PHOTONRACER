@@ -47,6 +47,7 @@ function buildLobby({T,scene,part,asset,own,surface,glow,photo,metal,dark,white,
     label(s<0?'Reception  /  Check in':'Security  /  Assistance',x,3.6,-5.86,4.9);
     const k=s<0?'welcome':'watch';
     const npc=actor(s<0?1:0,x,-4.54);
+    npc.userData.stress=breach?(s<0?1:.55):0;
     npc.userData.route={key:k,x,z:-4.54,span:.48};
     site(k,s<0?'Register at reception':'Speak to Security',x,-2.73);
     panel('trees',s*8.98,.02,-2.92,1.85);
@@ -113,12 +114,14 @@ function buildLobby({T,scene,part,asset,own,surface,glow,photo,metal,dark,white,
     let t=0;moving.push(dt=>{t+=dt;alert.intensity=34+22*Math.sin(t*3)});
     site('entry','Inspect damaged truck',0,-8.32);
     const injured=actor(2,2.32,-5.54);
-    injured.rotation.z=.085;
+    injured.userData.injured=true;injured.userData.stress=1;
+    injured.userData.key='injured';
     moving.push(dt=>{
       if(!flags.aided)return;
+      injured.userData.relief=.58;injured.userData.injured=false;injured.userData.stress=.38;
       injured.userData.evacuating=true;
       injured.rotation.z=0;
-      injured.position.x=Math.min(7.8,injured.position.x+dt*1.2);
+      injured.position.x=Math.min(7.8,injured.position.x+dt*(.94+.28*Math.sin(t*5)));
       injured.position.z=-5.54;
       injured.visible=injured.position.x<7.8;
     });

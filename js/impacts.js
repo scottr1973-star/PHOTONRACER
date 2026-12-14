@@ -61,7 +61,7 @@ const shiftImpacts=(()=>{
     root.updateMatrixWorld(true);
     const caster=new T.Raycaster(ray.origin,ray.direction,.08,55);
     const hits=caster.intersectObjects(root.children.filter(o=>o!==group),true);
-    const target=hits.find(({object:o})=>o.visible&&o.isMesh&&!o.userData.animate&&o.material.depthWrite!==false&&o.material.side!==T.BackSide);
+    const target=hits.find(({object:o})=>o.visible&&o.isMesh&&!o.userData.avatar&&!o.userData.animate&&o.material.depthWrite!==false&&o.material.side!==T.BackSide);
     if(!target?.face)return false;
     const {object,point,face,instanceId}=target;
     const world=object.matrixWorld.clone();
@@ -90,5 +90,14 @@ const shiftImpacts=(()=>{
       if(elapsed>.78||m.position.y<0)m.visible=false;
     }
   }
-  return {mount,hit,tick};
+  let red;
+  function wound(point){
+    red??=new T.MeshBasicMaterial({color:0x902128});
+    elapsed=0;
+    for(const {m,v} of particles){
+      m.visible=true;m.material=red;m.position.copy(point);m.position.y+=1.16;
+      m.scale.set(.34,.52,.25);v.set(Math.random()*2-1,Math.random(),Math.random()*2-1);
+    }
+  }
+  return {mount,hit,tick,wound};
 })();

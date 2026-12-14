@@ -28,9 +28,9 @@ const shift=(()=>{
     window.speechSynthesis?.cancel();
   }
   function converse(){
-    if(talker&&zone?.people.includes(talker)){
-      const now=performance.now()*.001;
-      talker.userData.animate(pos(),now,false,now-spokenAt<5);
+    if(talker&&(zone?.people.includes(talker)||!zone)){
+      const elapsed=performance.now()*.001-spokenAt;
+      talker.userData.animate(pos(),clock+elapsed,false,elapsed<4.5);
     }
   }
   function speak(who,line){
@@ -111,13 +111,13 @@ const shift=(()=>{
     }
     if(ui)return;
     ui=document.createElement('div');ui.id='campaign';
-    ui.innerHTML='<div id="shiftTools"><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
+    ui.innerHTML='<img id="fieldEmitter" src="images/06_props/interiors/field-emitter.png" alt=""><div id="shiftTools"><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
     cityHost.append(ui);modal=el('dialogue');prompt=el('context');status=el('mission');tools=el('shiftTools');
     prompt.onclick=use;
     tools.onclick=e=>command(e.target.dataset.act);
     window.addEventListener('keydown',e=>{
       if(!current()||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
-      const cmd={KeyI:'journal',KeyH:'equip',KeyR:'reload',Space:'pulse',Escape:'close'}[e.code];
+      const cmd={KeyV:"view",KeyI:'journal',KeyH:'equip',KeyR:'reload',Space:'pulse',Escape:'close'}[e.code];
       if(cmd){e.preventDefault();e.stopImmediatePropagation();command(cmd)}
     },true);
     canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0&&current()&&state.flags.equipped)command('pulse')});
@@ -129,7 +129,7 @@ const shift=(()=>{
     state=campaign(crypto.getRandomValues(new Uint32Array(1))[0]);
     window.speechSynthesis?.cancel();window.speechSynthesis?.getVoices();
     modal.classList.remove('cabin');worker=factoryActors.find(a=>a.kind==='human').mesh;
-    close();sync();
+    factoryView.hideBody();supplyExchange.init(state);close();sync();
   }
   function sync(){
     const away=!!zone,afloat=!!zone?.bay?.afloat;
@@ -137,19 +137,56 @@ const shift=(()=>{
     document.querySelector('[data-walk="ShiftLeft"]').textContent=afloat?'FAST':'RUN';
     cityHost.classList.toggle('inWing',away);
     el('shift').hidden=away;prompt.hidden=true;
-    for(const b of tools.children)b.hidden=b.dataset.act!=='journal'&&(!state.flags.emitter||afloat);
+    cityHost.classList.toggle('showEmitter',!!state.flags.equipped&&!state.third&&!afloat);
+    for(const b of tools.children)b.hidden=b.dataset.act==='view'?afloat:b.dataset.act!=='journal'&&(!state.flags.emitter||afloat);
     el('walkerStatus').querySelector('strong').textContent=state.flags.equipped?'PHOTON  '+state.charge+' / '+state.cells:'ON FOOT / UNARMED';
     status.textContent='';
   }
-  function save(){
-    try{localStorage.setItem(saveKey,JSON.stringify({state,position:[pos().x,pos().z,city.yaw],story:cascade.snapshot()}))}
-    catch{note('Storage unavailable • current session only')}
+  function followCamera(look){
+    factoryView.hideBody();
+    if(!state?.third||zone?.bay?.afloat||city.mapOpen||!city.walking)return;
+    const p=pos(),eye=camera.position,s=Math.sin(city.yaw),c=Math.cos(city.yaw);
+    for(const dist of [2.8,2,1.35]){
+      const b=p.clone().set(p.x-s*dist-c*.65,0,p.z-c*dist+s*.65);
+      if(!(zone?clear(p,b,.24):cityStaticClear(p,b,.24)))continue;
+      eye.copy(b);eye.y=Math.max(.5,2.06-look.y*dist);
+      camera.lookAt(p.clone().setY(1.56).addScaledVector(look,7));
+      factoryView.showBody(zone?.scene||scene,eye,p,city.yaw,mgeGait);
+      break;
+    }
+  }
+  async function save(slot='auto'){
+    if(!state?.hp)return null;
+    const result=await checkpointDB.write({state,position:[pos().x,pos().z,city.yaw],story:cascade.snapshot(),
+      ship:{position:player.pos.toArray(),dir:player.dir.toArray(),aboard:!city.walking}},slot);
+    if(!result)note('Unable to save • check browser storage');
+    return result;
+  }
+  async function slots(){
+    const token=generation;
+    dialog('Checkpoints','Reading local saves…');
+    const records=await checkpointDB.read();
+    if(token!==generation||modal.hidden||modal.firstChild?.textContent!=='Checkpoints')return;
+    const choices=[];
+    for(const key of ['auto','A','B','C']){
+      const row=records[key];
+      if(row?.state&&row.story&&row.position?.length===3)choices.push(['Load '+key+' · '+row.state.floor+' · '+(row.savedAt?new Date(row.savedAt).toLocaleString():'Legacy'),()=>travel(row.state.floor,'door',row)]);
+      if(key==='auto')continue;
+      const write=async()=>{const result=await save(key);if(result)note('Saved '+key+' • '+result)};
+      choices.push(['Save '+key,()=>row?dialog('Replace save '+key+'?','This replaces the previous checkpoint in this slot.',[['Replace',write]]):write()]);
+    }
+    dialog('Checkpoints','Saved in this browser on this device. Loading replaces the autosave.',choices);
   }
   function note(text){feedback=text;until=clock+3}
   function close(){cityHost.classList.remove('shiftDialog');modal.hidden=true;modal.replaceChildren();resetDriveInput()}
   function dialog(title,line,choices=[],lock=false){
     close();cityHost.classList.add('shiftDialog');prompt.hidden=true;modal.hidden=false;
     const h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=line;modal.append(h,p);
+    if(talker&&performance.now()*.001-spokenAt<.6){
+      const face=document.createElement('span');face.className='expression';
+      face.style.backgroundPosition=(talker.userData.col*100/3)+'% '+(/thank|safe/i.test(line)?100:talker.userData.stress||/danger|help|hurt/i.test(line)?200/3:100/3)+'%';
+      modal.prepend(face);
+    }
     if(!lock)choices.push(['Back',close]);
     for(const [text,fn] of choices){
       const b=document.createElement('button');b.textContent=text;b.onclick=()=>{close();fn()};modal.append(b);
@@ -174,7 +211,7 @@ const shift=(()=>{
       if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{},target.flags);
       await Promise.race([Promise.all([next?.ready,new Promise(r=>setTimeout(r,850))]),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Floor load timed out')),18000))]);
       if(ticket!==generation){next?.dispose();return}
-      if(restore){cascade.restore(restore.story);state=target;state.cool=0}
+      if(restore){cascade.restore(restore.story);state=target;state.cool=0;supplyExchange.init(state);if(restore.ship){player.pos.fromArray(restore.ship.position);player.dir.fromArray(restore.ship.dir);player.speed=city.throttle=0}}
       if(target.encounters[id])target.encounters[id].next=0;
       zone?.dispose();zone=next||null;state.floor=id;
       shiftImpacts.mount(zone?.scene||scene,state.damage?.[id]);
@@ -190,6 +227,7 @@ const shift=(()=>{
       else if(core==='door'&&id==='G')enter(-12.6,.2,2.35);
       else enter(core==='P'?13:-13,0,core==='P'?-Math.PI/2:Math.PI/2);
       if(core==='P'||core==='F')sound('freight_elevator_door');
+      if(!zone&&restore?.ship?.aboard)citySetWalking(false);
       close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01'||id==='R02')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
     }catch(error){
       next?.dispose();console.error(error);
@@ -199,6 +237,35 @@ const shift=(()=>{
   function clear(a,b,pad=.35){
     if(zone.clear)return zone.clear(a,b,pad);
     return !zone.solids.some(o=>segmentHitsObstacle(a,b,o,pad));
+  }
+  function walkCrew(a,dt){
+    if(!state)return;
+    a.mesh.visible=state.crew?.[a.id]!==0;
+    if(!a.mesh.visible)return;
+    a.cool=Math.max(0,a.cool-dt);a.phase+=dt;
+    const near=city.walking&&distance(a.pos)<2.4;
+    const b=a.pos.clone();b.z+=a.direction*dt*1.18;
+    let moving=false;
+    if(!near&&!a.cool){
+      if(Math.abs(b.z-a.z)>6||!cityStaticClear(a.pos,b,a.radius)||!factoryActorClear(a.pos,b,a.radius,a)||
+        !cityShipClear(a.pos,b,player,a.radius)||!cityShipClear(a.pos,b,ai,a.radius))a.direction*=-1;
+      else {a.pos.copy(b);moving=true}
+    }
+    a.mesh.userData.flinch=Math.min(1,a.cool);
+    a.mesh.userData.stress=state.flags.breach?.68:0;
+    a.mesh.userData.animate(camera.position,a.phase,moving,false);
+  }
+  function contact(a,b,speed){
+    const person=factoryActors.find(n=>n.kind==='crew'&&n.mesh.visible&&!factoryCircleClear(a,b,n.pos,n.radius+2.05));
+    if(!person)return false;
+    if(!person.cool&&Math.abs(speed)>2){
+      const crew=state.crew??={};
+      const hp=crew[person.id]=Math.max(0,(crew[person.id]??100)-Math.round(Math.abs(speed)*5));
+      person.cool=1.2;person.mesh.visible=hp>0;
+      shiftImpacts.wound(person.pos);sound('vehicle_collision_metal',.3);
+      cityTell(hp?'Worker injured • dismount to assist':'Worker killed');save();
+    }
+    return true;
   }
   function nearest(){
     if(zone?.bay?.afloat)return zone.bay.near();
@@ -212,6 +279,11 @@ const shift=(()=>{
       const t=Math.max(0,1-.65/d),p=pos(),end={x:p.x+(site.x-p.x)*t,z:p.z+(site.z-p.z)*t};
       if(zone?!clear(p,end,.02):!cityStaticClear(p,end,.02))continue;
       best=site;r=d;
+    }
+    if(!zone)for(const a of factoryActors){
+      if(a.kind!=='crew'||!a.mesh.visible)continue;
+      const d=distance(a.pos);
+      if(d<r&&cityStaticClear(pos(),a.pos,.03)){best={key:a.id,name:'Talk to worker',crew:a};r=d}
     }
     return best;
   }
@@ -235,7 +307,14 @@ const shift=(()=>{
     if(!current()||busy||!modal.hidden)return true;
     const site=nearest();if(!site)return !!zone;
     const {key:k,name}=site,f=state.flags;
-    talker=zone?.people.find(m=>m.userData.route?.key===k);spokenAt=performance.now()*.001;
+    talker=zone?.people.find(m=>(m.userData.route?.key||m.userData.key)===k);spokenAt=performance.now()*.001;
+    if(site.crew){
+      talker=site.crew.mesh;
+      const hurt=(state.crew?.[k]??100)<100;
+      const choices=hurt&&state.med?[['Give first aid',()=>{state.med--;state.crew[k]=100;save();speak('Mechanic','Thank you. I can walk again.')}]]:[];
+      if(!hurt)choices.push(['Trade supplies',()=>supplyExchange.show(state,dialog,()=>{sync();save()})]);
+      dialog('Production crew',hurt?'That hurt. Can you help me?':'Need anything for your shift?',choices);return true;
+    }
     const say=line=>dialog(name,line);
     const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;save();say(line)};
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
@@ -338,10 +417,13 @@ const shift=(()=>{
     if(cmd==='close'||cmd==='journal'&&!modal.hidden){close();return}
     if(!modal.hidden)return;
     const f=state.flags;
+    if(cmd==='view'&&!zone?.bay?.afloat){state.third=!state.third;sync();updateCityCamera();return}
     if(cmd==='journal'){
+      talker=null;
       let last;try{last=JSON.parse(localStorage.getItem(saveKey))}catch{}
-      const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)quiet();else speak('Luis','Radio check.')}],['Save checkpoint',()=>{note('Checkpoint saved');save()}]];
+      const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)quiet();else speak('Luis','Radio check.')}],['Save checkpoint',async()=>{const result=await save();if(result)note('Saved • '+result)}]];
       choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
+      choices.unshift(['Supplies & locker',()=>supplyExchange.show(state,dialog,()=>{sync();save()})],['Save slots',slots]);
       choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
       if(last?.state&&last.story)choices.push(['Resume '+last.state.seed,()=>travel(last.state.floor,'door',last)]);
       if(state.med&&state.hp<100)choices.push(['Use medical kit',()=>{state.hp=Math.min(100,state.hp+55);state.med--;save()}]);
@@ -369,21 +451,22 @@ const shift=(()=>{
       }
       if(cmd==='pulse'&&clock>=(state.cool||0)){
         if(!state.charge){note('Charge • R');return}
+        el('fieldEmitter').animate?.([{transform:'translateY(0)'},{transform:'translateY(-4%)'},{transform:'translateY(0)'}],170);
         state.charge--;state.cool=clock+.23;sync();cascade.cue(1040);
         const aim=new THREE.Vector3();camera.getWorldDirection(aim);
         const ray=new THREE.Ray(camera.position,aim);
         if(enemy&&enc.hp&&clear(pos(),enemy.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(enemy.position.clone().setY(y))<.49)){
-          enemy.userData.flinch=1;sound('metal_debris',.31);
+          shiftImpacts.wound(enemy.position);enemy.userData.flinch=1;sound('metal_debris',.31);
           enc.hp--;enc.next=clock+1.45;enemy.visible=!!enc.hp;
           enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':'Aisle clear');
-          if(!enc.hp)state.cells+=3;
+          if(!enc.hp){state.cells+=3;state.parts++;enemy.userData.fall=.55}
         }else note(shiftImpacts.hit(ray,state,sound)||'Pulse discharged');
         save();
       }
     }
   }
   function tick(dt){
-    if(!current()){shiftAudio.stop();prompt.hidden=true;if(!zone)worker.userData.animate(camera.position,clock);return}
+    if(!current()){shiftImpacts.tick(dt);shiftAudio.stop();prompt.hidden=true;if(!zone)worker.userData.animate(camera.position,clock);return}
     if(!modal.hidden)return;
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
@@ -399,8 +482,12 @@ const shift=(()=>{
       const enemy=zone.enemy,e=state.encounters[state.floor];
       let moving=false;
       if(enemy){
-        enemy.visible=e.hp>0;
-        const chase=enemy.visible&&pursue(zone,pos(),clock,dt,clear,speak,note);
+        if(enemy.userData.fall>0){
+          enemy.userData.fall=Math.max(0,enemy.userData.fall-dt);
+          enemy.rotation.z=1.5*(1-enemy.userData.fall/.55);
+        }
+        enemy.visible=e.hp>0||enemy.userData.fall>0;
+        const chase=e.hp>0&&pursue(zone,pos(),clock,dt,clear,speak,note);
         moving=!!chase.walking;
         enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
         if(chase.visible){
@@ -424,11 +511,14 @@ const shift=(()=>{
           }
         }else if(route?.key==='shelter'&&state.flags.evacuated){m.visible=false;continue}
         else if(route&&!talking){
-          const target=route.x+route.span*Math.sin(clock*.87+route.z);
+          const alerted=state.flags.breach&&state.floor==='A';
+          const target=alerted?route.x+route.span*(route.key==='watch'?-1:1)*(state.flags.aided?.32:.97):
+            route.x+route.span*Math.sin(clock*.87+route.z);
           const dx=THREE.MathUtils.clamp(target-m.position.x,-dt*.86,dt*.86);
           m.position.x+=dx;walking=Math.abs(dx)>dt*.13;
         }
-        m.userData.animate(pos(),clock,walking,talking);
+        if(route&&state.flags.breach&&state.floor==='A'&&state.flags.aided){m.userData.stress=.3;m.userData.relief=.27}
+        m.userData.animate(pos(),clock,walking,false);
       }
       renderer.toneMappingExposure=state.floor==='B'&&!state.flags.power?.79:1.14;
       if(zone.bay?.afloat)cityText(el('walkerStatus').querySelector('strong'),'LAUNCH  /  '+Math.round(zone.bay.speed*1.944)+' KT');
@@ -444,5 +534,5 @@ const shift=(()=>{
     }
     cityText(status,clock<until?feedback:message);
   }
-  return {install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
+  return {contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
 })();

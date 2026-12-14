@@ -7,30 +7,157 @@ const wingKit=(()=>{
     B:['Thermal plant','UPS control','Pump room','Mechanical','Ventilation','Emergency stores']
   };
   const atlas='images/07_character_references/shift-staff.png';
+  // Two-link inverse kinematics in the direction of travel. The planted
+  // ankle moves back by exactly the distance covered by the pelvis.
+  function stepPose(cycle,stride,run){
+    const u=cycle%1,stance=.56,span=stride*stance;
+    const t=Math.max(0,(u-stance)/(1-stance));
+    const ankle=u<stance?span*.5-u*stride:span*(t*t*(3-2*t)-.5);
+    const lift=(.113+.058*run)*Math.sin(Math.PI*t)**2;
+    const hip=Math.sqrt(.83**2-(span*.5)**2)+.028*Math.sin(2*Math.PI*u)**2;
+    const rise=hip-lift,d=Math.hypot(ankle,rise);
+    const bend=Math.sqrt(Math.max(0,.42**2-d*d/4))/d;
+    return {ankle,lift,knee:ankle*.5+rise*bend,kneeY:hip-rise*.5+ankle*bend};
+  }
+  let expressions;
+  function facialLayer(material,col){
+    if(typeof Image==='undefined')return null;
+    if(!expressions){
+      expressions=new THREE.TextureLoader().load('images/07_character_references/crew-expressions.png');
+      expressions.colorSpace=THREE.SRGBColorSpace;
+    }
+    const face=new THREE.Vector4(0,0,0,0);
+    const center=new THREE.Vector4(col,[199,201,190,196][col],[96,114,95,101][col],col===3?1:0);
+    material.onBeforeCompile=shader=>{
+      shader.uniforms.mgeFace={value:face};
+      shader.uniforms.mgeHead={value:center};
+      shader.uniforms.mgeAtlas={value:expressions};
+      shader.fragmentShader='uniform vec4 mgeFace,mgeHead; uniform sampler2D mgeAtlas;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec2 p=vec2((vMapUv.x*4.-mgeHead.x)*384.,(1.-vMapUv.y)*1024.)-mgeHead.yz;
+        if(abs(p.x)<52. && abs(p.y-16.)<66.){
+          float blink=mgeFace.z*(1.-smoothstep(10.,26.,abs(abs(p.x)-18.)));
+          p.y+=blink*5.0*(1.-smoothstep(0.,11.,abs(p.y)))*sign(p.y);
+          vec2 coord=vec2((mgeHead.x+.5+p.x/203.)*.25,1.-(.35+p.y/204.)*.25);
+          vec3 speaking=texture2D(mgeAtlas,coord+vec2(-.008,-.25)).rgb;
+          vec3 fear=texture2D(mgeAtlas,coord+vec2(-.008,-.5+.007)).rgb;
+          vec3 relief=texture2D(mgeAtlas,coord+vec2(-.004,-.75)).rgb;
+          vec3 rest=texture2D(map,vMapUv+vec2(0.,-blink*sign(p.y)*.005*(1.-smoothstep(0.,10.,abs(p.y))))).rgb;
+          vec3 response=mix(rest,speaking,mgeFace.x);
+          response=mix(response,mix(fear,relief,mgeHead.w),mgeFace.y*(1.-.52*mgeFace.x));
+          response=mix(response,relief,mgeFace.w);
+          float mask=1.-smoothstep(.69,1.,length((p-vec2(0.,15.))/vec2(49.,61.)));
+          if(mgeHead.w>.5)mask*=1.-smoothstep(7.,16.,p.y);
+          diffuseColor.rgb=mix(diffuseColor.rgb,response,mask);
+        }`);
+    };
+    return face;
+  }
   function person(parent,col,x,z,texture){
     const t=texture||new THREE.TextureLoader().load(atlas);
     t.colorSpace=THREE.SRGBColorSpace;
-    const g=new THREE.PlaneGeometry(.71,1.88,12,28),uv=g.attributes.uv;
+    const g=new THREE.PlaneGeometry(.71,1.88,21,44),uv=g.attributes.uv;
     g.translate(0,.91,0);
     for(let i=0;i<uv.count;i++)uv.setX(i,(uv.getX(i)+col)/4);
     const m=new THREE.Mesh(g,new THREE.MeshBasicMaterial({map:t,alphaTest:.48,toneMapped:false}));
     m.position.set(x,0,z);parent.add(m);
-    const pos=g.attributes.position,base=pos.array.slice();
+    const pos=g.attributes.position;
+    // Split the center seam below the hips so the two shins do not stretch
+    // one another. Both halves still render in the same draw call.
+    const indices=[];
+    for(let i=0;i<g.index.count;i+=3){
+      const a=g.index.getX(i),b=g.index.getX(i+1),c=g.index.getX(i+2);
+      if(Math.min(a%22,b%22,c%22)===10&&pos.getY(a)<.79)continue;
+      indices.push(a,b,c);
+    }
+    g.setIndex(indices);
+    for(let i=0;i<pos.count;i++)if(i%22===10||i%22===11){
+      pos.setX(i,0);uv.setX(i,(col+.5)/4);
+    }
+    const base=pos.array.slice();
+    const face=facialLayer(m.material,col),locks=[{},{}];
+    const ramp=(a,b,v)=>THREE.MathUtils.smoothstep(v,a,b);
+    const skin=Array.from({length:pos.count},(_,i)=>{
+      const x=base[i*3],y=base[i*3+1],side=i%22<11?-1:1;
+      const arm=ramp(.173,.239,Math.abs(x))*ramp(.69,.83,y)*(1-ramp(1.37,1.53,y));
+      return {x,y,side,arm,shin:THREE.MathUtils.clamp((y-.085)/.4,0,1),
+        thigh:THREE.MathUtils.clamp((y-.485)/.42,0,1),
+        upper:1-ramp(1.18,1.5,y),lower:1-ramp(.92,1.18,y),palm:1-ramp(.78,.93,y),
+        hips:ramp(.1,.88,y),torso:ramp(.48,1.58,y),neck:ramp(1.5,1.67,y)};
+    });
+    let attention=0;
+    let px=x,pz=z,phase=.28,weight=0,last=0,dx=0,dz=1,run=0,stress=0;
+    m.userData.col=col;
     m.userData.animate=(eye,time,walking=false,talking=false)=>{
-      m.rotation.y=Math.atan2(eye.x-m.position.x,eye.z-m.position.z);
-      const swing=Math.sin(time*7.2);
-      const gesture=talking?Math.sin(time*6.8):0;
-      const flinch=m.userData.flinch||0;
+      const yaw=m.rotation.y=Math.atan2(eye.x-m.position.x,eye.z-m.position.z);
+      const dt=Math.min(.1,Math.max(0,time-last)),mx=m.position.x-px,mz=m.position.z-pz;
+      const distance=Math.hypot(mx,mz),active=walking&&distance>.00001&&distance<.6;
+      px=m.position.x;pz=m.position.z;last=time;
+      const blend=1-Math.exp(-dt*15);
+      weight+=((active?1:0)-weight)*blend;
+      attention+=((talking?1:0)-attention)*blend;
+      stress+=((m.userData.stress||0)-stress)*blend;
+      if(!active&&weight<.001)phase=.28;
+      if(active){
+        dx=mx/distance;dz=mz/distance;
+        run+=(THREE.MathUtils.clamp((distance/Math.max(.01,dt)-1.5)/1.8,0,1)-run)*blend;
+        phase=(phase+distance/(1.26+.32*run))%1;
+      }
+      if(Math.hypot(eye.x-px,eye.z-pz)>45)return;
+      const stride=1.26+.32*run;
+      const left=stepPose(phase,stride,run),right=stepPose(phase+.5,stride,run);
+      const sin=Math.sin(yaw),cos=Math.cos(yaw);
+      const lateral=dx*cos-dz*sin,depth=dx*sin+dz*cos;
+      const sway=.021*Math.cos(phase*2*Math.PI)*weight;
+      const breath=Math.sin(time*(2.2+stress*2)+col)*(.003+.006*stress);
+      const flinch=m.userData.flinch||0,injured=m.userData.injured?1:0;
+      const duck=stress*(.043+.023*Math.sin(time*2.4+col))+.145*injured+.09*flinch;
+      const gaze=attention*.13+(1-attention)*(.06+.21*stress)*Math.sin(time*2.3+col);
+      const tilt=injured*.14+attention*.048*Math.sin(time*4.7)+flinch*.1;
+      const twist=weight*.115*Math.sin(phase*Math.PI*2)+gaze*.3;
+      // Cache the shoe center in world space until toe-off, independent of camera yaw.
+      for(let j=0;j<2;j++){
+        const leg=j?right:left,side=j?1:-1;
+        const contact=(phase+j*.5)%1<.56;
+        const shoe=base[(j?16:5)*3];
+        const ax=px+dx*leg.ankle*weight+shoe*cos,az=pz+dz*leg.ankle*weight-shoe*sin;
+        const lock=locks[j];
+        if(!active||!contact||!lock.down||Math.hypot(lock.x-px,lock.z-pz)>.68){
+          lock.x=ax;lock.z=az;
+        }
+        lock.down=active&&contact;
+        leg.correctX=(lock.x-ax)*cos-(lock.z-az)*sin;
+        leg.correctZ=(lock.x-ax)*sin+(lock.z-az)*cos;
+        const gesture=attention*(.5+.5*Math.sin(time*4+side))*(side>0?1:.34);
+        const brace=stress*(side>0?.53:.31)+injured*.27;
+        const shoulder=-leg.ankle*weight*.87+brace*.37+gesture*.19;
+        const forearm=shoulder+.14*weight+gesture*.61+brace*.82;
+        leg.elbowZ=.31*Math.sin(shoulder);
+        leg.elbowY=.31*(1-Math.cos(shoulder));
+        leg.wristZ=.29*Math.sin(forearm);
+        leg.wristY=.29*(1-Math.cos(forearm));
+        leg.palm=gesture*.04+brace*.07;
+      }
+      if(face){
+        const blink=Math.max(0,1-Math.abs(((time+col*.71)%3.83)-.12)/.098);
+        const speech=attention*(.54+.35*Math.sin(14*time)+.11*Math.sin(23*time));
+        const alarm=col===3?flinch:Math.min(1,stress+flinch);
+        face.set(speech,alarm,blink,m.userData.relief||0);
+      }
       for(let i=0;i<pos.count;i++){
-        const x=base[i*3],y=base[i*3+1],side=Math.sign(x);
-        const leg=Math.max(0,.84-y),arm=Math.abs(x)>.215&&y>.72&&y<1.45;
-        const hand=arm&&talking?.09*Math.sin(time*5)*(1.45-y):0;
-        const stride=walking?side*swing:0;
-        const lift=leg*.13*Math.max(0,stride);
-        const reach=arm?Math.max(0,1.45-y):0;
-        pos.setXYZ(i,x+side*hand+leg*stride*.067+gesture*.017*Math.max(y-1,0)+flinch*y*.07,
-          y+(walking?lift+.016*Math.abs(swing):.003*y*Math.sin(time*2))+hand+gesture*.02*Math.max(0,y-1.39),
-          stride*(leg*.28-reach*.19));
+        const {x,y,side,shin,thigh,arm,upper,lower,palm,hips,torso,neck}=skin[i];
+        const leg=side<0?left:right;
+        const travel=weight*(1-arm)*(1-thigh)*(leg.ankle*(1-shin)+leg.knee*shin);
+        const lift=weight*(1-arm)*(1-thigh)*(leg.lift*(1-shin)+(leg.kneeY-.4)*shin);
+        const support=(1-arm)*(1-thigh)*(1-shin);
+        const chest=torso*(duck*.84+.064*weight-x*twist);
+        const nod=neck*(y-1.56);
+        pos.setXYZ(i,x+lateral*travel+support*leg.correctX+hips*sway+torso*(flinch*.08+injured*.078)
+          +nod*tilt+neck*gaze*.055-side*arm*(leg.palm*lower+.018*palm),
+          y+lift+torso*breath-hips*duck+arm*(leg.elbowY*upper+leg.wristY*lower+leg.palm*palm*.28)
+          +neck*(-tilt*x+.009*attention*Math.sin(time*6.6)),
+          depth*travel+support*leg.correctZ+chest+neck*(-gaze*x+.046*injured)
+          +arm*(leg.elbowZ*upper+leg.wristZ*lower+leg.palm*palm)+.09*injured*(1-thigh)*shin);
       }
       pos.needsUpdate=true;
     };
@@ -211,5 +338,5 @@ const wingKit=(()=>{
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
     return {scene,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){owned.forEach(o=>o.dispose());scene.clear()}};
   }
-  return {build,person,titles,rooms};
+  return {build,person,stepPose,titles,rooms};
 })();

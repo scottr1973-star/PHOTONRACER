@@ -11,7 +11,7 @@ function createFoundry(T,root,renderer,scene){
   const unit=new T.BoxGeometry(),plane=new T.PlaneGeometry();
   const silhouette=new T.MeshBasicMaterial({color:0xffffff});
   const fixtures=[], glints=[], panels=[];
-  let chamfer,shadow,original,guard,guardEcho,portrait,patrol,arc,arcMat;
+  let chamfer,shadow,original,guard,guardEcho,portrait,bodyView,patrol,arc,arcMat;
   function atlas(w,h,draw){
     const c=document.createElement('canvas');c.width=w;c.height=h;
     draw(c.getContext('2d'),w,h);
@@ -413,7 +413,7 @@ function createFoundry(T,root,renderer,scene){
       }
       root.add(figure);return figure;
     }
-    portrait=character(0);guard=character(1);guard.position.set(-40,-.085,-55);
+    portrait=character(0);bodyView=character(0);guard=character(1);guard.position.set(-40,-.085,-55);
     guardEcho=guard.clone();glass.add(guardEcho);
   }
 
@@ -530,6 +530,8 @@ function createFoundry(T,root,renderer,scene){
 
     const cycleSin=Math.sin(phase);
     const cycleCos=Math.cos(phase);
+    const legs=[wingKit.stepPose(phase/(2*Math.PI),1.24+.26*run,run),
+      wingKit.stepPose(phase/(2*Math.PI)+.5,1.24+.26*run,run)];
 
     for(let j=0;j<attr.count;j++){
       const k=j*3;
@@ -542,9 +544,6 @@ function createFoundry(T,root,renderer,scene){
       const nx=(x-cx)/Math.max(.12,halfWidth);
       const side=nx<0?-1:1;
 
-      // Opposing phase for each side.
-      const s=cycleSin*side;
-      const c=cycleCos*side;
 
       // Smooth deformation near the body centerline.
       const lateral=smooth(0,.18,Math.abs(nx));
@@ -558,18 +557,16 @@ function createFoundry(T,root,renderer,scene){
         (1-arm)*lateral;
 
       // One leg supports while the other advances.
-      const swing=Math.max(0,s);
-      const swingLift=swing*swing;
-
-      const legTravel=-c*leg*(.29+.11*run);
+      const joint=legs[side===1?1:0];
+      const shin=smooth(.05,.27,height);
+      const legTravel=leg*(joint.ankle*(1-shin)+joint.knee*shin);
 
       const footWeight=1-smooth(.10,.43,height);
 
-      const footLift=leg*footWeight*swingLift*
-        (.052+.034*run);
+      const footLift=leg*((1-shin)*joint.lift+shin*(joint.kneeY-.4));
 
       // Opposite arm movement and independent elbow flex.
-      const armForward=c;
+      const armForward=-joint.ankle/.35;
       const armFlex=Math.max(0,armForward);
 
       const armTravel=arm*armForward*
@@ -578,13 +575,14 @@ function createFoundry(T,root,renderer,scene){
       const elbow=arm*armFlex*armFlex*
         (.052+.025*run);
 
-      const travel=amount*(legTravel+armTravel);
+      const shoulders=smooth(.46,.76,height)*(1-smooth(.82,.94,height));
+      const travel=amount*(legTravel+armTravel+shoulders*nx*cycleSin*.023);
 
       // Small lateral swing-foot clearance.
       const clearance=side*leg*footWeight*
-        swingLift*.018*amount;
+        joint.lift*.14*amount;
 
-      const localX=x-Math.sin(angle)*travel/sx+
+      const localX=x+amount*.012*cycleCos*smooth(.18,.49,height)*(1-smooth(.62,.93,height))/sx-Math.sin(angle)*travel/sx+
         clearance/sx;
 
       // Stable torso and head.
@@ -657,6 +655,20 @@ function createFoundry(T,root,renderer,scene){
     prev.set(999,999,999);
   }
   function hideReflection(){portrait.visible=false}
+  function hideBody(){if(bodyView)bodyView.visible=false}
+  function showBody(parent,eye,position,heading,gait){
+    if(!bodyView?.material.map.image)return;
+    if(bodyView.parent!==parent)parent.add(bodyView);
+    bodyView.position.copy(position);
+    faceObserver(bodyView,eye,heading);
+    const bounds=portraitBounds(bodyView)[Math.abs(bodyView.userData.key||0)];
+    const height=1.83/Math.max(.5,bounds[1]-bounds[0]);
+    bodyView.scale.set(height*.5,height,1);
+    bodyView.position.y=-height*bounds[0];
+    bodyView.visible=true;
+    bodyView.userData.avatar=true;
+    posePortrait(bodyView,bounds,gait);
+  }
 
   // Compact distant instances without changing their order or gameplay bounds.
   function track(mesh,matrices){
@@ -866,8 +878,11 @@ function createFoundry(T,root,renderer,scene){
       renderer.setRenderTarget(target);renderer.render(proxies,camera);
     }finally{renderer.setRenderTarget(previous)}
   }
-  function renderMirrors(){root.userData.hcpsRenderMirrors?.()}
-  return {construct,polish,track,finish,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
+  function renderMirrors(){
+    const visible=bodyView?.visible;hideBody();
+    try{root.userData.hcpsRenderMirrors?.()}finally{if(bodyView)bodyView.visible=visible}
+  }
+  return {showBody,hideBody,construct,polish,track,finish,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
     optics:factoryOptics(T,renderer,lean)};
 }
 // Depth-aware contact shading and light scatter. Factory only, no history buffers.

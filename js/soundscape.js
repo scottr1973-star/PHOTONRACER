@@ -12,7 +12,7 @@ const shiftAudio=(()=>{
   const paths=new Map(),cache=new Map(),loops=new Map();
   for(const [folder,list] of Object.entries(folders))for(const file of list.split(' '))paths.set(file,folder+'/'+file);
   for(const kind of ['wood_dock','concrete','gravel','steel','wet_concrete'])for(let i=1;i<=3;i++){
-    const file=kind+'_step_0'+i;paths.set(file,'05_footsteps/'+file);
+    const file=kind+'_step_0'+i;paths.set(file,'05_footsteps/shoes/'+file);
   }
   let prev=null,walk=0,foot=0,enabled=true;
   const available=()=>enabled&&audioCtx?.state==='running'&&master&&!paused&&!document.hidden;
@@ -60,10 +60,11 @@ const shiftAudio=(()=>{
     const delta=Math.hypot(p.x-prev.x,p.z-prev.z);prev.x=p.x;prev.z=p.z;
     if(!afloat&&delta<2.2){
       walk+=delta;
-      if(walk>2.32){
-        walk%=2.32;
+      const stride=(typeof mgeGait==='undefined'?0:mgeGait.run)*.94+3.46;
+      if(walk>=stride){
+        walk%=stride;
         const kind=bay?(p.z>235&&p.z<580?'wood_dock':'gravel'):id==='B'?'steel':id==='W'||id==='R01'?'wet_concrete':'concrete';
-        play(kind+'_step_0'+(1+foot++%3),.26,.96+Math.random()*.08);
+        play(kind+'_step_0'+(1+foot++%3),(foot%2?.33:.29),.91+Math.random()*.17);
       }
     }
   }

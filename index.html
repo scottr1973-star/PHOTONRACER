@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<link rel="preload" as="image" href="images/3rd-person-ship-backend.png">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no" />
 <title>Photon Racer — Futuristic Racing and Survival</title>
@@ -1039,7 +1040,14 @@
 #host.atHelm.shiftDialog #walkerHud{visibility:hidden}
 #host.atHelm #walkerStatus{right:12px}
 #campaign button{pointer-events:auto;cursor:pointer;background:#102333ed;color:white;border:1px solid #548598;border-radius:5px;padding:9px;font:600 12px system-ui;min-height:36px}
-  #campaign button:hover{background:#205264}
+  #campaign #fieldEmitter{display:none;pointer-events:none;position:absolute;right:3%;bottom:-3.5%;width:min(39%,65vh);z-index:-1}
+#host.showEmitter:not(.shiftDialog):not(.atHelm) #campaign #fieldEmitter{display:block}
+#host #speakerCard{display:flex;align-items:center;gap:10px;position:absolute;top:14%;left:10px;padding:6px;background:#0b1d2df0;border-left:3px solid #ffb749;width:min(290px,35vw);border-radius:5px;font-size:clamp(10px,1.1vw,14px)}
+#host #speakerCard[hidden],#host.shiftDialog #speakerCard{display:none}
+#host .expression{display:inline-block;width:clamp(51px,7vw,94px);aspect-ratio:1;flex:none;background-image:url("images/07_character_references/crew-expressions.png");background-size:400% 400%;border-radius:4px}
+#dialogue .expression{float:left;margin:0 14px 9px 0}
+#dialogue p{white-space:pre-line}
+#campaign button:hover{background:#205264}
   #shiftTools{position:absolute;right:2%;top:17%;display:grid;gap:4px}
   #context,#mission{position:absolute;left:50%;transform:translateX(-50%);text-align:center;background:#071825ef}
   #context{bottom:24%;border-color:#ffcb66!important}
@@ -1468,6 +1476,8 @@
 <script src="js/crew.js"></script>
 <script src="js/impacts.js"></script>
 <script src="js/employee.js"></script>
+<script src="js/checkpoints.js"></script>
+<script src="js/exchange.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/cascade.js"></script>
 <script src="js/foundry.js"></script>
@@ -6003,7 +6013,16 @@ const cameraDirector=(()=>{
     camera.lookAt(lookTarget);
   }
 
+  let request=0;
   function set(next){
+    const token=++request;
+    if(next==='third'){
+      const image=hcpsLoadImage(hcpsChasePath);
+      if(!image.ready&&!image.failed){
+        image.done.then(()=>{if(request===token)set(next)});
+        return;
+      }
+    }
     if(next!=='first' && next!=='third') return;
 
     mode=next;
@@ -6346,11 +6365,18 @@ function buildFactoryActors(environment,steel){
   factoryView.detailRover(rover,turret);
   environment.add(rover);
   factoryActors.push({id:'security-01',kind:'robot',mesh:rover,pos:rover.position,radius:1.35,turret,route,next:1,wait:0,phase:0});
+  for(const [x,z,col] of [[-50,-10,0],[35,-55,2],[55,55,0],[-10,-55,1]]){
+    const mesh=wingKit.person(environment,col,x,z,worker.material.map);
+    factoryActors.push({id:'crew-'+x,kind:'crew',mesh,pos:mesh.position,radius:.4,x,z});
+  }
   resetFactoryActors();
 }
 function resetFactoryActors(){
   for(const actor of factoryActors){
-    if(actor.kind==='human'){
+    if(actor.kind==='crew'){
+      actor.pos.set(actor.x,0,actor.z);actor.mesh.visible=!!activeMode?.story;
+      actor.mesh.rotation.set(0,0,0);actor.direction=1;actor.cool=actor.phase=0;
+    }else if(actor.kind==='human'){
       actor.pos.set(-43,0,-46);actor.mesh.rotation.set(0,0,0);
     }else{
       actor.pos.copy(actor.route[0]);actor.next=1;actor.wait=0.8;actor.phase=0;
@@ -6364,10 +6390,11 @@ function factoryCircleClear(a,b,pos,radius){
   return Math.hypot(a.x+t*dx-pos.x,a.z+t*dz-pos.z)>radius;
 }
 function factoryActorClear(a,b,pad,ignore=null){
-  return factoryActors.every(actor=>actor===ignore||factoryCircleClear(a,b,actor.pos,actor.radius+pad));
+  return factoryActors.every(actor=>actor===ignore||actor.kind==='crew'&&!actor.mesh.visible||factoryCircleClear(a,b,actor.pos,actor.radius+pad));
 }
 function updateFactoryActors(dt){
   for(const actor of factoryActors){
+    if(actor.kind==='crew'&&activeMode.story)shift.walkCrew(actor,dt);
     if(actor.kind!=='robot')continue;
     actor.phase+=dt;actor.turret.rotation.y=Math.sin(actor.phase*1.8)*0.62;
     if(activeMode.story && cascade.locked())continue;
@@ -6508,6 +6535,7 @@ function cityEmitTrail(prev,curr){
 }
 function citySetWalking(value){
   mgeResetGait();
+  if(!value)factoryView?.hideBody?.();
   city.walking=value;city.mapOpen=false;resetDriveInput();city.throttle=0;player.speed=0;player.boost=1;player.bank=0;
   player.ship.visible=value || cameraDirector.mode==='third';
   document.getElementById('cockpit').style.display=value?'none':cameraDirector.mode==='third'?'none':'';
@@ -6591,7 +6619,9 @@ function updateCityCamera(){
     city.walkDir.set(Math.sin(city.yaw),0,Math.cos(city.yaw));
     camera.position.copy(city.walkPos).add(new THREE.Vector3(0,1.65,0));
     const look=new THREE.Vector3(city.walkDir.x*Math.cos(city.pitch),Math.sin(city.pitch),city.walkDir.z*Math.cos(city.pitch));
-    camera.lookAt(camera.position.clone().add(look));return;
+    camera.lookAt(camera.position.clone().add(look));
+    if(activeMode.story)shift.followCamera(look);
+    return;
   }
   cameraDirector.update();
   if(cameraDirector.mode==='first'){
@@ -6690,7 +6720,7 @@ function updateCity(dt){
     const a=player.pos.clone(),b=a.clone().addScaledVector(player.dir,player.speed*player.boost*dt);
     let moved=false;
     if(a.distanceToSquared(b)>1e-8){
-      if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&factoryActorClear(a,b,2.05)&&cityTrailClear(a,b,HEAD_RADIUS)){
+      if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&cityTrailClear(a,b,HEAD_RADIUS)&&(!activeMode.story||!shift.contact(a,b,player.speed*player.boost))&&factoryActorClear(a,b,2.05)){
         player.pos.copy(b);
         player.distSinceTurn+=a.distanceTo(b);
         moved=true;
@@ -7180,7 +7210,9 @@ const hcpsTextures=new Map(),hcpsLoader=new THREE.TextureLoader();
 let hcpsSprite=null,hcpsSector=null,hcpsPreloaded=false;
 function hcpsLoadImage(path){
   if(hcpsTextures.has(path))return hcpsTextures.get(path);
-  const entry={ready:false};hcpsTextures.set(path,entry);
+  let finish;
+  const entry={ready:false,done:new Promise(resolve=>finish=resolve)};hcpsTextures.set(path,entry);
+  function unavailable(){entry.failed=true;finish()}
   hcpsLoader.load(path,tex=>{
     try{
       const im=tex.image,w=im.width,h=im.height,c=document.createElement('canvas');
@@ -7199,11 +7231,12 @@ function hcpsLoadImage(path){
       tex.colorSpace=THREE.SRGBColorSpace;tex.repeat.set(rw/w,rh/h);
       tex.offset.set(x0/w,1-(y1+1)/h);tex.needsUpdate=true;
       const mirror=tex.clone();mirror.repeat.x=-rw/w;mirror.offset.x=(x1+1)/w;mirror.needsUpdate=true;
-      Object.assign(entry,{ready:true,texture:tex,mirror,aspect:rw/rh});
-    }catch(e){tex.dispose();console.warn('HCPS ship image fallback:',path,e);}
-  },undefined,()=>console.warn('HCPS ship image unavailable:',path));
+      Object.assign(entry,{ready:true,texture:tex,mirror,aspect:rw/rh});finish();
+    }catch(e){unavailable();tex.dispose();console.warn('HCPS ship image fallback:',path,e);}
+  },undefined,()=>{unavailable();console.warn('HCPS ship image unavailable:',path)});
   return entry;
 }
+hcpsLoadImage(hcpsChasePath);
 function hcpsSelectView(dx,dz,dir){
   const angle=Math.atan2(-dx*dir.z+dz*dir.x,dx*dir.x+dz*dir.z),step=Math.PI/4;
   let sector=Math.round(angle/step);
@@ -7233,8 +7266,8 @@ function hcpsPreparePlayer(restore){
   for(const child of player.ship.children){restore.push([child,child.visible]);child.visible=child===hcpsSprite||(!walking&&exhausts.includes(child)&&child.visible);}
 }
 function hcpsRenderWorld(){
+  if(started&&activeMode.story&&!paused&&shift.blocked)shift.converse();
   if(started&&activeMode.story&&shift.zone){
-    if(!paused&&shift.blocked)shift.converse();
     renderer.render(shift.zone.scene,camera);return;
   }
   setHumFreq();
