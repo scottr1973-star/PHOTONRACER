@@ -1483,14 +1483,14 @@ function mgeResetGait(){
 function mgeAdvanceGait(distance,dt){
   if(!(dt>0))return;
   const speed=distance/dt;
-  const blend=1-Math.exp(-14*dt);
+  const blend=1-Math.exp(-10*dt);
   const target=Math.min(1,speed/3);
 
   mgeGait.weight+=(target-mgeGait.weight)*blend;
   mgeGait.run+=((speed>9.5?1:0)-mgeGait.run)*blend;
 
   if(distance>0.00001){
-    const stride=4.4+1.8*mgeGait.run;
+    const stride=5.6+1.4*mgeGait.run;
     mgeGait.phase=(mgeGait.phase+
       distance*Math.PI*2/stride)%(Math.PI*2);
   }

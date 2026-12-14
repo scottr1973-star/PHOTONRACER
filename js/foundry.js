@@ -513,16 +513,23 @@ function createFoundry(T,root,renderer,scene){
     }
 
     body.userData.poseActive=true;
+
     const [feet,head,center,halfWidth]=bounds;
     const cx=body.userData.key<0?-center:center;
     const angle=body.userData.viewAngle||0;
     const run=gait.run;
     const phase=gait.phase;
-    const oscillation=Math.sin(phase);
-    const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
 
     const sx=body.scale.x;
     const sy=body.scale.y;
+    const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
+
+    // MGE-R04.C:
+    // Independent alternating stance and swing.
+    // No simultaneous foot lift or whole-body hopping.
+
+    const cycleSin=Math.sin(phase);
+    const cycleCos=Math.cos(phase);
 
     for(let j=0;j<attr.count;j++){
       const k=j*3;
@@ -534,34 +541,55 @@ function createFoundry(T,root,renderer,scene){
 
       const nx=(x-cx)/Math.max(.12,halfWidth);
       const side=nx<0?-1:1;
-      const swing=oscillation*side;
 
-      // Preserve the head, shoulders and central torso.
+      // Opposing phase for each side.
+      const s=cycleSin*side;
+      const c=cycleCos*side;
+
+      // Smooth deformation near the body centerline.
+      const lateral=smooth(0,.18,Math.abs(nx));
+
+      // Anatomical weighting.
       const arm=smooth(.38,.78,Math.abs(nx))*
-        smooth(.35,.44,height)*
-        (1-smooth(.72,.82,height));
+        smooth(.32,.44,height)*
+        (1-smooth(.70,.82,height));
 
-      const leg=1-smooth(.43,.57,height);
+      const leg=(1-smooth(.43,.57,height))*
+        (1-arm)*lateral;
 
-      // Opposite arm and leg movement.
-      const travel=amount*swing*(
-        leg*(.23+.13*run)-
-        arm*(.20+.10*run)
-      );
+      // One leg supports while the other advances.
+      const swing=Math.max(0,s);
+      const swingLift=swing*swing;
 
-      const lift=amount*Math.max(0,swing)*
-        leg*(.105+.07*run);
+      const legTravel=-c*leg*(.29+.11*run);
 
-      const elbow=amount*Math.abs(swing)*
-        arm*.055;
+      const footWeight=1-smooth(.10,.43,height);
 
-      const bob=amount*(.012+.008*Math.cos(phase*2))*
-        smooth(.05,.48,height);
+      const footLift=leg*footWeight*swingLift*
+        (.052+.034*run);
+
+      // Opposite arm movement and independent elbow flex.
+      const armForward=c;
+      const armFlex=Math.max(0,armForward);
+
+      const armTravel=arm*armForward*
+        (.18+.09*run);
+
+      const elbow=arm*armFlex*armFlex*
+        (.052+.025*run);
+
+      const travel=amount*(legTravel+armTravel);
+
+      // Small lateral swing-foot clearance.
+      const clearance=side*leg*footWeight*
+        swingLift*.018*amount;
 
       const localX=x-Math.sin(angle)*travel/sx+
-        side*arm*amount*Math.abs(swing)*.018;
+        clearance/sx;
 
-      const localY=y+(lift+elbow+bob)/sy;
+      // Stable torso and head.
+      const localY=y+amount*(footLift+elbow)/sy;
+
       const localZ=base[k+2]+Math.cos(angle)*travel;
 
       attr.setXYZ(j,localX,localY,localZ);
@@ -898,6 +926,12 @@ function factoryOptics(T,renderer,lean){
       gl_FragColor=vec4(glow*.1,exp(-.57*occ));
     }
   `);
+  const grainMode=
+    new URLSearchParams(location.search).get('mgegrain');
+
+  const useGrain=
+    grainMode==='on'||(!lean&&grainMode!=='off');
+
   const resolve=pass(`
     void main(){
       vec4 a=texture2D(scatter,uv0);
@@ -914,7 +948,9 @@ function factoryOptics(T,renderer,lean){
       gl_FragColor=vec4(c,1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
-      gl_FragColor.rgb+=(rand(gl_FragCoord.xy)-.5)*.009;
+      ${useGrain?
+        'gl_FragColor.rgb+=(rand(gl_FragCoord.xy)-.5)*.009;':
+        ''}
     }
   `,true);
   let ok=true;
