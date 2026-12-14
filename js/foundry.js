@@ -399,10 +399,18 @@ function createFoundry(T,root,renderer,scene){
     });
     sheet.colorSpace=T.SRGBColorSpace;
     function character(row){
-      const geo=new T.PlaneGeometry(1,1);
+      const geo=row===0
+        ?new T.PlaneGeometry(1,1,32,48)
+        :new T.PlaneGeometry(1,1);
       geo.translate(0,.5,0);
       const figure=new T.Mesh(geo,new T.MeshBasicMaterial({map:sheet,alphaTest:.46,toneMapped:false}));
       figure.userData.row=row;figure.visible=false;figure.scale.set(.98,1.98,1);
+      if(row===0){
+        figure.userData.baseUV=geo.attributes.uv.array.slice();
+        figure.userData.basePosition=
+          geo.attributes.position.array.slice();
+        figure.frustumCulled=false;
+      }
       root.add(figure);return figure;
     }
     portrait=character(0);guard=character(1);guard.position.set(-40,-.085,-55);
@@ -415,20 +423,33 @@ function createFoundry(T,root,renderer,scene){
     const angle=Math.atan2(observer.x-actor.position.x,observer.z-actor.position.z);
     actor.rotation.y=angle;
     const d=Math.atan2(Math.sin(angle-heading),Math.cos(angle-heading));
+    actor.userData.viewAngle=d;
     const col=Math.min(3,Math.round(Math.abs(d)*4/Math.PI));
     const key=d<0?-col:col;
     if(actor.userData.key===key)return;
     actor.userData.key=key;
     const uv=actor.geometry.attributes.uv;
-    for(let j=0;j<4;j++){
-      const u=(j%2===1)!==(key<0) ? .985 : .015;
-      uv.setXY(j,(col+u)/4,1-(actor.userData.row+(j<2 ? .01 : .99))/2);
+    const base=actor.userData.baseUV;
+    if(base){
+      for(let j=0;j<uv.count;j++){
+        const x=base[j*2];
+        const y=base[j*2+1];
+        const u=.015+.97*(key<0?1-x:x);
+        uv.setXY(j,(col+u)/4,
+          1-(actor.userData.row+.01+.98*(1-y))/2);
+      }
+    }else{
+      for(let j=0;j<4;j++){
+        const u=(j%2===1)!==(key<0) ? .985 : .015;
+        uv.setXY(j,(col+u)/4,
+          1-(actor.userData.row+(j<2 ? .01 : .99))/2);
+      }
     }
     uv.needsUpdate=true;
   }
   function portraitBounds(body){
     if(body.userData.alphaBounds)return body.userData.alphaBounds;
-    const result=Array.from({length:4},()=>[0,1]);
+    const result=Array.from({length:4},()=>[0,1,0,.32]);
     try{
       const im=body.material.map.image;
       const c=document.createElement('canvas');
@@ -441,11 +462,15 @@ function createFoundry(T,root,renderer,scene){
       for(let col=0;col<4;col++){
         const l=Math.ceil((col+.015)*w/4);
         const r=Math.floor((col+.985)*w/4);
-        let first=-1,last=-1;
+        let first=-1,last=-1,minX=r,maxX=l;
         for(let y=Math.ceil(y0);y<Math.floor(y1);y++){
           let solid=0;
           for(let x=l;x<r;x++){
-            if(p[(y*w+x)*4+3]>=118)solid++;
+            if(p[(y*w+x)*4+3]>=118){
+              solid++;
+              minX=Math.min(minX,x);
+              maxX=Math.max(maxX,x);
+            }
           }
           if(solid>=Math.max(2,(r-l)*.01)){
             if(first<0)first=y;
@@ -455,7 +480,9 @@ function createFoundry(T,root,renderer,scene){
         if(first>=0&&last-first>(y1-y0)*.5){
           result[col]=[
             T.MathUtils.clamp((y1-last-1)/(y1-y0),0,1),
-            T.MathUtils.clamp((y1-first)/(y1-y0),0,1)
+            T.MathUtils.clamp((y1-first)/(y1-y0),0,1),
+            ((minX+maxX+1)*.5-l)/(r-l)-.5,
+            Math.max(.12,(maxX-minX+1)/(2*(r-l)))
           ];
         }
       }
@@ -467,7 +494,83 @@ function createFoundry(T,root,renderer,scene){
   }
 
   // MGE-R04.A: Grounded character with shared projection.
-  function reflectPlayer(camera,virtual,mirror){
+  // MGE-R04.B: Photographic mesh locomotion prototype.
+  // Pose and directional image selection are independent.
+  function posePortrait(body,bounds,gait){
+    const attr=body.geometry.attributes.position;
+    const base=body.userData.basePosition;
+    if(!base)return;
+
+    const amount=gait?gait.weight:0;
+
+    if(amount<=.0001){
+      if(body.userData.poseActive){
+        attr.array.set(base);
+        attr.needsUpdate=true;
+        body.userData.poseActive=false;
+      }
+      return;
+    }
+
+    body.userData.poseActive=true;
+    const [feet,head,center,halfWidth]=bounds;
+    const cx=body.userData.key<0?-center:center;
+    const angle=body.userData.viewAngle||0;
+    const run=gait.run;
+    const phase=gait.phase;
+    const oscillation=Math.sin(phase);
+    const smooth=(a,b,x)=>T.MathUtils.smoothstep(x,a,b);
+
+    const sx=body.scale.x;
+    const sy=body.scale.y;
+
+    for(let j=0;j<attr.count;j++){
+      const k=j*3;
+      const x=base[k],y=base[k+1];
+
+      const height=T.MathUtils.clamp(
+        (y-feet)/Math.max(.5,head-feet),0,1
+      );
+
+      const nx=(x-cx)/Math.max(.12,halfWidth);
+      const side=nx<0?-1:1;
+      const swing=oscillation*side;
+
+      // Preserve the head, shoulders and central torso.
+      const arm=smooth(.38,.78,Math.abs(nx))*
+        smooth(.35,.44,height)*
+        (1-smooth(.72,.82,height));
+
+      const leg=1-smooth(.43,.57,height);
+
+      // Opposite arm and leg movement.
+      const travel=amount*swing*(
+        leg*(.23+.13*run)-
+        arm*(.20+.10*run)
+      );
+
+      const lift=amount*Math.max(0,swing)*
+        leg*(.105+.07*run);
+
+      const elbow=amount*Math.abs(swing)*
+        arm*.055;
+
+      const bob=amount*(.012+.008*Math.cos(phase*2))*
+        smooth(.05,.48,height);
+
+      const localX=x-Math.sin(angle)*travel/sx+
+        side*arm*amount*Math.abs(swing)*.018;
+
+      const localY=y+(lift+elbow+bob)/sy;
+      const localZ=base[k+2]+Math.cos(angle)*travel;
+
+      attr.setXYZ(j,localX,localY,localZ);
+    }
+
+    attr.needsUpdate=true;
+  }
+
+  function reflectPlayer(camera,virtual,mirror,gait){
     root.userData.updateFixtureViews(virtual);
     const body=portrait;
     body.visible=guard.visible;
@@ -479,11 +582,13 @@ function createFoundry(T,root,renderer,scene){
 
     if(body.visible){
       const col=Math.abs(body.userData.key||0);
-      const [feet,head]=portraitBounds(body)[col];
+      const bounds=portraitBounds(body)[col];
+      const [feet,head]=bounds;
       const scale=1/Math.max(.5,head-feet);
 
       body.scale.set(.98*scale,1.98*scale,1);
       body.position.y=mirror.floorY-feet*body.scale.y;
+      posePortrait(body,bounds,gait);
 
       if(new URLSearchParams(location.search).get('mirror')!=='physical'){
         const distance=Math.max(.08,camera.position.x-mirror.x);
@@ -750,7 +855,7 @@ function factoryOptics(T,renderer,lean){
     focal:{value:new T.Vector2()},planes:{value:new T.Vector2()},px:{value:new T.Vector2()}};
   const helpers=`
     varying vec2 uv0;
-    uniform sampler2D lit,zData,scatter;
+    uniform highp sampler2D lit,zData,scatter;
     uniform vec2 focal,planes,px;
     float zAt(vec2 uv){
       float d=texture2D(zData,uv).r;
@@ -763,7 +868,7 @@ function factoryOptics(T,renderer,lean){
     float rand(vec2 p){return fract(52.982*fract(dot(p,vec2(.06711,.005837))));}
   `;
   function pass(shader,toneMapped=false){
-    const material=new T.ShaderMaterial({uniforms:u,toneMapped,depthTest:false,depthWrite:false,
+    const material=new T.ShaderMaterial({uniforms:u,toneMapped,precision:'highp',depthTest:false,depthWrite:false,
       vertexShader:'varying vec2 uv0;void main(){uv0=uv; gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:helpers+shader});
     return new T.Mesh(geo,material);
@@ -822,7 +927,10 @@ function factoryOptics(T,renderer,lean){
     const old=renderer.getRenderTarget();
     try{
       if(main.width!==W||main.height!==H){
-        main.samples=lean?0:Math.min(renderer.capabilities.maxSamples,2);
+        const mobileAA=
+          new URLSearchParams(location.search).get('mgeaa')==='2';
+        main.samples=lean&&!mobileAA?0:
+          Math.min(renderer.capabilities.maxSamples,2);
         main.setSize(W,H);low.setSize(Math.ceil(W/2),Math.ceil(H/2));
         u.px.value.set(1/W,1/H);
       }

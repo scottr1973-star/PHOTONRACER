@@ -1470,6 +1470,32 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 // MGE-R04.M: Rendering diagnostics.
 const mgeRenderOptions=new URLSearchParams(location.search);
 const mgeFilterLimit=mgeRenderOptions.get('mgefilter')==='16'?16:8;
+
+// MGE-R04.B: Simulation-owned humanoid gait.
+const mgeGait={phase:0,weight:0,run:0};
+
+function mgeResetGait(){
+  mgeGait.phase=0;
+  mgeGait.weight=0;
+  mgeGait.run=0;
+}
+
+function mgeAdvanceGait(distance,dt){
+  if(!(dt>0))return;
+  const speed=distance/dt;
+  const blend=1-Math.exp(-14*dt);
+  const target=Math.min(1,speed/3);
+
+  mgeGait.weight+=(target-mgeGait.weight)*blend;
+  mgeGait.run+=((speed>9.5?1:0)-mgeGait.run)*blend;
+
+  if(distance>0.00001){
+    const stride=4.4+1.8*mgeGait.run;
+    mgeGait.phase=(mgeGait.phase+
+      distance*Math.PI*2/stride)%(Math.PI*2);
+  }
+  if(mgeGait.weight<.0001)mgeGait.weight=0;
+}
 console.info('Moonskai rendering capabilities',{
   precision:renderer.capabilities.precision,
   webgl2:renderer.capabilities.isWebGL2,
@@ -3918,6 +3944,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
         glassMat,
         frame,
         floorY:G3Floor,
+        washstation:station,
         virtualCamera:new THREE.PerspectiveCamera(),
         disposed:false,
         failed:false
@@ -4127,8 +4154,17 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
         renderer.setRenderTarget(m.target);
         renderer.setScissorTest(false);
-        factoryView.reflectPlayer(camera,virtual,m);
-        renderer.render(scene,virtual);
+        factoryView.reflectPlayer(camera,virtual,m,mgeGait);
+
+        const washVisible=m.washstation.visible;
+        try{
+          if(mgeRenderOptions.get('mirror')!=='physical'){
+            m.washstation.visible=false;
+          }
+          renderer.render(scene,virtual);
+        }finally{
+          m.washstation.visible=washVisible;
+        }
 
         if(m.glassMat.map!==m.target.texture){
           m.glassMat.map=m.target.texture;
@@ -6434,6 +6470,7 @@ function cityEmitTrail(prev,curr){
   city.trailTip=cityAppendTrail(tip,end)?end:tip;
 }
 function citySetWalking(value){
+  mgeResetGait();
   city.walking=value;city.mapOpen=false;resetDriveInput();city.throttle=0;player.speed=0;player.boost=1;player.bank=0;
   player.ship.visible=value || cameraDirector.mode==='third';
   document.getElementById('cockpit').style.display=value?'none':cameraDirector.mode==='third'?'none':'';
@@ -6534,6 +6571,7 @@ function updateCityCamera(){
   }
 }
 function resetCity(){
+  mgeResetGait();
   clearWalls();cityBreakTrail();resetDriveInput();city.walking=false;city.mapOpen=false;city.trailEnabled=false;city.throttle=0;city.impactCD=0;
   player.pos.set(-60,ARENA.y,-60);player.dir.set(1,0,0);player.speed=0;player.boost=1;player.bank=0;player.alive=true;
   player.distSinceTurn=0;player.turnCD=0;player._repeatTimer=0;player._snapFrame=false;player.lastTurnSide=0;player.trailMode='permanent';
@@ -6554,6 +6592,8 @@ function updateCity(dt){
   }
   const held=key=>keys.has(key)||[...city.walkPointers.values()].includes(key);
   if(city.walking){
+    const gaitX=city.walkPos.x;
+    const gaitZ=city.walkPos.z;
     if(!city.mapOpen){
       city.yaw+=(Number(held('ArrowLeft'))-Number(held('ArrowRight')))*1.7*dt;
       const forward=new THREE.Vector3(Math.sin(city.yaw),0,Math.cos(city.yaw));
@@ -6590,6 +6630,10 @@ function updateCity(dt){
         }
       }
     }
+    mgeAdvanceGait(Math.hypot(
+      city.walkPos.x-gaitX,
+      city.walkPos.z-gaitZ
+    ),dt);
   }else{
     const brake=held('KeyS')||held('ArrowDown');
     const accel=held('KeyW')||held('ArrowUp');
