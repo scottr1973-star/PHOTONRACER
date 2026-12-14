@@ -1466,13 +1466,27 @@ const radarCtx=radarCanvas.getContext('2d');
 /* ===== Three.js setup ===== */
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+
+// MGE-R04.M: Rendering diagnostics.
+const mgeRenderOptions=new URLSearchParams(location.search);
+const mgeFilterLimit=mgeRenderOptions.get('mgefilter')==='16'?16:8;
+console.info('Moonskai rendering capabilities',{
+  precision:renderer.capabilities.precision,
+  webgl2:renderer.capabilities.isWebGL2,
+  maxAnisotropy:renderer.capabilities.getMaxAnisotropy(),
+  depthBits:renderer.getContext().getParameter(renderer.getContext().DEPTH_BITS),
+  maxSamples:renderer.capabilities.maxSamples
+});
 renderer.outputColorSpace=THREE.SRGBColorSpace;
 renderer.toneMapping=THREE.ACESFilmicToneMapping; renderer.toneMappingExposure=1.06;
 
 const scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0x03060c,120,1400);
 const world=new THREE.Group(); scene.add(world);
-const camera=new THREE.PerspectiveCamera(80,innerWidth/innerHeight,0.05,4000);
+const camera=new THREE.PerspectiveCamera(
+  80,innerWidth/innerHeight,
+  mgeRenderOptions.get('mgedepth')==='1'?.15:.05,4000
+);
 
 /* Lights and shared procedural reflection environment */
 scene.add(new THREE.HemisphereLight(0xb9dfff,0x354250,1.15));
@@ -1640,7 +1654,7 @@ function buildIndustrialLayer(environment,bounds,factory=false){
         texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
         texture.repeat.set(rx,ry);
       }
-      texture.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+      texture.anisotropy=Math.max(1,Math.min(mgeFilterLimit,renderer.capabilities.getMaxAnisotropy()));
       texture.needsUpdate=true;
       entry.texture=texture;
       entry.state='ready';
@@ -3903,6 +3917,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
         glass,
         glassMat,
         frame,
+        floorY:G3Floor,
         virtualCamera:new THREE.PerspectiveCamera(),
         disposed:false,
         failed:false

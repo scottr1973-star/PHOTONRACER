@@ -57,7 +57,10 @@ function createFoundry(T,root,renderer,scene){
     const plate=tread.clone();
     plate.color.setScalar(2.4);plate.envMap=inox.envMap;plate.envMapIntensity=1.6;
     for(const tex of [plate.map,plate.normalMap,plate.roughnessMap,stainless]){
-      tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+      tex.anisotropy=Math.max(1,Math.min(
+      new URLSearchParams(location.search).get('mgefilter')==='16'?16:8,
+      renderer.capabilities.getMaxAnisotropy()
+    ));
     }
     // Convert the unit plane to physical UVs for each panel dimension.
     // All plates continue to share the same three maps and shader.
@@ -178,7 +181,11 @@ function createFoundry(T,root,renderer,scene){
     `)};
     const flare=(x,y,z,w,h,color)=>halos.push({x,y,z,w,h,color});
     const wallMap=new T.TextureLoader().load('images/01_materials/moonskai-gallery.png');
-    wallMap.colorSpace=T.SRGBColorSpace;wallMap.anisotropy=4;
+    wallMap.colorSpace=T.SRGBColorSpace;
+    wallMap.anisotropy=Math.max(1,Math.min(
+      new URLSearchParams(location.search).get('mgefilter')==='16'?16:8,
+      renderer.capabilities.getMaxAnisotropy()
+    ));
     const windowMat=new T.MeshBasicMaterial({map:wallMap,color:0xe2efff,side:T.DoubleSide});
     windowMat.color.multiplyScalar(1.65);windowMat.userData.reflect=true;
     const panel=(q)=>new T.MeshBasicMaterial({map:atlas(1024,256,(c,w,h)=>{
@@ -199,7 +206,7 @@ function createFoundry(T,root,renderer,scene){
     }),transparent:true,opacity:.58,depthWrite:false});
     const tube=new T.CylinderGeometry(.5,.5,1,8);
     const span=(a,b,r,mat)=>s5Span(tube,mat,new V(...a),new V(...b),r,r);
-    // Windows stay above doors and don't introduce any collision footprints.
+    // MGE-R04.W: Exterior glazing only.
     for(const q of sectors){
       const display=panel(q),blue=q.id==='Q1'||q.id==='Q3',accent=blue?ice:amber;
       for(let axis=0;axis<2;axis++){
@@ -207,8 +214,9 @@ function createFoundry(T,root,renderer,scene){
         const bar=(m,u,y,v,w,h,d)=>box(m,...pos(u,y,v),axis?d:w,h,axis?w:d);
         const face=(m,u,y,v,w,h,dir)=>sign(m,...pos(u,y,v),w,h,(axis?Math.PI/2:0)+(dir<0?Math.PI:0));
         for(const side of [-1,1]){
+          if((axis?q.cx:q.cz)*side>0)
           for(const t of [-50,-33,-16.6,16.6,33,50]){
-            const v=side*((axis?q.cz:q.cx)*side>0?58.55:59.25);
+            const v=side*58.55;
             face(windowMat,t,5.28,v,16.65,10.54,-side);
             bar(steel,t,5.1,v-side*.1,16.6,.28,.28);
             bar(inox,t,5.24,v-side*.25,16.6,.049,.068);
@@ -398,32 +406,6 @@ function createFoundry(T,root,renderer,scene){
       root.add(figure);return figure;
     }
     portrait=character(0);guard=character(1);guard.position.set(-40,-.085,-55);
-    // MGE-R01: mirror-only hybrid character framing.
-    // Preserve the physical environmental reflection.
-    const portraitFrame=new T.Vector4(0,-.9,.5,1.8);
-    portrait.userData.mirrorFrame=portraitFrame;
-    portrait.frustumCulled=false;
-
-    portrait.material.onBeforeCompile=shader=>{
-      shader.uniforms.mgePortraitFrame={
-        value:portraitFrame
-      };
-
-      shader.vertexShader=
-        'uniform vec4 mgePortraitFrame;\n'+
-        shader.vertexShader.replace(
-          '#include <project_vertex>',
-          `#include <project_vertex>
-            gl_Position.xy=(
-              mgePortraitFrame.xy+
-              position.xy*mgePortraitFrame.zw
-            )*gl_Position.w;
-          `
-        );
-    };
-
-    portrait.material.customProgramCacheKey=
-      ()=> 'mge-mirror-portrait-r01';
     guardEcho=guard.clone();glass.add(guardEcho);
   }
 
@@ -444,40 +426,88 @@ function createFoundry(T,root,renderer,scene){
     }
     uv.needsUpdate=true;
   }
+  function portraitBounds(body){
+    if(body.userData.alphaBounds)return body.userData.alphaBounds;
+    const result=Array.from({length:4},()=>[0,1]);
+    try{
+      const im=body.material.map.image;
+      const c=document.createElement('canvas');
+      c.width=im.width;c.height=im.height;
+      const ctx=c.getContext('2d',{willReadFrequently:true});
+      ctx.drawImage(im,0,0);
+      const w=c.width,h=c.height;
+      const p=ctx.getImageData(0,0,w,h).data;
+      const y0=.005*h,y1=.495*h;
+      for(let col=0;col<4;col++){
+        const l=Math.ceil((col+.015)*w/4);
+        const r=Math.floor((col+.985)*w/4);
+        let first=-1,last=-1;
+        for(let y=Math.ceil(y0);y<Math.floor(y1);y++){
+          let solid=0;
+          for(let x=l;x<r;x++){
+            if(p[(y*w+x)*4+3]>=118)solid++;
+          }
+          if(solid>=Math.max(2,(r-l)*.01)){
+            if(first<0)first=y;
+            last=y;
+          }
+        }
+        if(first>=0&&last-first>(y1-y0)*.5){
+          result[col]=[
+            T.MathUtils.clamp((y1-last-1)/(y1-y0),0,1),
+            T.MathUtils.clamp((y1-first)/(y1-y0),0,1)
+          ];
+        }
+      }
+    }catch(error){
+      console.warn('Portrait bounds fallback',error);
+    }
+    body.userData.alphaBounds=result;
+    return result;
+  }
+
+  // MGE-R04.A: Grounded character with shared projection.
   function reflectPlayer(camera,virtual,mirror){
     root.userData.updateFixtureViews(virtual);
     const body=portrait;
     body.visible=guard.visible;
-    body.position.copy(camera.position);body.position.y=-.035;
+    body.position.copy(camera.position);
+    body.position.y=mirror.floorY;
     camera.getWorldDirection(forward);
-    faceObserver(body,virtual.position,Math.atan2(forward.x,forward.z));
-    // Smaller full-body image at distance.
-    // Larger upper-body image during approach.
-    const distance=Math.max(
-      .30,camera.position.x-mirror.x
-    );
+    faceObserver(body,virtual.position,
+      Math.atan2(forward.x,forward.z));
 
-    const coverage=T.MathUtils.clamp(
-      .58+2.0/distance,.82,2.25
-    );
+    if(body.visible){
+      const col=Math.abs(body.userData.key||0);
+      const [feet,head]=portraitBounds(body)[col];
+      const scale=1/Math.max(.5,head-feet);
 
-    const imageHeight=2*coverage;
+      body.scale.set(.98*scale,1.98*scale,1);
+      body.position.y=mirror.floorY-feet*body.scale.y;
 
-    const imageWidth=imageHeight*
-      (mirror.height/mirror.width)*
-      (body.scale.x/body.scale.y);
+      if(new URLSearchParams(location.search).get('mirror')!=='physical'){
+        const distance=Math.max(.08,camera.position.x-mirror.x);
+        const coverage=T.MathUtils.clamp(.58+2/distance,.82,2.25);
+        const headY=body.position.y+head*body.scale.y;
+        const height=(headY-mirror.floorY)*.5/coverage;
+        const width=height*mirror.width/mirror.height;
+        const cy=(headY+camera.position.y)*.5-height*.44;
+        const cz=camera.position.z+
+          (mirror.z-camera.position.z)*width/mirror.width;
+        const k=virtual.near/distance;
 
-    const centerX=
-      2*(camera.position.z-mirror.z)/mirror.width;
+        virtual.projectionMatrix.makePerspective(
+          (cz-width*.5-camera.position.z)*k,
+          (cz+width*.5-camera.position.z)*k,
+          (cy+height*.5-camera.position.y)*k,
+          (cy-height*.5-camera.position.y)*k,
+          virtual.near,virtual.far
+        );
+        virtual.projectionMatrixInverse
+          .copy(virtual.projectionMatrix).invert();
+      }
+    }
 
-    const headTop=.88;
-
-    body.userData.mirrorFrame.set(
-      centerX,
-      headTop-imageHeight,
-      imageWidth,
-      imageHeight
-    );
     // Reflect only the enclosed room and the short approach behind it.
     for(const {mesh,records} of batches){
       let count=0;
