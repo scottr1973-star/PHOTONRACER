@@ -38,7 +38,7 @@ const shiftLines=[
  [
   "lobby",
   "Reception",
-  "A truck came through the doors. Security needs help. Mara is in Administration."
+  "I was talking to him and then… glass everywhere. He’s by the security desk. Please, go check on him. Mara’s in Administration."
  ],
  [
   "contact",
@@ -89,5 +89,26 @@ const shiftLines=[
   "radio",
   "Luis",
   "Radio check."
- ]
+ ],
+["relief","Reception","They got him out of the glass. Thank you. Mara’s in Administration."],
+["checks","Security","Visitor checks are running normally. The new service robot is on display by the west wall."],
+["desk","Security","Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest."],
+["thanks","Security","Thank you for helping."],
+["firstaid","Security","An employee is hurt beside the right desk. Use a first-aid kit."],
+["request","Security","See Mara at reception after the Q1 emergency."],
+["standby","Security","Keep moving. I’ll stay by the radio."],
+["issue","Security","Intruders entered the service levels. Take a photon field emitter or keep out of sight."],
+["ankle","Employee","Wait… don’t pull me up. I can’t put weight on my ankle. There’s a first-aid cabinet on the east wall."],
+["hands","Employee","You found a kit. Can you stay with me a second? My hands won’t stop shaking."],
+["worker","Crew member","Thank you. I can walk again."],
+["worker2","Mechanic","Thank you. I can walk again."],
+["back","Mara","Welcome back. How are things downstairs?"],
+["network","Dispatch","Network restored. Gate 01 is open."],
+["lin","Dispatch","Check in with Dr. Lin on 02."],
+["plant","Dispatch","Plant services requests help on B1. Check the pumps and UPS."]
 ];
+const voiceCast={
+  Reception:'Zira',Mara:'Zira',Dispatch:'Zira',Nina:'Zira','Crew member':'Zira',
+  Security:'David',Employee:'David',Luis:'David','Dr. Lin':'David',Intruder:'David',
+  Mechanic:'David',Keeper:'David',Harbor:'David'
+};

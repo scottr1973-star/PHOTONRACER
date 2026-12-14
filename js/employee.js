@@ -41,12 +41,13 @@ function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,sa
     case 'wash':travel('WC','door');break;
     case 'foyer':travel('A','wash');break;
     case 'welcome':{
-      const line=f.breach?(f.aided?'They got her out of the glass. Thank you. Mara’s in Administration.':'I was talking to her and then… glass everywhere. She’s by the security desk. Please, go check on her. Mara’s in Administration.'):'Welcome to Moonskai Labs. We have a prototype demonstration today. Your shift starts in Q1.';
+      const line=f.breach?(f.aided?'They got him out of the glass. Thank you. Mara’s in Administration.':'I was talking to him and then… glass everywhere. He’s by the security desk. Please, go check on him. Mara’s in Administration.'):'Welcome to Moonskai Labs. We have a prototype demonstration today. Your shift starts in Q1.';
       speak('Reception',line);
       if(!f.badge)offer(line,'Collect employee badge',()=>mark('badge','Administration is through the rear doors, beside the public lift.'));
       else say(line);break;
     }
     case 'watch':
+      speak('Security',!f.breach?'Visitor checks are running normally. The new service robot is on display by the west wall.':!f.radio?'Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest.':f.aided?'Thank you for helping.':'An employee is hurt beside the right desk. Use a first-aid kit.');
       if(!f.breach)say('Visitor checks are running normally. The new service robot is on display by the west wall.');
       else if(!f.radio)offer('Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest.','Collect equipment',()=>{
         f.radio=f.vest=true;save();say('Open Journal → Inventory to wear the vest or check the radio. First aid is on the east wall.');
@@ -59,6 +60,7 @@ function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,sa
       else say('Main entrance • Visitor arrivals open. Use the rear corridor to reach production.');
       break;
     case 'injured':
+      if(!f.aided)speak('Employee',state.med?'You found a kit. Can you stay with me a second? My hands won’t stop shaking.':'Wait… don’t pull me up. I can’t put weight on my ankle. There’s a first-aid cabinet on the east wall.');
       if(f.aided)say('The employee has checked in with Security.');
       else if(!state.med)say('Wait… don’t pull me up. I can’t put weight on my ankle. There’s a first-aid cabinet on the east wall.');
       else offer('You found a kit. Can you stay with me a second? My hands won’t stop shaking.','Use one medical kit',()=>{state.med--;speak('Employee','Thanks. I can walk now. I’ll check in with security.');mark('aided','Return to the security desk for service access.')});

@@ -218,6 +218,7 @@ function createFoundry(T,root,renderer,scene){
           for(const t of [-50,-33,-16.6,16.6,33,50]){
             const v=side*58.55;
             face(windowMat,t,5.28,v,16.65,10.54,-side);
+            registerPane(root,...pos(t,5.28,v),16.65,10.54,(axis?Math.PI/2:0)+(side>0?Math.PI:0));
             bar(steel,t,5.1,v-side*.1,16.6,.28,.28);
             bar(inox,t,5.24,v-side*.25,16.6,.049,.068);
             bar(inox,t,4.94,v-side*.25,16.6,.035,.056);
@@ -596,11 +597,12 @@ function createFoundry(T,root,renderer,scene){
     attr.needsUpdate=true;
   }
 
-  function reflectPlayer(camera,virtual,mirror,gait){
-    root.userData.updateFixtureViews(virtual);
+  function reflectPlayer(camera,virtual,mirror,gait,room){
+    (room||root).userData.updateFixtureViews?.(virtual);
+    if(room)room.add(portrait);
     const body=portrait;
     body.visible=guard.visible;
-    body.position.copy(camera.position);
+    body.position.copy(city.walkPos);
     body.position.y=mirror.floorY;
     camera.getWorldDirection(forward);
     faceObserver(body,virtual.position,
@@ -616,7 +618,7 @@ function createFoundry(T,root,renderer,scene){
       body.position.y=mirror.floorY-feet*body.scale.y;
       posePortrait(body,bounds,gait);
 
-      if(new URLSearchParams(location.search).get('mirror')!=='physical'){
+      if(!mirror.physical&&new URLSearchParams(location.search).get('mirror')!=='physical'){
         const distance=Math.max(.08,camera.position.x-mirror.x);
         const coverage=T.MathUtils.clamp(.58+2/distance,.82,2.25);
         const headY=body.position.y+head*body.scale.y;
@@ -639,6 +641,7 @@ function createFoundry(T,root,renderer,scene){
       }
     }
 
+    if(room)return;
     // Reflect only the enclosed room and the short approach behind it.
     for(const {mesh,records} of batches){
       let count=0;
@@ -654,7 +657,7 @@ function createFoundry(T,root,renderer,scene){
     }
     prev.set(999,999,999);
   }
-  function hideReflection(){portrait.visible=false}
+  function hideReflection(){portrait.visible=false;if(portrait.parent!==root)root.add(portrait)}
   function hideBody(){if(bodyView)bodyView.visible=false}
   function showBody(parent,eye,position,heading,gait){
     if(!bodyView?.material.map.image)return;
@@ -878,11 +881,20 @@ function createFoundry(T,root,renderer,scene){
       renderer.setRenderTarget(target);renderer.render(proxies,camera);
     }finally{renderer.setRenderTarget(previous)}
   }
-  function renderMirrors(){
+  function mountMirror(room,wash){root.userData.mountMirror(0,-4.39,1.17,wash,3.42,room)}
+  const surfaces=createSurfacePass(T,renderer,lean);
+  target.addEventListener("dispose",surfaces.dispose);
+  function renderMirrors(room){
+    surfaces.hide();
     const visible=bodyView?.visible;hideBody();
-    try{root.userData.hcpsRenderMirrors?.()}finally{if(bodyView)bodyView.visible=visible}
+    try{
+      if((!room||room.userData.mirror)&&root.userData.hcpsRenderMirrors?.(room))return;
+      surfaces.render(room||root,room||scene,camera,
+        virtual=>reflectPlayer(camera,virtual,{physical:true,floorY:0},mgeGait,room),
+        ()=>{hideReflection();room?.userData.updateFixtureViews?.(camera)});
+    }finally{if(bodyView)bodyView.visible=visible}
   }
-  return {showBody,hideBody,construct,polish,track,finish,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
+  return {hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
     optics:factoryOptics(T,renderer,lean)};
 }
 // Depth-aware contact shading and light scatter. Factory only, no history buffers.

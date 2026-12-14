@@ -75,7 +75,12 @@ const wingKit=(()=>{
       pos.setX(i,0);uv.setX(i,(col+.5)/4);
     }
     const base=pos.array.slice();
-    const face=facialLayer(m.material,col),locks=[{},{}];
+    const security=col===4;
+    if(security){
+      // Center the shirt badge and boots on the existing staff rig.
+      for(let i=0;i<uv.count;i++)uv.setXY(i,(169+(uv.getX(i)*4-col-.5)*222)/1254,1-(646+(1-uv.getY(i))*579)/1254);
+    }
+    const face=security?null:facialLayer(m.material,col),locks=[{},{}];
     const ramp=(a,b,v)=>THREE.MathUtils.smoothstep(v,a,b);
     const skin=Array.from({length:pos.count},(_,i)=>{
       const x=base[i*3],y=base[i*3+1],side=i%22<11?-1:1;
@@ -203,6 +208,7 @@ const wingKit=(()=>{
       if(solid)solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
     }
     function face(x,y,z,w,h,mat,angle=0){
+      if(mat.map?.userData.glass&&w>=2&&typeof registerPane==='function')registerPane(scene,x,y,z,w,h,angle);
       const m=new T.Mesh(quad,mat);m.position.set(x,y,z);m.scale.set(w,h,1);m.rotation.y=angle;scene.add(m);
     }
     function label(text,x,y,z,w,angle=0){
@@ -217,6 +223,8 @@ const wingKit=(()=>{
     const fixtures=createFixtureLibrary(T,scene,(file)=>asset('images/06_props/interiors/'+file+'.png'));
     function panel(...args){
       const m=fixtures.panel(...args);own(m.geometry);own(m.material);
+      if(['doubleDoor','door','window'].includes(args[0])&&typeof registerPane==='function')
+        registerPane(scene,m.position.x,m.position.y,m.position.z,m.scale.x*.94,m.scale.y*.95,m.rotation.y,args[0]!=='window');
       if(id==='R01'||id==='R02'){
         // Batch identical sheet crops, including their cardinal orientation.
         m.updateMatrix();scene.remove(m);
@@ -227,7 +235,7 @@ const wingKit=(()=>{
       }
     }
     function actor(col,x,z){
-      const m=person(scene,col,x,z,staff);own(m.geometry);own(m.material);people.push(m);return m;
+      const m=person(scene,col,x,z,col===4?asset("images/07_character_references/moonskai-shift.png"):staff);own(m.geometry);own(m.material);people.push(m);return m;
     }
     const site=(key,name,x,z)=>sites.push({key,name,x,z});
     scene.environment=vehicleReflectionTarget.texture;
@@ -252,12 +260,16 @@ const wingKit=(()=>{
       const wash=fixtures.washstation(-4.39,0,1.17,3.68,.7);
       own(wash.geometry);own(wash.material);
       solids.push({minX:-4.45,maxX:-3.62,minZ:-.68,maxZ:3.02});
-      panel('window',-4.37,1.97,1.17,3.44,Math.PI/2);
+      if(typeof factoryView!=='undefined')factoryView.mountMirror(scene,wash);
+      scene.userData.stalls=[];
       for(const x of [-2,0,2]){
         const unit=fixtures.toilet(x,0,-4.23,false);
         own(unit.geometry);own(unit.material);
         solids.push({minX:x-.32,maxX:x+.32,minZ:-4.9,maxZ:-3.73});
         part(x+1,1.15,-3.63,.1,2.2,2.47,trim,true);
+        part(x-.575,1.15,-2.40,.75,2.2,.10,trim,true);
+        const door=privacyDoor(T,scene,x+.375,-2.40,1.15,2.25,trim,metal,own);
+        scene.userData.stalls.push(door);solids.push(door.block);
       }
       part(-3,1.15,-3.63,.1,2.2,2.47,trim,true);
       panel('door',0,1.25,4.82,1.38,Math.PI);
@@ -288,6 +300,7 @@ const wingKit=(()=>{
         part(s*15.69,1.46,side*1.5,.24,2.92,.14,freight?trim:dark);
         part(s*15.54,1.5,side*1.5,.04,2.25,.045,neon);
       }
+      if(typeof registerPane==='function')registerPane(scene,s*15.78,1.42,0,2.8,2.84,a,true);
       label(freight?'F  /  Freight':'P  /  Passenger',s*15.63,3.17,0,3,a);
       site(freight?'F':'P',freight?'Freight lift':'Passenger lift',s*15.4,0);
     }
@@ -336,7 +349,7 @@ const wingKit=(()=>{
     }
     floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
-    return {scene,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){owned.forEach(o=>o.dispose());scene.clear()}};
+    return {scene,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,stepPose,titles,rooms};
 })();

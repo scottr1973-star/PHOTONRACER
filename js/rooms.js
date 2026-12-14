@@ -113,7 +113,7 @@ function equipRooms(api){
         bank(1,0,11.37,5.75,3.41,.49);cabinet(-3.73,10);
         desk(-.64,7.75,4.46,metal);desk(2.12,8.48,1.13,metal,2.75);
         for(const x of [-2,-1,1])screen(x,1.35,7.8,1,.95);
-        prop(9,3.73,1.6,11.53,1.56,1.56);npc(0,0,9.14,.64);station(0,7,'Security • Request emitter');break;
+        prop(9,3.73,1.6,11.53,1.56,1.56);npc(4,0,9.14,.64);station(0,7,'Security • Request emitter');break;
       case 'records':
         for(const x of [-2.72,2.72])for(const d of [6.12,9.32])bank(2,x,d,3.36,2.25);
         bank(2,0,11.39,5.22);desk(0,9,1.65);station(0,8.25,'Search dispatch files');break;

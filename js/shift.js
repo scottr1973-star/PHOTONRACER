@@ -37,7 +37,7 @@ const shift=(()=>{
     note(who+'  /  '+line);until=clock+5;
     if(!voiced||document.hidden)return;
     quiet();spokenAt=performance.now()*.001;
-    const clip=shiftLines.find(row=>row[2]===line);
+    const clip=shiftLines.find(row=>row[1]===who&&row[2]===line);
     if(clip){
       const audio=voiceClip=new Audio('audio/12_dialogue/'+clip[0]+'.wav');
       audio.volume=.72;audio.play().catch(()=>{if(audio===voiceClip)synthesize(who,line)});
@@ -50,7 +50,11 @@ const shift=(()=>{
     // Only use a local voice. Subtitles remain available on devices without one.
     const local=speechSynthesis.getVoices().filter(v=>v.localService&&v.lang.startsWith('en'));
     if(!local.length)return;
-    voice.voice=local[who==='Luis'?0:Math.min(local.length-1,1)];
+    const preferred=voiceCast[who];
+    if(!preferred)return;
+    const match=local.find(v=>v.name.includes(preferred));
+    if(!match)return;
+    voice.voice=match;
     speechSynthesis.cancel();speechSynthesis.speak(voice);
   }
   function sound(name,volume){shiftAudio.play(name,volume)}
@@ -185,6 +189,10 @@ const shift=(()=>{
     if(talker&&performance.now()*.001-spokenAt<.6){
       const face=document.createElement('span');face.className='expression';
       face.style.backgroundPosition=(talker.userData.col*100/3)+'% '+(/thank|safe/i.test(line)?100:talker.userData.stress||/danger|help|hurt/i.test(line)?200/3:100/3)+'%';
+      if(talker.userData.col===4){
+        face.style.backgroundImage='url("images/07_character_references/moonskai-shift.png")';
+        face.style.backgroundSize='860% 860%';face.style.backgroundPosition='8.7% 58%';
+      }
       modal.prepend(face);
     }
     if(!lock)choices.push(['Back',close]);
@@ -267,8 +275,13 @@ const shift=(()=>{
     }
     return true;
   }
+  function stalls(){return (zone?zone.scene.userData.stalls:factoryView.stalls)||[]}
   function nearest(){
     if(zone?.bay?.afloat)return zone.bay.near();
+    for(const door of stalls()){
+      if(Math.abs(pos().x-door.x)<.78&&Math.abs(pos().z-door.z)<1.48)
+        return {door,name:door.open?'Close stall door':'Open stall door'};
+    }
     let best=null,r=2.55;
     if(!zone){factoryByKey.tech.x=worker.position.x;factoryByKey.tech.z=worker.position.z}
     for(const site of zone?.sites||factorySites){
@@ -306,12 +319,17 @@ const shift=(()=>{
   function use(){
     if(!current()||busy||!modal.hidden)return true;
     const site=nearest();if(!site)return !!zone;
+    if(site.door){
+      const d=site.door;
+      if(d.open&&pos().z>d.z-.58&&pos().z<d.z+.48){note('Step clear of the doorway');return true}
+      d.open=!d.open;return true;
+    }
     const {key:k,name}=site,f=state.flags;
     talker=zone?.people.find(m=>(m.userData.route?.key||m.userData.key)===k);spokenAt=performance.now()*.001;
     if(site.crew){
       talker=site.crew.mesh;
       const hurt=(state.crew?.[k]??100)<100;
-      const choices=hurt&&state.med?[['Give first aid',()=>{state.med--;state.crew[k]=100;save();speak('Mechanic','Thank you. I can walk again.')}]]:[];
+      const choices=hurt&&state.med?[['Give first aid',()=>{state.med--;state.crew[k]=100;save();speak(site.crew.mesh.userData.col===1?'Crew member':'Mechanic','Thank you. I can walk again.')}]]:[];
       if(!hurt)choices.push(['Trade supplies',()=>supplyExchange.show(state,dialog,()=>{sync();save()})]);
       dialog('Production crew',hurt?'That hurt. Can you help me?':'Need anything for your shift?',choices);return true;
     }
@@ -378,8 +396,9 @@ const shift=(()=>{
         ['Just the access pass',()=>mark('pass','Pass issued. Restore pumps before the backup supply.') ]
       ]);
     }else if(k==='guard'||k==='security'){
+      speak('Security',!f.pass?'See Mara at reception after the Q1 emergency.':f.emitter?'Keep moving. I’ll stay by the radio.':'Intruders entered the service levels. Take a photon field emitter or keep out of sight.');
       if(!f.pass)say('See Mara at reception after the Q1 emergency.');
-      else if(f.emitter)say('Break contact around a corner to recover. The central aisle is exposed.');
+      else if(f.emitter)say('Keep moving. I’ll stay by the radio.');
       else offer('Intruders entered the service levels. Take a photon field emitter or keep out of sight.','Accept emitter',()=>{f.equipped=true;sync();mark('emitter','Aim with the crosshair. Click or tap Pulse. R restores charge.')});
     }else if(k==='tech')say(cascade.snapshot().priority==='worker'?'Thanks for getting me down. Prepare a bypass at the workshop bench with the repair kit.':cascade.snapshot().priority==='relay'?'The line has power. My lift still needs a backup cell.':'Morning. Dispatch wants that field kit checked.');
     else if(k==='bench')f['repair kit']?mark('bypass','Service module prepared. You can bypass the pump fault.'):say('Check the blue lockers for a repair kit.');
@@ -468,6 +487,10 @@ const shift=(()=>{
   function tick(dt){
     if(!current()){shiftImpacts.tick(dt);shiftAudio.stop();prompt.hidden=true;if(!zone)worker.userData.animate(camera.position,clock);return}
     if(!modal.hidden)return;
+    for(const door of stalls()){
+      if(!door.open&&Math.abs(pos().x-door.x)<.93&&pos().z>door.z-.55&&pos().z<door.z+.45)door.open=true;
+      door.update(dt);
+    }
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
     prompt.hidden=!site;

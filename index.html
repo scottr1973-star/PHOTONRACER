@@ -1480,6 +1480,7 @@
 <script src="js/exchange.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/cascade.js"></script>
+<script src="js/reflections.js"></script>
 <script src="js/foundry.js"></script>
 <script src="js/fixtures.js"></script>
 <script src="js/propulsion.js"></script>
@@ -2385,7 +2386,9 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     return faceMats.get(key);
   }
   function wallFace(path,x,y,z,w,h,angle,cutout=false){
-    sign(faceMaterial(path,cutout),x,y,z,w,h,angle);
+    const mat=faceMaterial(path,cutout);
+    if(mat.userData.glass&&w>=2&&!cutout)registerPane(environment,x,y,z,w,h,angle);
+    sign(mat,x,y,z,w,h,angle);
   }
   const facade='images/02_facades/';
   const props='images/06_props/';
@@ -3773,6 +3776,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     const G3Floor=.022;
     const G3Env=s5ReflectionTarget.texture;
     const G3Mirrors=[];
+    environment.userData.stalls=[];
 
     const G3MirrorPath=
       'images/architectural_components/mirrors/mirror1.png';
@@ -3909,7 +3913,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     // Live planar reflection component.
     // The reflected eye is projected through the physical mirror aperture.
 
-    function g3MakeMirror(cx,sideX,z,station,ventBottom){
+    function g3MakeMirror(cx,sideX,z,station,ventBottom,parent=environment){
       const mx=sideX+.055;
       // Keep the entire frame above the highest dispenser, including while
       // the image loads. Use the same center for the reflection camera.
@@ -3922,7 +3926,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
       group.position.set(mx,y,z);
       group.rotation.y=Math.PI/2;
-      environment.add(group);
+      parent.add(group);
 
       const target=new THREE.WebGLRenderTarget(512,256,{
         minFilter:THREE.LinearFilter,
@@ -3999,7 +4003,14 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
         failed:false
       };
 
-      G3Mirrors.push(entry);
+      if(parent===environment)G3Mirrors.push(entry);
+      else {
+        parent.userData.mirror=entry;
+        entry.dispose=()=>{
+          glassMat.dispose();glass.geometry.dispose();frameGeo.dispose();
+          frame.geometry.dispose();frameMat.map?.dispose();frameMat.dispose();
+        };
+      }
 
       glassMat.addEventListener('dispose',()=>{
         entry.disposed=true;
@@ -4113,16 +4124,18 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     const G3Viewport=new THREE.Vector4();
     const G3Scissor=new THREE.Vector4();
 
-    environment.userData.hcpsRenderMirrors=function(){
+    environment.userData.mountMirror=g3MakeMirror;
+    environment.userData.hcpsRenderMirrors=function(room){
       const eye=camera.position;
 
       // No reflection work outside the personnel facilities.
-      if(eye.z<-99.5||eye.z>-86.5)return;
+      if(!room&&(eye.z<-99.5||eye.z>-86.5))return false;
+      const mirrors=room?[room.userData.mirror]:G3Mirrors;
 
       let selected=null;
 
       camera.updateMatrixWorld(true);
-      environment.updateMatrixWorld(true);
+      (room||environment).updateMatrixWorld(true);
 
       G3ProjectionView.multiplyMatrices(
         camera.projectionMatrix,
@@ -4131,7 +4144,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
       G3Frustum.setFromProjectionMatrix(G3ProjectionView);
 
-      for(const m of G3Mirrors){
+      for(const m of mirrors){
         if(m.failed||m.disposed)continue;
         if(Math.abs(eye.x-m.cx)>5.5)continue;
         if(eye.x<=m.x+.08)continue;
@@ -4187,7 +4200,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       const oldXR=renderer.xr.enabled;
       const oldShadowUpdate=renderer.shadowMap.autoUpdate;
 
-      const visibility=G3Mirrors.map(
+      const visibility=mirrors.map(
         item=>[item.glass,item.glass.visible]
       );
 
@@ -4203,14 +4216,14 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
         renderer.setRenderTarget(m.target);
         renderer.setScissorTest(false);
-        factoryView.reflectPlayer(camera,virtual,m,mgeGait);
+        factoryView.reflectPlayer(camera,virtual,m,mgeGait,room);
 
         const washVisible=m.washstation.visible;
         try{
           if(mgeRenderOptions.get('mirror')!=='physical'){
             m.washstation.visible=false;
           }
-          renderer.render(scene,virtual);
+          renderer.render(room||scene,virtual);
         }finally{
           m.washstation.visible=washVisible;
         }
@@ -4225,6 +4238,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
         console.warn('G3 planar mirror disabled:',error);
       }finally{
         factoryView.hideReflection();
+        room?.userData.updateFixtureViews(camera);
         renderer.setRenderTarget(oldTarget);
         renderer.setViewport(oldViewport);
         renderer.setScissor(oldScissor);
@@ -4237,6 +4251,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
           glass.visible=visible;
         }
       }
+      return true;
     };
 
     // Physical toilet assembly.
@@ -4574,9 +4589,11 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       for(const dx of [-4.35,-2.25,2.25,4.35]){
         g3Partition(
           id+'-stall-privacy-'+dx,
-          cx+dx-.57,z-3.50,
-          .72,.13,2.05
+          cx+dx-.655,z-3.50,
+          .89,.13,2.05
         );
+        const door=privacyDoor(THREE,environment,cx+dx+.39,z-3.50,1.20,2.05,G3Partition,G3Brushed);
+        environment.userData.stalls.push(door);
       }
 
       g3Toilet(id+'-toilet-1',cx-4.35,z-5.43);
@@ -6449,6 +6466,7 @@ function citySyncHud(){
   if(city.walking)cityText(document.getElementById('walkerRange'),'PARKED SHIP '+city.walkPos.distanceTo(player.pos).toFixed(1)+' u');
 }
 function cityStaticClear(a,b,pad){
+  if(factoryView?.stalls?.some(d=>segmentHitsObstacle(a,b,d.block,pad)))return false;
   const limit=ARENA.half-pad;
   if(Math.abs(b.x)>=limit||Math.abs(b.z)>=limit)return false;
   const minX=Math.min(a.x,b.x)-pad,maxX=Math.max(a.x,b.x)+pad;
@@ -6757,7 +6775,12 @@ function updateCity(dt){
   if(!annex){
     updateFactoryActors(dt);
     if(activeMode.story)cascade.update(dt);
-    else factoryActors[0].mesh.userData.animate(camera.position,performance.now()/1000);
+    else {
+      factoryActors[0].mesh.userData.animate(camera.position,performance.now()/1000);
+      for(const d of factoryView?.stalls||[]){
+        d.open=city.walking&&Math.hypot(d.x-city.walkPos.x,d.z-city.walkPos.z)<1.65;d.update(dt);
+      }
+    }
   }
   updateCityCamera();citySyncHud();
   if(activeMode.story)shift.tick(dt);
@@ -7268,6 +7291,7 @@ function hcpsPreparePlayer(restore){
 function hcpsRenderWorld(){
   if(started&&activeMode.story&&!paused&&shift.blocked)shift.converse();
   if(started&&activeMode.story&&shift.zone){
+    factoryView.renderMirrors(shift.zone.scene);
     renderer.render(shift.zone.scene,camera);return;
   }
   setHumFreq();
@@ -7277,7 +7301,7 @@ function hcpsRenderWorld(){
     if(started&&activeMode.city){
       renderer.info.reset();
       renderer.info.autoReset=false;
-      if(city.walking)factoryView.renderMirrors();
+      if(city.walking)factoryView.renderMirrors();else factoryView.hideSurfaces();
     }
     hcpsPreparePlayer(restore);
     if(started&&activeMode.city)factoryView.prepare(camera,performance.now()/1000);

@@ -46,7 +46,7 @@ function buildLobby({T,scene,part,asset,own,surface,glow,photo,metal,dark,white,
     part(x,4.1,-5.88,5.53,.075,.08,gold);
     label(s<0?'Reception  /  Check in':'Security  /  Assistance',x,3.6,-5.86,4.9);
     const k=s<0?'welcome':'watch';
-    const npc=actor(s<0?1:0,x,-4.54);
+    const npc=actor(s<0?1:4,x,-4.54);
     npc.userData.stress=breach?(s<0?1:.55):0;
     npc.userData.route={key:k,x,z:-4.54,span:.48};
     site(k,s<0?'Register at reception':'Speak to Security',x,-2.73);

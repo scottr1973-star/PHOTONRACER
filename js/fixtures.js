@@ -144,3 +144,34 @@ function createFixtureLibrary(T,root,resolveMap){
   }
   return {panel,eyewash,washstation,toilet};
 }
+
+// Two telescoping leaves park behind the fixed return, clear of the walking aisle.
+function privacyDoor(T,parent,x,z,width,height,finish,steel,own=o=>o){
+  const group=new T.Group(),cube=own(new T.BoxGeometry());
+  group.position.set(x,0,z);parent.add(group);
+  group.name='Sliding privacy door';
+  const bar=(p,mat,x,y,z,w,h,d)=>{
+    const mesh=new T.Mesh(cube,mat);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);p.add(mesh);
+  };
+  bar(group,steel,0,height+.035,0,width+.09,.07,.16);
+  const leaves=[0,1].map(i=>{
+    const leaf=new T.Group();group.add(leaf);
+    bar(leaf,finish,0,height/2+.07,0,width/2+.012,height-.16,.044);
+    bar(leaf,steel,0,.17,0,width/2,.08,.05);
+    bar(leaf,steel,width/4-.012,height/2+.07,0,.026,height-.16,.052);
+    if(i)for(const side of [-1,1]){
+      for(const y of [.95,1.19])bar(leaf,steel,width/4-.092,y,.047*side,.032,.032,.064);
+      bar(leaf,steel,width/4-.092,1.07,.079*side,.034,.272,.034);
+    }
+    return leaf;
+  });
+  const block={minX:x-width/2,maxX:x+width/2,minZ:z-.196,maxZ:z+.095,softFootprint:true};
+  let progress=0;
+  const door={x,z,block,open:false,update(dt){
+    progress=T.MathUtils.clamp(progress+(door.open?1:-1)*dt*2.5,0,1);
+    const slide=progress*progress*(3-2*progress);
+    for(let i=0;i<2;i++)leaves[i].position.set(width*(-.25+.5*i)-slide*(width*(.5+.5*i)+.015),0,-.099-i*.061);
+    block.maxX=x+width/2-width*slide;
+  }};
+  door.update(0);return door;
+}
