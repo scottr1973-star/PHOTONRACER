@@ -19,40 +19,6 @@ const wingKit=(()=>{
     const bend=Math.sqrt(Math.max(0,.42**2-d*d/4))/d;
     return {ankle,lift,knee:ankle*.5+rise*bend,kneeY:hip-rise*.5+ankle*bend};
   }
-  let expressions;
-  function facialLayer(material,col){
-    if(typeof Image==='undefined')return null;
-    if(!expressions){
-      expressions=new THREE.TextureLoader().load('images/07_character_references/crew-expressions.png');
-      expressions.colorSpace=THREE.SRGBColorSpace;
-    }
-    const face=new THREE.Vector4(0,0,0,0);
-    const center=new THREE.Vector4(col,[199,201,190,196][col],[96,114,95,101][col],col===3?1:0);
-    material.onBeforeCompile=shader=>{
-      shader.uniforms.mgeFace={value:face};
-      shader.uniforms.mgeHead={value:center};
-      shader.uniforms.mgeAtlas={value:expressions};
-      shader.fragmentShader='uniform vec4 mgeFace,mgeHead; uniform sampler2D mgeAtlas;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
-        #include <map_fragment>
-        vec2 p=vec2((vMapUv.x*4.-mgeHead.x)*384.,(1.-vMapUv.y)*1024.)-mgeHead.yz;
-        if(abs(p.x)<52. && abs(p.y-16.)<66.){
-          float blink=mgeFace.z*(1.-smoothstep(10.,26.,abs(abs(p.x)-18.)));
-          p.y+=blink*5.0*(1.-smoothstep(0.,11.,abs(p.y)))*sign(p.y);
-          vec2 coord=vec2((mgeHead.x+.5+p.x/203.)*.25,1.-(.35+p.y/204.)*.25);
-          vec3 speaking=texture2D(mgeAtlas,coord+vec2(-.008,-.25)).rgb;
-          vec3 fear=texture2D(mgeAtlas,coord+vec2(-.008,-.5+.007)).rgb;
-          vec3 relief=texture2D(mgeAtlas,coord+vec2(-.004,-.75)).rgb;
-          vec3 rest=texture2D(map,vMapUv+vec2(0.,-blink*sign(p.y)*.005*(1.-smoothstep(0.,10.,abs(p.y))))).rgb;
-          vec3 response=mix(rest,speaking,mgeFace.x);
-          response=mix(response,mix(fear,relief,mgeHead.w),mgeFace.y*(1.-.52*mgeFace.x));
-          response=mix(response,relief,mgeFace.w);
-          float mask=1.-smoothstep(.69,1.,length((p-vec2(0.,15.))/vec2(49.,61.)));
-          if(mgeHead.w>.5)mask*=1.-smoothstep(7.,16.,p.y);
-          diffuseColor.rgb=mix(diffuseColor.rgb,response,mask);
-        }`);
-    };
-    return face;
-  }
   function person(parent,col,x,z,texture){
     const t=texture||new THREE.TextureLoader().load(atlas);
     t.colorSpace=THREE.SRGBColorSpace;
@@ -80,7 +46,7 @@ const wingKit=(()=>{
       // Center the shirt badge and boots on the existing staff rig.
       for(let i=0;i<uv.count;i++)uv.setXY(i,(169+(uv.getX(i)*4-col-.5)*222)/1254,1-(646+(1-uv.getY(i))*579)/1254);
     }
-    const face=security?null:facialLayer(m.material,col),locks=[{},{}];
+    const locks=[{},{}];
     const ramp=(a,b,v)=>THREE.MathUtils.smoothstep(v,a,b);
     const skin=Array.from({length:pos.count},(_,i)=>{
       const x=base[i*3],y=base[i*3+1],side=i%22<11?-1:1;
@@ -116,8 +82,8 @@ const wingKit=(()=>{
       const sway=.021*Math.cos(phase*2*Math.PI)*weight;
       const breath=Math.sin(time*(2.2+stress*2)+col)*(.003+.006*stress);
       const flinch=m.userData.flinch||0,injured=m.userData.injured?1:0;
-      const duck=stress*(.043+.023*Math.sin(time*2.4+col))+.145*injured+.09*flinch;
-      const gaze=attention*.13+(1-attention)*(.06+.21*stress)*Math.sin(time*2.3+col);
+      const duck=stress*(.036+.004*Math.sin(time*2.4+col))+.145*injured+.09*flinch;
+      const gaze=attention*.07+(1-attention)*(.022+.049*stress)*Math.sin(time*2.3+col);
       const tilt=injured*.14+attention*.048*Math.sin(time*4.7)+flinch*.1;
       const twist=weight*.115*Math.sin(phase*Math.PI*2)+gaze*.3;
       // Cache the shoe center in world space until toe-off, independent of camera yaw.
@@ -142,12 +108,6 @@ const wingKit=(()=>{
         leg.wristZ=.29*Math.sin(forearm);
         leg.wristY=.29*(1-Math.cos(forearm));
         leg.palm=gesture*.04+brace*.07;
-      }
-      if(face){
-        const blink=Math.max(0,1-Math.abs(((time+col*.71)%3.83)-.12)/.098);
-        const speech=attention*(.54+.35*Math.sin(14*time)+.11*Math.sin(23*time));
-        const alarm=col===3?flinch:Math.min(1,stress+flinch);
-        face.set(speech,alarm,blink,m.userData.relief||0);
       }
       for(let i=0;i<pos.count;i++){
         const {x,y,side,shin,thigh,arm,upper,lower,palm,hips,torso,neck}=skin[i];
@@ -225,7 +185,7 @@ const wingKit=(()=>{
       const m=fixtures.panel(...args);own(m.geometry);own(m.material);
       if(['doubleDoor','door','window'].includes(args[0])&&typeof registerPane==='function')
         registerPane(scene,m.position.x,m.position.y,m.position.z,m.scale.x*.94,m.scale.y*.95,m.rotation.y,args[0]!=='window');
-      if(id==='R01'||id==='R02'){
+      if(id==='R01'||id==='R02'||id==='R03'){
         // Batch identical sheet crops, including their cardinal orientation.
         m.updateMatrix();scene.remove(m);
         if(!batches.has(m.material))batches.set(m.material,new Map());
@@ -235,6 +195,7 @@ const wingKit=(()=>{
       }
     }
     function actor(col,x,z){
+      if(col>=5){const visitor=neighborActor(T,scene,asset,own,x,z,col);people.push(visitor);return visitor}
       const m=person(scene,col,x,z,col===4?asset("images/07_character_references/moonskai-shift.png"):staff);own(m.geometry);own(m.material);people.push(m);return m;
     }
     const site=(key,name,x,z)=>sites.push({key,name,x,z});
@@ -276,8 +237,8 @@ const wingKit=(()=>{
       label('Lobby',0,2.82,4.81,2,Math.PI);site('foyer','Return to lobby',0,4.68);
       decor={moving:[()=>scene.userData.updateFixtureViews(camera)]};
     }else if(id==='A'){
-      decor=buildLobby({T,scene,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad});
-    }else if(id==='R01'||id==='R02'){
+      decor=buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad});
+    }else if(id==='R01'||id==='R02'||id==='R03'){
       decor=buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad});
     }else if(id==='W'){
       decor=buildQuay({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids});

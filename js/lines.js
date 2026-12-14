@@ -1,5 +1,8 @@
 // Offline synthetic performances, keyed by subtitle. Local speech handles additional lines.
 const shiftLines=[
+ ["hallThanks","Organizer","Thanks again. Everyone has enough water for tonight."],
+ ["hallNeed","Organizer","We need two bottles of water. Check the farmhouse kitchen or general store."],
+ ["hallOffer","Organizer","Can you leave two bottles for the families staying here?"],
  [
   "breach",
   "Security",
@@ -108,7 +111,7 @@ const shiftLines=[
 ["plant","Dispatch","Plant services requests help on B1. Check the pumps and UPS."]
 ];
 const voiceCast={
-  Reception:'Zira',Mara:'Zira',Dispatch:'Zira',Nina:'Zira','Crew member':'Zira',
+  Organizer:'Zira',Reception:'Zira',Mara:'Zira',Dispatch:'Zira',Nina:'Zira','Crew member':'Zira',
   Security:'David',Employee:'David',Luis:'David','Dr. Lin':'David',Intruder:'David',
   Mechanic:'David',Keeper:'David',Harbor:'David'
 };

@@ -1048,6 +1048,7 @@
 #dialogue .expression{float:left;margin:0 14px 9px 0}
 #dialogue p{white-space:pre-line}
 #campaign button:hover{background:#205264}
+  #workGlove{opacity:0;position:absolute;pointer-events:none;left:47%;bottom:-7%;width:min(50%,62vh);z-index:-1}
   #shiftTools{position:absolute;right:2%;top:17%;display:grid;gap:4px}
   #context,#mission{position:absolute;left:50%;transform:translateX(-50%);text-align:center;background:#071825ef}
   #context{bottom:24%;border-color:#ffcb66!important}
@@ -1078,13 +1079,21 @@
   #host.cityWalking:not(.cityMapOpen) #radarWrap{display:none}
   #host.cityWalking #walkerHud{display:block;position:absolute;inset:0;z-index:70;pointer-events:none}
   #walkerCrosshair{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font:20px monospace;color:#dbfaff;text-shadow:0 1px 4px #000}
-  #walkerControls{position:absolute;left:max(15px,env(safe-area-inset-left));right:max(15px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));display:grid;grid-template-columns:repeat(3,clamp(36px,6vw,54px));grid-template-rows:repeat(2,minmax(42px,auto));gap:5px;pointer-events:none}
-  #walkerControls .btn{pointer-events:auto;padding:5px;min-height:42px;font-size:12px;touch-action:none}
-  #walkerControls .btn:nth-child(1){grid-area:1/2}
-  #walkerControls .btn:nth-child(2){grid-area:2/1}
-  #walkerControls .btn:nth-child(3){grid-area:2/2}
-  #walkerControls .btn:nth-child(4){grid-area:2/3}
-  #walkerControls .btn:nth-child(5){position:absolute;right:0;bottom:calc(100% + 8px);width:clamp(58px,9vw,84px);font-size:10px;z-index:1}
+  #walkerControls{position:absolute;inset:auto max(14px,env(safe-area-inset-right)) max(14px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));pointer-events:none}
+  .analogPad{width:clamp(90px,min(29vw,29vh),130px);aspect-ratio:1;border-radius:50%;display:grid;place-items:center;touch-action:none;pointer-events:auto;user-select:none;box-sizing:border-box;
+    background:radial-gradient(circle,#081a2680 0 44%,#a5e6fb42 45% 46%,#071b2c99 47% 66%,#83c6d753 67%);
+    border:1px solid #bceafa9c;box-shadow:inset 0 2px 10px #07131caa,0 4px 10px #0004}
+  .analogPad i{width:46%;aspect-ratio:1;border-radius:50%;pointer-events:none;border:1px solid #bfe5f8a6;background:radial-gradient(circle at 40% 18%,#618399da,#233a4cde 65%,#0c2437);box-shadow:0 5px 10px #0008}
+  .analogPad.engaged i{border-color:#8bffff;box-shadow:0 0 13px #1cd6eb77}
+  #lookPad{position:absolute;bottom:0;right:0}
+  #host:not(.dualStick) #lookPad,#host.atHelm #lookPad,#host.shiftDialog #walkerControls{display:none}
+  #host.dualStick:not(.atHelm) #walkerStatus{right:50%;transform:translateX(50%);max-width:35%;padding:4px 8px;font-size:9px}
+  #host.dualStick:not(.atHelm) #walkerStatus>div:not(#walkerRange){display:none}
+  #walkerControls .btn{position:absolute;bottom:0;left:calc(clamp(90px,min(29vw,29vh),130px) + 6px);pointer-events:auto;width:56px;min-height:43px;padding:3px;font-size:11px;touch-action:none}
+  #drivePad{display:none;position:absolute;left:23%;bottom:max(12px,env(safe-area-inset-bottom));width:clamp(82px,22vh,112px)}
+  #host.cityMode:not(.cityWalking):not(.cityMapOpen) #drivePad{display:grid}
+  @media(max-width:590px){#walkerControls .btn{bottom:calc(100% + 5px);left:8px}#drivePad{left:50%;transform:translateX(-50%);bottom:28%}}
+  @media(max-height:460px){#campaign #shiftTools button{min-height:34px;font-size:10px;padding:6px}#host.dualStick #context{bottom:20%}}
   #walkerStatus{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:max(15px,env(safe-area-inset-bottom));font-size:10px;line-height:1.6;color:#d0e6ee;max-width:42vw}
   #walkerStatus strong{font-size:11px;color:#b6f6e8}
   #host.cityMapOpen #walkerCrosshair,#host.cityMapOpen #walkerControls,#host.cityMapOpen #walkerStatus{display:none}
@@ -1460,6 +1469,10 @@
 <div id="err"></div>
 
 <script src="js/three.min.js"></script>
+<script src="js/directional.js"></script>
+<script src="js/analog.js"></script>
+<script src="js/wa01-r03.js"></script>
+<script src="js/rural.js"></script>
 <script src="js/wa01-r01.js"></script>
 <script src="js/wa01-r02.js"></script>
 <script src="js/bay-jobs.js"></script>
@@ -1524,7 +1537,7 @@ const mgeFilterLimit=mgeRenderOptions.get('mgefilter')==='16'?16:8;
 const mgeGait={phase:0,weight:0,run:0};
 
 function mgeResetGait(){
-  mgeGait.phase=0;
+  mgeGait.phase=0;mgeGait.strike=0;
   mgeGait.weight=0;
   mgeGait.run=0;
 }
@@ -5625,6 +5638,7 @@ function isHybridDrive(){
 }
 
 function resetDriveInput(){
+  analog.reset();
   keys.clear();steeringPointers.clear();boostPointer=null;mobileBoostHeld=false;
   if(started&&activeMode.city){city.walkPointers.clear();city.lookPointer=null;}
 }
@@ -5767,7 +5781,7 @@ function applyHybridSteering(dt){
   const held=[...steeringPointers.values()];
   const left=keys.has('KeyA') || keys.has('ArrowLeft') || held.includes(-1);
   const right=keys.has('KeyD') || keys.has('ArrowRight') || held.includes(1);
-  let turn=Number(right)-Number(left);
+  let turn=THREE.MathUtils.clamp(Number(right)-Number(left)+(activeMode.city?drivePad.x:0),-1,1);
   if(player._snapFrame){
     player._snapFrame=false;
     turn=0;
@@ -6440,8 +6454,14 @@ const throttle=document.createElement('input');
 throttle.id='cityThrottle';throttle.type='range';throttle.min='0';throttle.max='100';throttle.step='1';throttle.value='0';throttle.setAttribute('aria-label','Cruising throttle');
 document.getElementById('velocityPanel').appendChild(throttle);
 const walkerHud=document.createElement('div');walkerHud.id='walkerHud';
-walkerHud.innerHTML='<div id="walkerCrosshair" aria-hidden="true">+</div><div id="walkerControls"><button class="btn" data-walk="KeyW" aria-label="Walk forward">▲</button><button class="btn" data-walk="KeyA" aria-label="Strafe left">◀</button><button class="btn" data-walk="KeyS" aria-label="Walk backward">▼</button><button class="btn" data-walk="KeyD" aria-label="Strafe right">▶</button><button class="btn" data-walk="ShiftLeft">RUN</button></div><div id="walkerStatus" class="instrument"><div class="instrumentLabel">PERSONAL SYSTEMS</div><strong>ON FOOT / UNARMED</strong><div id="walkerRange"></div><div>Drag view to look</div></div>';
+walkerHud.innerHTML='<div id="walkerCrosshair" aria-hidden="true">+</div><div id="walkerControls"><div id="movePad" class="analogPad" aria-label="Move"><i></i></div><div id="lookPad" class="analogPad" aria-label="Look"><i></i></div><button class="btn" data-walk="ShiftLeft">RUN</button></div><div id="walkerStatus" class="instrument"><div class="instrumentLabel">PERSONAL SYSTEMS</div><strong>ON FOOT / UNARMED</strong><div id="walkerRange"></div><div>Drag view to look</div></div>';
 cityHost.appendChild(walkerHud);
+document.getElementById('mobileControls').insertAdjacentHTML('beforeend','<div class="analogPad" id="drivePad" aria-label="Ship steering and throttle"><i></i></div>');
+const analog=createAnalogInput(role=>cityReady()&&!city.mapOpen&&(!activeMode.story||!shift.blocked)&&(role==='drive'?!city.walking:city.walking));
+const movePad=analog.bind(document.getElementById('movePad'),'move');
+const lookPad=analog.bind(document.getElementById('lookPad'),'look');
+const drivePad=analog.bind(document.getElementById('drivePad'),'drive');
+try{cityHost.classList.toggle('dualStick',localStorage.getItem('photon.dualStick')==='on')}catch{}
 const cityAccess=document.getElementById('cityAccess'),cityDeploy=document.getElementById('cityDeploy'),cityMap=document.getElementById('cityMap');
 const cityNotice=document.getElementById('cityNotice');
 function cityReady(){return started && activeMode.city && !paused;}
@@ -6614,7 +6634,7 @@ for(const button of walkerHud.querySelectorAll('[data-walk]')){
   for(const name of ['pointerup','pointercancel','lostpointercapture'])button.addEventListener(name,releaseWalkPointer);
 }
 canvas.addEventListener('pointerdown',e=>{
-  if(!cityReady()||!city.walking||city.mapOpen||city.lookPointer!==null||e.button!==0)return;
+  if(!cityReady()||!city.walking||city.mapOpen||activeMode.story&&shift.blocked||city.lookPointer!==null||e.button!==0)return;
   city.lookPointer=e.pointerId;city.lookX=e.clientX;city.lookY=e.clientY;canvas.setPointerCapture(e.pointerId);
 });
 canvas.addEventListener('pointermove',e=>{
@@ -6683,15 +6703,17 @@ function updateCity(dt){
     const gaitX=city.walkPos.x;
     const gaitZ=city.walkPos.z;
     if(!city.mapOpen){
-      if(annex?.bay?.afloat)annex.bay.drive(dt,held);
+      if(annex?.bay?.afloat)annex.bay.drive(dt,held,movePad);
       else {
+      city.yaw-=lookPad.x*dt*2.65;
+      city.pitch=THREE.MathUtils.clamp(city.pitch+lookPad.y*dt*1.9,-1.2,1.2);
       city.yaw+=(Number(held('ArrowLeft'))-Number(held('ArrowRight')))*1.7*dt;
       const forward=new THREE.Vector3(Math.sin(city.yaw),0,Math.cos(city.yaw));
       const right=new THREE.Vector3(-forward.z,0,forward.x);
-      const move=forward.multiplyScalar(Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown')))
-        .addScaledVector(right,Number(held('KeyD'))-Number(held('KeyA')));
+      const move=forward.multiplyScalar(movePad.y+Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown')))
+        .addScaledVector(right,movePad.x+Number(held('KeyD'))-Number(held('KeyA')));
       if(move.lengthSq()>0){
-        move.normalize().multiplyScalar(
+        move.clampLength(0,1).multiplyScalar(
           (held('ShiftLeft')||held('ShiftRight')?14:7)*dt
         );
 
@@ -6728,7 +6750,7 @@ function updateCity(dt){
   }else{
     const brake=held('KeyS')||held('ArrowDown');
     const accel=held('KeyW')||held('ArrowUp');
-    city.throttle=THREE.MathUtils.clamp(city.throttle+(Number(accel&&!brake)-Number(brake))*0.7*dt,0,1);
+    city.throttle=THREE.MathUtils.clamp(city.throttle+THREE.MathUtils.clamp(Number(accel&&!brake)-Number(brake)+drivePad.y,-1,1)*0.7*dt,0,1);
     const boosting=!brake&&(held('ShiftLeft')||held('ShiftRight')||mobileBoostHeld);
     updateHybridBoost(boosting,dt);
     const desired=26*city.throttle,delta=desired-player.speed;

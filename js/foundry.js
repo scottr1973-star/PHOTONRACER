@@ -504,7 +504,8 @@ function createFoundry(T,root,renderer,scene){
 
     const amount=gait?gait.weight:0;
 
-    if(amount<=.0001){
+    const strike=Math.sin(Math.PI*(gait?.strike||0));
+    if(amount<=.0001&&strike<=.0001){
       if(body.userData.poseActive){
         attr.array.set(base);
         attr.needsUpdate=true;
@@ -577,7 +578,8 @@ function createFoundry(T,root,renderer,scene){
         (.052+.025*run);
 
       const shoulders=smooth(.46,.76,height)*(1-smooth(.82,.94,height));
-      const travel=amount*(legTravel+armTravel+shoulders*nx*cycleSin*.023);
+      const punch=side<0?arm*strike:0;
+      const travel=amount*(legTravel+armTravel+shoulders*nx*cycleSin*.023)+punch*.43;
 
       // Small lateral swing-foot clearance.
       const clearance=side*leg*footWeight*
@@ -587,7 +589,7 @@ function createFoundry(T,root,renderer,scene){
         clearance/sx;
 
       // Stable torso and head.
-      const localY=y+amount*(footLift+elbow)/sy;
+      const localY=y+(amount*(footLift+elbow)+punch*.29)/sy;
 
       const localZ=base[k+2]+Math.cos(angle)*travel;
 

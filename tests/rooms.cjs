@@ -10,7 +10,7 @@ const assets=new Set();
 T.TextureLoader.prototype.loadAsync=async path=>{
   assert(fs.existsSync(path),path);assets.add(path);return new T.Texture();
 };
-const source=['fixtures','lobby','office','quay','wa01-r01','port-missions','port','rooms','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
+const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural','wa01-r01','port-missions','port','rooms','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
 const kit=vm.runInNewContext(source+'\nwingKit',world);
 (async()=>{
   for(const id of ['A','breach','WC','G','L','B','W']){
@@ -38,8 +38,9 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
   const rooms=portPlan.buildings.flatMap(b=>b.interiors[0].rooms);
   assert.equal(rooms.length,36);
   for(const job of portJobs)for(const [key] of job)assert(port.aims[key],key);
+  function flood(port,rooms,width,height,start){
   // Half-metre flood with a player radius, including all pier approaches.
-  const width=1281,grid=new Uint8Array(width*961),queue=new Int32Array(grid.length);
+  const grid=new Uint8Array(width*height),queue=new Int32Array(grid.length);
   for(const o of port.solids){
     const left=Math.max(0,Math.ceil(2*(o.minX-.35))),right=Math.floor(2*(o.maxX+.35));
     for(let z=Math.max(0,Math.ceil(2*(o.minZ-.35)));z<=2*(o.maxZ+.35);z++)
@@ -49,7 +50,7 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
   function visit(i){
     if(grid[i]===0){grid[i]=2;queue[tail++]=i}
   }
-  visit(912*width+240);
+  visit(start);
   for(let i=0;i<tail;i++){
     const p=queue[i];
     visit(p+1);visit(p-1);visit(p-width);visit(p+width);
@@ -61,6 +62,16 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
       if(i*i+j*j<=16&&grid[(Math.round(s.z*2)+j)*width+Math.round(s.x*2)+i]===2)reachable=true;
     assert(reachable,s.key);
   }
+  return {grid,tail};
+  }
+  const width=1281,{grid,tail}=flood(port,rooms,width,961,912*width+240);
+  const rural=kit.build('R03',{},{});await rural.ready;
+  const country=vm.runInNewContext("ruralPlan",world);
+  const areas=country.buildings.flatMap(b=>b.interiors[0].rooms);
+  assert.equal(areas.length,44);
+  const access=flood(rural,areas,2001,1601,1544*2001+1000);
+  console.log('R03',areas.length,'rooms',rural.sites.length,'sites',access.tail,'accessible grid points');
+  rural.dispose();
   const route=vm.runInNewContext('portRoute',world);
   let pos={x:120,z:456};
   for(const job of portJobs)for(const [key] of job){

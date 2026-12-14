@@ -1,6 +1,7 @@
 // Stable item identifiers are stored in the same save as the campaign.
 const employeeKit=(()=>{
   const catalog={
+    cutter:['Box cutter','Issued at the start of every shift. Opens sealed supply cartons.'],
     badge:['Employee badge','Registered at the main desk. Opens Administration.'],
     pass:['Service pass','Access to research and plant services.'],
     radio:['Staff radio','Receive the latest report from dispatch.'],
@@ -17,7 +18,7 @@ const employeeKit=(()=>{
     const f=state.flags;
     const actions=[];
     for(const [id,[title,detail]] of Object.entries(catalog)){
-      if(id==='med'?!state.med:!f[id])continue;
+      if(id!=='cutter'&&(id==='med'?!state.med:!f[id]))continue;
       const inspect=()=>{
         const options=[];
         function change(label,apply){options.push([label,()=>{apply();save();show()}])}

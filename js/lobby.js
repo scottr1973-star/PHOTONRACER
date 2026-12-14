@@ -1,5 +1,5 @@
 // The same entrance hall is rebuilt from the saved shift on each visit.
-function buildLobby({T,scene,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad}){
+function buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad}){
   const breach=flags.breach,pi=Math.PI;
   const gold=glow(0xffda98),ice=glow(0x97fcf2),red=glow(0xff5534);
   const paint=asset('images/01_materials/office-surfaces.png',.486,.486);
@@ -113,19 +113,7 @@ function buildLobby({T,scene,part,asset,own,surface,glow,photo,metal,dark,white,
     const alert=new T.PointLight(0xff491e,35,9);alert.position.set(1.98,2.7,-7.45);scene.add(alert);
     let t=0;moving.push(dt=>{t+=dt;alert.intensity=34+22*Math.sin(t*3)});
     site('entry','Inspect damaged truck',0,-8.32);
-    const injured=actor(2,2.32,-5.54);
-    injured.userData.injured=true;injured.userData.stress=1;
-    injured.userData.key='injured';
-    moving.push(dt=>{
-      if(!flags.aided)return;
-      injured.userData.relief=.58;injured.userData.injured=false;injured.userData.stress=.38;
-      injured.userData.evacuating=true;
-      injured.rotation.z=0;
-      injured.position.x=Math.min(7.8,injured.position.x+dt*(.94+.28*Math.sin(t*5)));
-      injured.position.z=-5.54;
-      injured.visible=injured.position.x<7.8;
-    });
-    if(flags.aided)injured.position.x=10;
+    people.push(clinicActor(T,scene,asset,own,flags,moving));
     site('injured','Check on employee',2.32,-5.54);
   }
   return {moving};

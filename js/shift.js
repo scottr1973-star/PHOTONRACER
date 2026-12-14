@@ -115,16 +115,16 @@ const shift=(()=>{
     }
     if(ui)return;
     ui=document.createElement('div');ui.id='campaign';
-    ui.innerHTML='<img id="fieldEmitter" src="images/06_props/interiors/field-emitter.png" alt=""><div id="shiftTools"><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
+    ui.innerHTML='<img id="fieldEmitter" src="images/06_props/interiors/field-emitter.png" alt=""><img id="workGlove" alt="" src="images/06_props/interiors/work-glove.png"><div id="shiftTools"><button data-act="strike">Strike · J</button><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
     cityHost.append(ui);modal=el('dialogue');prompt=el('context');status=el('mission');tools=el('shiftTools');
     prompt.onclick=use;
     tools.onclick=e=>command(e.target.dataset.act);
     window.addEventListener('keydown',e=>{
       if(!current()||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
-      const cmd={KeyV:"view",KeyI:'journal',KeyH:'equip',KeyR:'reload',Space:'pulse',Escape:'close'}[e.code];
+      const cmd={KeyJ:"strike",KeyV:"view",KeyI:'journal',KeyH:'equip',KeyR:'reload',Space:'pulse',Escape:'close'}[e.code];
       if(cmd){e.preventDefault();e.stopImmediatePropagation();command(cmd)}
     },true);
-    canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0&&current()&&state.flags.equipped)command('pulse')});
+    canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0&&current())command(state.flags.equipped?'pulse':'strike')});
   }
   function reset(){
     quiet();shiftAudio.stop();talker=null;
@@ -142,7 +142,12 @@ const shift=(()=>{
     cityHost.classList.toggle('inWing',away);
     el('shift').hidden=away;prompt.hidden=true;
     cityHost.classList.toggle('showEmitter',!!state.flags.equipped&&!state.third&&!afloat);
-    for(const b of tools.children)b.hidden=b.dataset.act==='view'?afloat:b.dataset.act!=='journal'&&(!state.flags.emitter||afloat);
+    for(const b of tools.children){
+      const action=b.dataset.act;
+      b.hidden=action==='journal'?false:afloat?true:action==='view'?false:action==='strike'?!!state.flags.equipped:
+        action==='equip'?!state.flags.emitter:!state.flags.equipped;
+      if(action==='equip')b.textContent=state.flags.equipped?'Stow · H':'Equip · H';
+    }
     el('walkerStatus').querySelector('strong').textContent=state.flags.equipped?'PHOTON  '+state.charge+' / '+state.cells:'ON FOOT / UNARMED';
     status.textContent='';
   }
@@ -186,7 +191,7 @@ const shift=(()=>{
   function dialog(title,line,choices=[],lock=false){
     close();cityHost.classList.add('shiftDialog');prompt.hidden=true;modal.hidden=false;
     const h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=line;modal.append(h,p);
-    if(talker&&performance.now()*.001-spokenAt<.6){
+    if(talker&&talker.userData.col<5&&performance.now()*.001-spokenAt<.6){
       const face=document.createElement('span');face.className='expression';
       face.style.backgroundPosition=(talker.userData.col*100/3)+'% '+(/thank|safe/i.test(line)?100:talker.userData.stress||/danger|help|hurt/i.test(line)?200/3:100/3)+'%';
       if(talker.userData.col===4){
@@ -201,18 +206,19 @@ const shift=(()=>{
     }
   }
   function enter(x,z,yaw){
+    resetDriveInput();
     pos().set(x,0,z);city.yaw=yaw;city.pitch=0;mgeResetGait();updateCityCamera();sync();
   }
   async function travel(id,core,restore=null){
-    if(busy||id!=='R02'&&id!=='WC'&&id!=='R01'&&id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
+    if(busy||id!=='R03'&&id!=='R02'&&id!=='WC'&&id!=='R01'&&id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
     shiftAudio.stop();talker=null;
     busy=true;const ticket=++generation;
     const target=restore?.state||state;
     prompt.hidden=true;
     if(['return','done'].includes(restore?.story?.phase??cascade.snapshot().phase))target.flags.breach=true;
-    const name=id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
+    const name=id==='R03'?'R03 • Rural outskirts':id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     modal.classList.toggle('cabin',core!=='door');
-    dialog(core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift','Doors closed   /   Preparing '+name,[],true);
+    dialog(core==='country'?'County Road':core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift',(core==='country'?'Traveling to ':'Doors closed   /   Preparing ')+name,[],true);
     cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':core==='door'?'terminal_power_on':'service_elevator_start');
     let next,timer;
     try{
@@ -230,6 +236,8 @@ const shift=(()=>{
       else if(id==='R02'){state.flags.island=0;enter(185,400,Math.atan2(305,-125))}
       else if(core==='boat'&&id==='W')enter(12,-15,Math.PI);
       else if(core==='boat'&&id==='R01')enter(532,240,Math.PI/2);
+      else if(id==='R03')enter(500,772,Math.PI);
+      else if(id==='R01'&&core==='country')enter(24,80,Math.PI/2);
       else if(id==='R01')enter(120,456,Math.PI);
       else if(id==='W')enter(0,18,Math.PI);
       else if(core==='door'&&id==='G')enter(-12.6,.2,2.35);
@@ -305,6 +313,7 @@ const shift=(()=>{
     if(zone?.bay)return bayGuide(zone,f,pos()).text;
     if(state.floor==='WC')return 'Return through the rear door';
     if(state.floor==='A')return !f.badge&&!f.pass?'Register at reception  /  Left desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  Right desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  Rear left';
+    if(state.floor==='R03')return ruralGuide(zone,f,pos());
     if(state.floor==='R01')return portObjective(zone,f,pos()).text;
     if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
     if(state.floor==='B'&&f.escort)return 'Escort mechanic to east passenger lift';
@@ -338,7 +347,12 @@ const shift=(()=>{
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
     if(zone?.bay){bayUse({k,f,state,zone,dialog,say,offer,speak,enter,save,travel,sound});return true}
     if(lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}))return true;
+    if(state.floor==='R03'){
+      ruralUse(k,state,dialog,save,travel,()=>supplyExchange.show(state,dialog,()=>{sync();save()}),enter,speak);
+      return true;
+    }
     if(state.floor==='R01'){
+      if(k==='G02'){travel('R03','country');return true}
       if(k==='G01'){travel('factory','north');return true}
       if(k==='G04'){
         if(f.pilot||f['I-M2']===3)dialog('Harbor launch','Take the helm or use the local crossing.',[['Pilot the bay',()=>travel('R02','boat')],['Board for North Quay',()=>travel('W','boat')]]);
@@ -436,11 +450,35 @@ const shift=(()=>{
     if(cmd==='close'||cmd==='journal'&&!modal.hidden){close();return}
     if(!modal.hidden)return;
     const f=state.flags;
+    if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
+      state.cool=clock+.56;mgeGait.strike=1;
+      if(!state.third)el('workGlove').animate?.([
+        {transform:'translate(35%,95%)',opacity:0},
+        {transform:'translate(0,0)',opacity:1,offset:.34},
+        {transform:'translate(7%,6%)',opacity:1,offset:.46},
+        {transform:'translate(35%,95%)',opacity:0}
+      ],{duration:410,easing:'ease-out'});
+      const enemy=zone?.enemy,enc=state.encounters[state.floor];
+      if(enemy&&enc?.hp&&distance(enemy.position)<=2.5&&clear(pos(),enemy.position,.04)){
+        const angle=Math.atan2(enemy.position.x-pos().x,enemy.position.z-pos().z)-city.yaw;
+        if(Math.cos(angle)>.56){
+          enemy.userData.flinch=1;enc.next=clock+1.4;
+          enc.hp--;sound('concrete_scrape',.24);
+          if(!enc.hp){state.parts++;state.cells+=3;enemy.userData.fall=.55}
+          note(enc.hp?'Strike connected':'Aisle clear');save();return;
+        }
+      }
+      note('Strike • No contact');return;
+    }
     if(cmd==='view'&&!zone?.bay?.afloat){state.third=!state.third;sync();updateCityCamera();return}
     if(cmd==='journal'){
       talker=null;
       let last;try{last=JSON.parse(localStorage.getItem(saveKey))}catch{}
       const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)quiet();else speak('Luis','Radio check.')}],['Save checkpoint',async()=>{const result=await save();if(result)note('Saved • '+result)}]];
+      choices.push([cityHost.classList.contains('dualStick')?'Drag look only':'Add look stick',()=>{
+        const enabled=cityHost.classList.toggle('dualStick');
+        try{localStorage.setItem('photon.dualStick',enabled?'on':'off')}catch{}
+      }]);
       choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
       choices.unshift(['Supplies & locker',()=>supplyExchange.show(state,dialog,()=>{sync();save()})],['Save slots',slots]);
       choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
@@ -451,7 +489,13 @@ const shift=(()=>{
         dialog('R02  /  Bay and islands',line+'\nW/S throttle • A/D turn • E dock or board • Return west for factory connections.',choices);
         modal.insertBefore(bayChart(zone,f,pos()),modal.children[2]);return;
       }
+      if(state.floor==='R03'){
+        for(const [key,target] of Object.entries(zone.aims))choices.push(['Mark • '+target.name,()=>{f.ruralGoal=key;save()}]);
+        dialog('R03   /   County Road','Cyan • you   Gold • destination   White • entrance\nChoose a marker below. A shuttle runs between the junction and town.',choices);
+        modal.insertBefore(ruralMap(zone,pos(),f),modal.children[2]);return;
+      }
       if(state.floor==='R01'){
+        choices.unshift(['Rural road • directions',()=>dialog('West gate / G02','Follow Gate Road north to z 80. Turn west to x 1 for the rural outskirts.')]);
         const task=portTask(f);
         for(const [i,m] of portPlan.missions.entries()){
           if((f[m.id]||0)<portJobs[i].length)choices.push([m.title,()=>{f.portJob=i;save();note(objective())}]);
@@ -491,6 +535,7 @@ const shift=(()=>{
       if(!door.open&&Math.abs(pos().x-door.x)<.93&&pos().z>door.z-.55&&pos().z<door.z+.45)door.open=true;
       door.update(dt);
     }
+    mgeGait.strike=Math.max(0,(mgeGait.strike||0)-dt*2.5);
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
     prompt.hidden=!site;
@@ -514,7 +559,7 @@ const shift=(()=>{
         moving=!!chase.walking;
         enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
         if(chase.visible){
-          if(!e.next){e.next=clock+4.5;sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Find cover or return to Security on 01')}
+          if(!e.next){e.next=clock+4.5;sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Strike at close range or retreat')}
           enemy.material.color.lerp(new THREE.Color(0xffffff),Math.min(1,dt*5));
           if(clock>=e.next){
             e.next=clock+2.6;state.hp=Math.max(0,state.hp-Math.round((state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
@@ -541,12 +586,12 @@ const shift=(()=>{
           m.position.x+=dx;walking=Math.abs(dx)>dt*.13;
         }
         if(route&&state.flags.breach&&state.floor==='A'&&state.flags.aided){m.userData.stress=.3;m.userData.relief=.27}
-        m.userData.animate(pos(),clock,walking,false);
+        m.userData.animate(camera.position,clock,walking,!!talking&&m.userData.col>=5);
       }
       renderer.toneMappingExposure=state.floor==='B'&&!state.flags.power?.79:1.14;
       if(zone.bay?.afloat)cityText(el('walkerStatus').querySelector('strong'),'LAUNCH  /  '+Math.round(zone.bay.speed*1.944)+' KT');
-      cityText(el('citySector'),zone.bay?'R02  /  Bay and islands':state.floor==='R01'?'R01  /  Industrial park':state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
-      cityText(el('walkerRange'),zone.bay?.afloat?'W/S throttle • A/D steer • I chart':state.floor==='R01'?'I  /  Map and jobs':state.hp+' HP  •  '+state.med+' KIT');
+      cityText(el('citySector'),zone.bay?'R02  /  Bay and islands':state.floor==='R03'?'R03  /  County Road':state.floor==='R01'?'R01  /  Industrial park':state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
+      cityText(el('walkerRange'),zone.bay?.afloat?'W/S throttle • A/D steer • I chart':['R01','R03'].includes(state.floor)?'I  /  Map and jobs':state.hp+' HP  •  '+state.med+' KIT');
     }
     let message='';
     if(zone)message=objective();

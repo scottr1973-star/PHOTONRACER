@@ -141,12 +141,13 @@ function buildBay({T,scene,part,own,asset,flags:f,solids,aims,actors,site,launch
   }
   const bay={
     get afloat(){return !f.island},get speed(){return speed},pickup,
-    drive(dt,held){
+    drive(dt,held,stick={x:0,y:0}){
       const turn=Number(held('ArrowLeft')||held('KeyA'))-Number(held('ArrowRight')||held('KeyD'));
-      city.yaw+=turn*dt*1.23;
+      city.yaw+=Math.max(-1,Math.min(1,turn-stick.x))*dt*1.23;
       const throttle=Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown'));
-      const target=throttle<0?-9:throttle*(held('ShiftLeft')||held('ShiftRight')?34:21);
-      speed+=(target-speed)*(1-Math.exp(-dt*(throttle?1.55:3.7)));
+      const power=Math.max(-1,Math.min(1,throttle+stick.y));
+      const target=power<0?power*9:power*(held('ShiftLeft')||held('ShiftRight')?34:21);
+      speed+=(target-speed)*(1-Math.exp(-dt*(power?1.55:3.7)));
       const n=Math.max(1,Math.ceil(Math.abs(speed*dt)));
       for(let i=0;i<n;i++){
         const x=p.x+Math.sin(city.yaw)*speed*dt/n,z=p.z+Math.cos(city.yaw)*speed*dt/n;
