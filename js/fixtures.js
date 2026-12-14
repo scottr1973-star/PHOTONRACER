@@ -10,6 +10,12 @@ function createFixtureLibrary(T,root,resolveMap){
     window:[13,291,327,435],blinds:[691,292,954,435],
     door:[17,456,136,680],serviceDoor:[171,456,291,674],doubleDoor:[335,455,590,680]
   };
+  // Each entry uses the object's contact line as its origin.
+  const props={
+    sofa:[7,124,408,341],reception:[421,94,834,348],trees:[842,5,1253,388],
+    palletRack:[24,428,394,821],toolChest:[433,438,822,815],robot:[864,415,1227,819],
+    pumpSkid:[2,894,399,1216],testBench:[419,844,832,1239],server:[951,838,1160,1244]
+  };
   function material(file){
     if(!materials.has(file)){
       const map=resolveMap?resolveMap(file):new T.TextureLoader().load('images/06_props/interiors/'+file+'.png');
@@ -26,10 +32,12 @@ function createFixtureLibrary(T,root,resolveMap){
     return obj;
   }
   function panel(key,x,y,z,w,angle=0){
-    const [l,t,r,b]=tiles[key];
-    const obj=place(key,'facility-atlas',()=>{
+    const prop=props[key], [l,t,r,b]=prop||tiles[key];
+    const width=prop?1254:1536,height=prop?1254:1024;
+    if(prop)y+=w*(b-t)/(r-l)/2;
+    const obj=place(key,prop?'shift-props':'facility-atlas',()=>{
       const g=new T.PlaneGeometry(),uv=g.attributes.uv;
-      for(let j=0;j<4;j++)uv.setXY(j,(j%2?r:l)/1536,1-(j<2?t:b)/1024);
+      for(let j=0;j<4;j++)uv.setXY(j,(j%2?r:l)/width,1-(j<2?t:b)/height);
       return g;
     },x,y,z,angle);
     obj.scale.set(w,w*(b-t)/(r-l),1);
@@ -52,6 +60,7 @@ function createFixtureLibrary(T,root,resolveMap){
     // Each stall can show a different angle while sharing the source texture.
     obj.geometry=obj.geometry.clone();
     views.push({obj,rects:metal?steel:porcelain});
+    return obj;
   }
   root.userData.updateFixtureViews=camera=>{
     for(const entry of views){

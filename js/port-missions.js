@@ -6,7 +6,7 @@ const portJobs=[
    ['I-B02-L0-R4','Return the routing slip','The shipment is back on the relief route. Medical kit received.']],
   [['I-B06-L0-R1','Meet harbor dispatch','We need supplies from Marine Supply before the jetty can reopen.'],
    ['I-B07-L0-R2','Collect supplies','Take the safety supplies to the pilot on the passenger jetty.'],
-   ['P02','Deliver supplies','The passenger jetty is ready. Cross-bay travel is still suspended.']],
+   ['P02','Deliver supplies','The passenger jetty is ready. Board the launch for North Quay at the east end of this pier.']],
   [['I-B08-L0-R2','Meet the medic','A driver never checked in. Look for the log in trailer parking.'],
    ['A03','Read driver log','The driver went to Bulk Storage in Warehouse B.'],
    ['I-B03-L0-R2','Find the driver','I can make it to the station with your directions. Meet me at Treatment.'],

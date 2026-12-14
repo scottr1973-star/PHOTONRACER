@@ -1,5 +1,5 @@
 // WA-01. Compile the district directly from the supplied region data.
-function buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad}){
+function buildPort({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad}){
   const plan=portPlan, amber=glow(0xffbd54),ice=glow(0x7aeaff);
   const hazard=surface(0xffaf3b,photo('machinery/crane_safety_yellow_chipped_v05b04'),.17);
   const concrete=surface(0xb7b4b0,photo('walls/concrete_slab_panels',3,1));
@@ -8,29 +8,19 @@ function buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,w
   const pavement=surface(0xa4adba,photo('floors/asphalt_weathered',52,52));
   const wet=asset('images/01_materials/asphalt_wet.png');
   const street=surface(0x65778d,wet,.26);street.roughness=.29;
-  const water=surface(0x347597,asset('images/01_materials/asphalt_wet.png',9,16),.36);
+  const water=harborSurface(T,surface,asset,18,86);
   const glass=glow(0xb9cbde,asset('images/02_facades/industrial/v03_office_warm.png'));
   const shutter=surface(0xd7e2ef,asset('images/02_facades/industrial/v03_loading_bay.png'));
   const caution=surface(0xffffff,asset('images/03_decals/warnings/hazard_yellow_black.png'));
   const gritty=asset('images/01_materials/corrugated_steel_rust.png',2,1);
   const containers=[0xba522d,0x307e84,0x475b91,0xe79e43].map(c=>surface(c,gritty));
-  const timber=surface(0xad815f,photo('walls/brushed_steel_panel_aged'));
-  const sky=asset('images/10_environment/skylines/v04_industrial_sunset.png',4,1);
-  sky.wrapS=T.MirroredRepeatWrapping;
-  const horizon=glow(0xffdcbf,sky);horizon.side=T.BackSide;horizon.fog=false;
-  // Keep the skyline near the horizon and fade into dusk overhead.
-  const shellGeometry=own(new T.SphereGeometry(510,80,48));
-  const uv=shellGeometry.attributes.uv,colors=[];
-  for(let i=0;i<uv.count;i++){
-    const altitude=(uv.getY(i)-.5)*Math.PI;
-    uv.setY(i,T.MathUtils.clamp(.305+Math.min(.19,altitude)*1.61+Math.max(0,altitude-.19)*.61,.002,.998));
-    const shade=T.MathUtils.smoothstep(altitude,.16,.84);
-    colors.push(1-.95*shade,1-.86*shade,1-.63*shade);
-  }
-  shellGeometry.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-  sky.wrapT=T.ClampToEdgeWrapping;horizon.vertexColors=true;
-  const dome=new T.Mesh(shellGeometry,horizon);dome.rotation.y=.59;
-  scene.add(dome);
+  const veneer=asset('images/01_materials/office-surfaces.png',.487,.487);
+  veneer.offset.set(.006,.506);
+  const timber=surface(0xb18d69,veneer);
+  const dome=harborSky(T,scene,own,asset,glow);
+  const launch=harborLaunch(T,scene,own,asset,glow);
+  launch.position.set(548,-.67,240);launch.rotation.y=-Math.PI/2;
+  let harborTime=0;
   scene.background=new T.Color(0xe99c79);scene.fog=new T.FogExp2(0xa89491,.0062);
   const sun=new T.DirectionalLight(0xffac72,2.35);sun.position.set(3,1,-1);scene.add(sun);
   const ground=(x,z,w,d,m,h=0)=>part(x,h-.08,z,w,.16,d,m);
@@ -50,7 +40,10 @@ function buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,w
     box(480,(cursor+z)/2,.4,z-cursor,1.12,concrete);cursor=Z;
     ground((x+X)/2,(z+Z)/2,X-x,Z-z,concrete,.03);
     for(const k of [z,Z])box((x+X)/2,k,X-x,.18,1.06,dark);
-    box(X,(z+Z)/2,.18,Z-z,1.06,dark);
+    // Keep a solid edge for collision while leaving the launch visible through the rails.
+    edge(X,(z+Z)/2,.18,Z-z);
+    for(let k=z;k<=Z;k+=2)part(X,.55,k,.12,1.1,.12,metal);
+    for(const h of [.49,1.06])part(X,h,(z+Z)/2,.11,.09,Z-z,hazard);
     for(let u=485;u<X;u+=9)for(const k of [z+1,Z-1])part(u,.48,k,.47,.96,.47,hazard,false,tube);
   }
   box(480,(cursor+480)/2,.4,480-cursor,1.12,concrete);
@@ -100,6 +93,18 @@ function buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,w
     if(p.name==='parking bay'){ground(u,v,w,d,street,.049);return}
     edge(u,v,w,d);
     const shelf=/rack|shelf/.test(p.name);
+    const art=shelf?'palletRack':/workbench/.test(p.name)?'testBench':/tool chest/.test(p.name)?'toolChest':
+      /seating|sofa/.test(p.name)?'sofa':/counter/.test(p.name)?'reception':null;
+    if(art){
+      const width=Math.min(Math.max(w,d),art==='sofa'?2.3:art==='reception'?2.16:2.68);
+      const height=width*({sofa:.35,reception:.43,palletRack:.98,toolChest:.85,testBench:.54})[art];
+      part(u,.05+height/2,v,w*.93,height,d*.93,art==='sofa'||art==='reception'?timber:dark);
+      for(const s of [-1,1]){
+        const vertical=w<d;
+        panel(art,u+(vertical?s*w*.5:0),.054,v+(vertical?0:s*d*.5),width,vertical?s*Math.PI/2:s>0?0:Math.PI);
+      }
+      return;
+    }
     if(shelf||/table|desk|bench|counter/.test(p.name)){
       const n=shelf?3:1;
       for(const a of [-1,1])for(const b of [-1,1])part(u+a*(w/2-.07),h/2,v+b*(d/2-.07),.09,h,.09,shelf?hazard:dark);
@@ -204,8 +209,13 @@ function buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,w
   for(const g of plan.gateways){
     const [x,z]=g.trigger;
     const yaw=g.id==='G01'?Math.PI:g.id==='G02'?Math.PI/2:g.id==='G04'?-Math.PI/2:0;
-    label(g.name,x+Math.sin(yaw),3.6,z+Math.cos(yaw),9,yaw);
-    part(x,3.56,z,Math.abs(Math.cos(yaw))*10+.3,1.79,Math.abs(Math.sin(yaw))*10+.3,dark);
+    const h=g.id==='G04'?5.4:3.6,sn=Math.sin(yaw),cs=Math.cos(yaw);
+    label(g.name,x+sn*.25,h,z+cs*.25,9,yaw);
+    part(x,h,z,Math.abs(cs)*10+.3,1.54,Math.abs(sn)*10+.3,dark);
+    for(const side of [-4.84,4.84]){
+      part(x+side*cs,h/2,z+side*sn,.21,h,.21,metal);
+      part(x+side*cs,h-.9,z+side*sn,.31,.21,.31,amber);
+    }
     site(g.id,g.name,x+1.2*Math.sin(yaw),z+1.2*Math.cos(yaw));
   }
   anchor('A02','Inspect container seal',182,275);
@@ -249,6 +259,10 @@ function buildPort({T,scene,part,asset,own,surface,glow,photo,metal,dark,black,w
   }
   const moving=[dt=>{
     water.map.offset.x+=dt*.008;
+    harborTime+=dt;
+    launch.position.y=-.67+.075*Math.sin(harborTime*1.47);
+    launch.rotation.z=.016*Math.cos(harborTime);
+    launch.rotation.y=-Math.PI/2+.6*Math.atan2(city.walkPos.z-240,548-city.walkPos.x);
     dome.position.set(city.walkPos.x,1.7,city.walkPos.z);
     for(const [key,m] of Object.entries(actors)){
       m.visible=city.walkPos.distanceTo(m.position)<72;

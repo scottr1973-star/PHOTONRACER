@@ -165,7 +165,7 @@ function equipRooms(api){
           post(x,10.94,1.87,3.74,.36,red,true);
           for(const y of [.5,1.6,3.05])post(x,10.94,y,.14,.49,zinc);
           box(x,.21,6.9,2.73,.42,1.53,iron,true);
-          prop(1,x,1.15,6.76,3.22,2.37);
+          panel('pumpSkid',c+x,.42,s*6.14,2.8,a);
           prop(6,x,2.32,10.55,1.8,2.48);
         }
         run(0,1.5,10.89,6,.34,red);
@@ -181,7 +181,8 @@ function equipRooms(api){
         station(0,10.07,'Turn drainage valve');break;
       }
       case 'parts':
-        desk(-1.53,9.82,4.7,metal);prop(5,2.79,1.43,9.96,3.6,2.88);
+        desk(-1.53,9.82,4.7,metal);panel('toolChest',c+2.79,.01,s*9.96,2.52,a);
+        box(2.79,.75,10.43,2.4,1.5,.85,dark,true);
         prop(4,-2.8,1.26,5.52,3.7,2.82);box(-2.8,.14,5.55,2.8,.28,1.29,iron,true);
         cabinet(3.4,5.88);pic(10,-1.5,2.13,11,4.3,2.93);station(-1.52,9.09,'Search parts drawers');break;
       case 'fan':
@@ -217,8 +218,9 @@ function equipRooms(api){
         station(0,5.96,'Inspect prototype');break;
       case 'scope':
         for(const x of [-2.27,2.27]){
-          bank(8,x,11,4.28,3.14);desk(x,7.5,3.25,metal);
-          screen(x,1.39,7.55);prop(15,x+1,1.38,7.44,.79,.78);
+          bank(8,x,11,4.28,3.14);
+          box(x,.44,7.5,2.68,.88,.94,dark,true);
+          panel('testBench',c+x,.02,s*6.99,2.75,a);
         }
         station(-2.27,6.8,'Read scope buffer');break;
       case 'cad':

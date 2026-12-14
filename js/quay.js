@@ -1,5 +1,40 @@
+// Shared animated surface. Reuse the same photo for the crossing ripples.
+function harborSurface(T,surface,asset,u,v){
+  const map=asset('images/01_materials/harbor-ripples.png',u,v);
+  map.wrapS=map.wrapT=T.MirroredRepeatWrapping;
+  const water=surface(0xf4f8ff,map,.15);
+  water.roughness=.47;water.envMapIntensity=.32;water.fog=false;
+  water.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      vec2 p=vMapUv;
+      vec3 wave=texture2D(map,p).rgb;
+      vec2 crossWave=p*vec2(-1.32,.73)+vec2(0.04*wave.b,.02*wave.g);
+      diffuseColor.rgb*=mix(wave,texture2D(map,crossWave).rgb,.32);
+    `);
+  };
+  return water;
+}
+function harborSky(T,scene,own,asset,glow){
+  const map=asset('images/10_environment/skylines/harbor-dusk.png',2,1);
+  map.wrapS=T.MirroredRepeatWrapping;map.wrapT=T.ClampToEdgeWrapping;
+  const mat=glow(0xffffff,map);mat.side=T.BackSide;mat.fog=false;
+  const shell=own(new T.SphereGeometry(610,96,48)),uv=shell.attributes.uv;
+  for(let i=0;i<uv.count;i++){
+    const angle=(uv.getY(i)-.5)*Math.PI;
+    uv.setY(i,.139+Math.min(.58,angle)*.96+Math.max(0,angle-.58)*.305);
+  }
+  const sky=new T.Mesh(shell,mat);sky.rotation.y=1.27;scene.add(sky);
+  return sky;
+}
+function harborLaunch(T,scene,own,asset,glow){
+  const mat=glow(0xffffff,asset('images/06_props/interiors/harbor-pilot.png'));
+  mat.side=T.DoubleSide;mat.alphaTest=.42;
+  const boat=new T.Group(),plane=own(new T.PlaneGeometry(12,5.84));
+  const hull=new T.Mesh(plane,mat);hull.position.y=2.65;boat.add(hull);
+  scene.add(boat);return boat;
+}
 // Waterfront pilot. Yard coordinates and moving props belong to this scene only.
-function buildQuay({T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids}){
+function buildQuay({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids}){
   scene.background=new T.Color(0xf5cda5);scene.fog=new T.FogExp2(0xf6c199,.013);
   const sun=new T.DirectionalLight(0xffc783,2.1);sun.position.set(-25,14,-18);scene.add(sun);
   const asphalt=surface(0xcac5ba,photo('floors/asphalt_weathered',11,8));
@@ -8,21 +43,11 @@ function buildQuay({T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,bl
   const rust=asset('images/01_materials/corrugated_steel_rust.png',2,1);
   const skins=[0xad4927,0x236880,0x497164].map(c=>surface(c,rust));
   const stone=surface(0xaaaaa5,photo('walls/concrete_slab_panels',6,2));
-  const ocean=surface(0x30768e,asset('images/01_materials/asphalt_wet.png',10,4),.2);
-  const skyline=glow(0xffffff,asset('images/10_environment/skylines/v04_industrial_sunset.png'));
+  const ocean=harborSurface(T,surface,asset,20,8);
+  const horizon=harborSky(T,scene,own,asset,glow);horizon.rotation.y=-.19;
   const door=glow(0xffffff,asset('images/02_facades/industrial/v03_loading_bay.png'));
   part(0,-.33,0,64,.66,46,asphalt);
   part(0,-1.26,-66,230,.1,90,ocean);
-  // Continuous wrap with a soft fade into the sky above the horizon.
-  skyline.map.wrapS=T.MirroredRepeatWrapping;skyline.map.repeat.set(4,1);
-  const fade=document.createElement('canvas');fade.width=4;fade.height=128;
-  const ctx=fade.getContext('2d'),ramp=ctx.createLinearGradient(0,0,0,128);
-  ramp.addColorStop(0,'black');ramp.addColorStop(.38,'white');
-  ctx.fillStyle=ramp;ctx.fillRect(0,0,4,128);
-  skyline.alphaMap=own(new T.CanvasTexture(fade));skyline.transparent=true;skyline.side=T.BackSide;
-  skyline.depthWrite=false;skyline.fog=false;
-  const horizon=new T.Mesh(own(new T.CylinderGeometry(88,88,51,64,1,true)),skyline);
-  horizon.position.y=10;scene.add(horizon);
   const windowPanel=surface(0xc0d8e7,asset('images/02_facades/industrial/v03_office_wide.png'));
   const grille=surface(0xbbc1c6,asset('images/02_facades/industrial/v03_industrial_grille.png'));
   const stripes=surface(0xffffff,asset('images/03_decals/warnings/hazard_yellow_black.png'));
@@ -51,6 +76,9 @@ function buildQuay({T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,bl
       part(s*20.4,7.4,z,1.47,.18,.49,white);
     }
     const x=s*14;
+    panel('palletRack',x,0,15.46,3.17,Math.PI);
+    part(x,1.45,15.75,3,2.9,.5,dark,true);
+    panel('toolChest',s*11.31,0,15.43,1.98,Math.PI);
     const inside=s*6.34,yaw=-s*Math.PI/2;
     const id=glow(0xffffff,asset(signs+'location_marker_bay_0'+(s<0?1:2)+'.png'));
     face(inside,2.43,12,3.36,1.13,id,yaw);
@@ -115,25 +143,19 @@ function buildQuay({T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,bl
   const uv=geo.attributes.uv,truck={key:'truck',name:'Dispatch forklift',x:-8,z:-8};
   const obstacle={};solids.push(obstacle);
   let progress=flags.delivered?1:0,last=-1,time=0;
-  const boat=new T.Group();scene.add(boat);
-  function hull(x,y,z,w,h,d,m){
-    const p=new T.Mesh(own(new T.BoxGeometry(w,h,d)),m);p.position.set(x,y,z);boat.add(p);
-  }
-  hull(0,.46,0,9,1.35,3.15,skins[1]);hull(0,1.14,0,9.15,.21,3.27,yellow);
-  hull(1,1.98,0,3.68,1.58,2.6,white);hull(1,2.24,0,3.72,.68,2.63,dark);
-  hull(1,2.84,0,4.24,.23,2.88,metal);hull(1,3.77,0,.08,1.9,.08,metal);
+  const boat=harborLaunch(T,scene,own,asset,glow);
   for(const person of [supervisor,sailor]){
     const m=new T.Mesh(pad,shadow);m.rotation.x=-Math.PI/2;scene.add(m);person.userData.foot=m;
   }
-  for(let i=-3;i<=3;i++)hull(i,.71,1.58,.4,.61,.16,dark);
-  for(let i=0;i<3;i++)hull(-.32+i*1.27,2.22,1.34,.076,.72,.06,metal);
   const load=new T.Group();scene.add(load);
   for(const [y,w,h,m] of [[.3,1.27,.16,metal],[.94,1.13,1.12,skins[2]],[1.54,1.19,.1,yellow]]){
     const p=new T.Mesh(own(new T.BoxGeometry(w,h,1.22)),m);p.position.y=y;load.add(p);
   }
   function update(dt){
     time+=dt;
-    boat.position.set(12+Math.sin(time*.14)*2,-1.15+.12*Math.cos(time*1.5),-26);
+    horizon.position.set(city.walkPos.x,1.65,city.walkPos.z);
+    boat.position.set(12+Math.sin(time*.14)*.5,-1.15+.09*Math.cos(time*1.5),-30);
+    boat.rotation.y=Math.atan2(city.walkPos.x-boat.position.x,city.walkPos.z-boat.position.z)*.67;
     boat.rotation.z=.025*Math.sin(time*.86);ocean.map.offset.x=time*.009;
     const next=flags.sent?Math.min(1,progress+dt*.16):progress;
     if(Math.hypot(city.walkPos.x-(-8+next*16),city.walkPos.z+8)>2.2)progress=next;

@@ -109,7 +109,7 @@ const cascade=(()=>{
         ?'Technician  /  I’m clear. Lights are out. Reset the stalled rover with my badge.'
         :'Lights restored. The lift is stranded. Dispatch  /  Clear the rover fault at the patrol unit.',['rover']);
     }else if(n.id==='rover'){
-      show('return','PATROL RESUMED','Dispatch  /  The waterfront has gone dark. Board your ship for the next call.',['ship']);
+      show('return','PATROL RESUMED','Dispatch  /  Truck through the main entrance. Visit the Q2 lobby or board your ship.',['ship']);
     }else cityAccessShip();
     update(0);
   }

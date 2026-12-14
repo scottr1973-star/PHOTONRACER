@@ -1453,7 +1453,9 @@
 <script src="js/quay.js"></script>
 <script src="js/office.js"></script>
 <script src="js/rooms.js"></script>
+<script src="js/lobby.js"></script>
 <script src="js/wing.js"></script>
+<script src="js/employee.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/cascade.js"></script>
 <script src="js/foundry.js"></script>
@@ -4679,7 +4681,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     story:activeMode.story});
   const tint=new THREE.Color();
   if(activeMode.story){
-    shift.install(industrialPart,obstacle,sign,signMaterial,s5Black,arsEdge,arsYellow,s5FixtureCool,cargoUnit,arsWorn,wallFace,brand);
+    shift.install(industrialPart,obstacle,sign,signMaterial,s5Black,arsEdge,arsYellow,s5FixtureCool,cargoUnit,arsWorn,wallFace,brand,fixtures);
     cascade.install(environment,industrialPart,obstacle,sign,signMaterial,
       s5Black,arsEdge,arsYellow,s5FixtureCool,s5FixtureWarm);
   }
@@ -5380,7 +5382,7 @@ btnHow.addEventListener('click',()=>{
   const selected=modeRegistry.get(modeSelect.value);
   if(selected?.city){
     if(selected.story){
-      alert('The Last Ordinary Shift • CASCADE\nWalk with WASD, turn with the arrow keys or drag, and hold Shift to run. Follow the amber markers. Press E or tap the action when close. M opens the map. F boards your parked ship. I opens your journal and checkpoints. After resetting the rover, visit the offices on the Q2 east wall. Restart from Pause to try the other outcome.');
+      alert('The Last Ordinary Shift • CASCADE\nWalk with WASD, turn with the arrow keys or drag, and hold Shift to run. Follow the amber markers. Press E or tap the action when close. M opens the map. F boards your parked ship. I opens your journal and checkpoints. After resetting the rover, visit the public lobby on the Q2 east wall. Restart from Pause to try the other outcome.');
       return;
     }
     alert('Factory: W/S or Up/Down adjusts throttle. A/D steers, Q/E snaps 90°. SHIFT boosts moving ships. V changes view. G deploys energy barriers, T changes trail type. Stop, then F exits or enters the nearby ship. On foot: WASD moves, drag the view to look, SHIFT runs, M opens the map. Touch controls are available.');return;

@@ -1,0 +1,83 @@
+// Stable item identifiers are stored in the same save as the campaign.
+const employeeKit=(()=>{
+  const catalog={
+    badge:['Employee badge','Registered at the main desk. Opens Administration.'],
+    pass:['Service pass','Access to research and plant services.'],
+    radio:['Staff radio','Receive the latest report from dispatch.'],
+    vest:['Protective vest','Reduces the damage taken in service areas by 40%.'],
+    'repair kit':['Repair kit','Service the Q2 robot cradle or prepare a bypass in the Q1 workshop.'],
+    'cargo manifest':['Cargo manifest','Bay 04 • Waterfront exchange • 07:15'],
+    'dispatch log':['Dispatch log','The exchange failed before the main entrance was hit.'],
+    regulator:['Regulator','Bring to UPS control on B1.'],
+    sample:['Prototype','Recovered from the upper laboratory. Deliver to communications.'],
+    'signal trace':['Signal trace','Recovered records for the communications terminal.'],
+    med:['First aid','One kit restores up to 55 HP or helps an injured coworker.']
+  };
+  function open({state,dialog,save,report}){
+    const f=state.flags;
+    const actions=[];
+    for(const [id,[title,detail]] of Object.entries(catalog)){
+      if(id==='med'?!state.med:!f[id])continue;
+      const inspect=()=>{
+        const options=[];
+        function change(label,apply){options.push([label,()=>{apply();save();show()}])}
+        if(id==='vest')change(f.armored?'Remove vest':'Wear vest',()=>f.armored=!f.armored);
+        if(id==='radio')options.push(['Receive report',report]);
+        if(id==='med'&&state.hp<100)change('Treat injuries',()=>{state.med--;state.hp=Math.min(100,state.hp+55)});
+        options.push(['Inventory',show]);dialog(title,detail,options);
+      };
+      actions.push([title+(id==='med'?' × '+state.med:id==='vest'&&f.armored?' • worn':''),inspect]);
+    }
+    function show(){open({state,dialog,save,report})}
+    dialog('Equipment   /   '+state.hp+' HP',actions.length?'Select an item to inspect it.':'No supplies yet. Visit reception or the Q1 parts locker.',actions);
+  }
+  return {open};
+})();
+
+function lobbyInteraction({k,f,state,say,offer,mark,travel,dialog,speak,save}){
+  switch(k){
+    case 'production':case 'exit':travel('factory','door');break;
+    case 'admin':if(f.badge||f.pass)travel('G','door');else say('Register at the left desk for an employee badge.');break;
+    case 'wash':travel('WC','door');break;
+    case 'foyer':travel('A','wash');break;
+    case 'welcome':{
+      const line=f.breach?'A truck came through the doors. Security needs help. Mara is in Administration.':'Welcome to Moonskai Labs. We have a prototype demonstration today. Your shift starts in Q1.';
+      speak('Reception',line);
+      if(!f.badge)offer(line,'Collect employee badge',()=>mark('badge','Administration is through the rear doors, beside the public lift.'));
+      else say(line);break;
+    }
+    case 'watch':
+      if(!f.breach)say('Visitor checks are running normally. The new service robot is on display by the west wall.');
+      else if(!f.radio)offer('The intruders are after our propulsion designs and robot controllers. Take this radio and vest.','Collect equipment',()=>{
+        f.radio=f.vest=true;save();say('Open Journal → Inventory to wear the vest or check the radio. First aid is on the east wall.');
+      });
+      else if(f.aided&&!f.pass)offer('Thanks for looking after our people. We need a technician downstairs.','Accept service pass',()=>mark('pass','Service lifts unlocked. Check with Mara in Administration for staff reports.'));
+      else say(f.aided?'The emergency stores on B1 still have a missing mechanic.':'An employee is hurt beside the right desk. Use a first-aid kit.');
+      break;
+    case 'entry':
+      if(f.breach)mark('truckLog','The truck belongs to a missing freight crew. Its paperwork lists prototype controllers bound for the waterfront.');
+      else say('Main entrance • Visitor arrivals open. Use the rear corridor to reach production.');
+      break;
+    case 'injured':
+      if(f.aided)say('The employee has checked in with Security.');
+      else if(!state.med)say('I hurt my ankle. There’s a first-aid cabinet on the east wall.');
+      else offer('The employee needs assistance.','Use one medical kit',()=>{state.med--;speak('Employee','Thanks. I can walk now. I’ll check in with security.');mark('aided','Return to the security desk for service access.')});
+      break;
+    case 'aidCase':
+      if(f.caseOpen)say('The cabinet is empty.');
+      else offer('Two sealed first-aid kits.','Take both kits',()=>{state.med+=2;mark('caseOpen','Two kits added to your inventory.')});
+      break;
+    case 'demo':say('Service robotics • The calibration line is on the Q2 east wall. Maintenance carries the repair kits.');break;
+    case 'calibrate':
+      if(f.calibrated)say('Service unit online. The vehicle inspection report is available at the next station.');
+      else if(!f['repair kit'])say('Sensor fault. Retrieve the repair kit at the Q1 parts locker (−95, −98).');
+      else offer('The cradle reports an offline sensor.','Install sensor module',()=>{state.med++;mark('calibrated','Service unit online. Retrieved one emergency kit. Check the vehicle station at 117, −69.')});
+      break;
+    case 'vehicleQA':
+      if(!f.calibrated)say('Waiting for the calibration report from the robotics cradle at 117, −76.');
+      else mark('inspected','Chassis and energy systems passed. The shipping order lists the waterfront as its destination.');
+      break;
+    default:return false;
+  }
+  return true;
+}

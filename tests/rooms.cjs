@@ -10,11 +10,11 @@ const assets=new Set();
 T.TextureLoader.prototype.loadAsync=async path=>{
   assert(fs.existsSync(path),path);assets.add(path);return new T.Texture();
 };
-const source=['fixtures','office','quay','wa01-r01','port-missions','port','rooms','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
+const source=['fixtures','lobby','office','quay','wa01-r01','port-missions','port','rooms','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
 const kit=vm.runInNewContext(source+'\nwingKit',world);
 (async()=>{
-  for(const id of ['G','L','B','W']){
-    const zone=kit.build(id,{side:1},{});
+  for(const id of ['A','breach','WC','G','L','B','W']){
+    const zone=kit.build(id==='breach'?'A':id,{side:1},{breach:id==='breach'});
     await zone.ready;
     const missing=new Set(zone.sites.map(s=>s.key));
     const queue=[[0,0]],seen=new Set(['0,0']);
