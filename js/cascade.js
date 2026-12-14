@@ -1,0 +1,151 @@
+﻿// The Last Ordinary Shift. Scene objects live for the lifetime of the factory.
+// Resetting the shift only changes their state.
+const cascade=(()=>{
+  let phase,elapsed,priority,lamps,beacon,panel,action,heading,brief,guide,lift;
+  const sites={};
+  const kit={x:-50,z:-56},relay={x:-55,z:-41};
+  const locked=()=>['tools','choice','rover'].includes(phase);
+  function install(group,part,solid,sign,label,dark,edge,yellow,cool,warm){
+    lamps=[cool,warm];
+    beacon=new THREE.PointLight(0xff4015,0,24,2);
+    beacon.position.set(-49,3.8,-51);group.add(beacon);
+    for(const [p,name,h] of [[kit,'FIELD KIT',1.12],[relay,'AUX POWER',2.05]]){
+      const {x,z}=p;
+      solid(name,x,z,.84,1.52);
+      part(x,.08,z,.84,.16,1.52,dark);
+      part(x,h/2+.08,z,.75,h-.12,1.45,yellow);
+      part(x,h,z,.82,.09,1.52,edge);
+      for(const side of [-1,1]){
+        part(x+side*.38,h*.51,z,.055,h*.8,1.28,dark);
+        if(p===relay)sign(label(name,'M/L   •   PRODUCTION 01','#ffca56'),x+side*.437,h*.82,z,1.16,.29,side*Math.PI/2);
+        for(const dz of [-.66,.66])part(x+side*.38,h/2,z+dz,.07,h,.07,edge,.012);
+      }
+      if(p===kit){
+        for(const side of [-1,1])sign(label(name,'MOONSKAI LABS','#ffca56'),x,.64,z+side*.761,.71,.22,side>0?0:Math.PI);
+        for(const dz of [-.2,.2])part(x,h+.12,z+dz,.06,.18,.06,dark);
+        part(x,h+.21,z,.07,.07,.46,dark);
+      }else for(let j=0;j<3;j++)part(x-.42,.92,z+(j-1)*.27,.07,.18,.12,yellow);
+    }
+    // The platform and the technician descend together when the cell is fitted.
+    solid('service lift',-43,-46,1.6,1.6);
+    part(-43,.08,-46,1.6,.16,1.6,dark);
+    for(const dz of [-.69,.69])part(-42.34,1.16,-46+dz,.13,2.32,.13,edge);
+    lift=new THREE.Group();group.add(lift);
+    const cube=new THREE.BoxGeometry();
+    function rail(x,y,z,w,h,d,material){
+      const mesh=new THREE.Mesh(cube,material);
+      mesh.position.set(x,y,z);mesh.scale.set(w,h,d);lift.add(mesh);
+    }
+    rail(0,-.075,0,1.55,.15,1.55,yellow);
+    for(const dz of [-.7,.7]){
+      for(const dx of [-.69,.5])rail(dx,.52,dz,.06,1.04,.06,edge);
+      for(const y of [.53,1.04])rail(-.09,y,dz,1.28,.06,.06,yellow);
+    }
+    const marker=new THREE.OctahedronGeometry(.21);
+    for(const [id,name] of Object.entries({kit:'Take field kit',worker:'Help technician',relay:'Restore power',rover:'Reset rover',ship:'Board ship'})){
+      const mesh=new THREE.Mesh(marker,new THREE.MeshBasicMaterial({color:0xffc452,toneMapped:false}));
+      mesh.visible=false;group.add(mesh);sites[id]={mesh,name};
+    }
+    panel=document.createElement('section');
+    panel.id='shift';
+    panel.innerHTML='<strong></strong><div></div><small></small><button type="button" class="btn"></button>';
+    [heading,brief,guide,action]=panel.children;
+    action.onclick=use;
+    cityActions.append(panel);
+  }
+  function cue(freq){
+    if(!audioCtx||!master||audioCtx.state!=='running')return;
+    const t=audioCtx.currentTime,osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+    osc.frequency.setValueAtTime(freq,t);
+    osc.frequency.exponentialRampToValueAtTime(freq*.48,t+.38);
+    gain.gain.setValueAtTime(.25,t);gain.gain.exponentialRampToValueAtTime(.001,t+.65);
+    osc.connect(gain).connect(master);osc.start(t);osc.stop(t+.7);
+  }
+  function show(next,title,line,ids){
+    phase=next;
+    heading.textContent='CASCADE  /  '+title;brief.textContent=line;
+    for(const [id,s] of Object.entries(sites))s.mesh.visible=ids.includes(id);
+    action.hidden=true;guide.textContent='';
+    if(next!=='shift')cue(next==='tools'?130:740);
+  }
+  function reset(){
+    elapsed=0;priority=null;
+    sites.kit.p=kit;sites.relay.p=relay;
+    sites.worker.p=factoryActors.find(a=>a.kind==='human').pos;
+    lift.position.set(sites.worker.p.x,1.48,sites.worker.p.z);
+    sites.rover.p=factoryActors.find(a=>a.kind==='robot').pos;
+    sites.ship.p=player.pos;
+    city.walkPos.set(-56,0,-56);city.yaw=Math.PI/2;city.pitch=0;
+    citySetWalking(true);cityTell('');
+    btnRestart.textContent='Restart Shift';
+    show('shift','Q1  •  DAY SHIFT','Dispatch  /  Check the field kit before the line starts.',['kit']);
+    update(0);
+  }
+  function nearest(){
+    const p=city.walking?city.walkPos:player.pos;
+    let near=null;
+    for(const [id,s] of Object.entries(sites)){
+      if(!s.mesh.visible)continue;
+      const dx=s.p.x-p.x,dz=s.p.z-p.z,d=Math.hypot(dx,dz);
+      if(!near||near.d>d)near={id,s,d,dx,dz};
+    }
+    return near;
+  }
+  function reachable(n){
+    if(!cityReady()||!city.walking||city.mapOpen||!n||phase==='shift')return false;
+    const radius=n.id==='ship'?5:n.id==='rover'?3.7:2.85;
+    if(n.d>radius)return false;
+    // Finish the visibility check at the cabinet face, outside its solid bounds.
+    const t=Math.max(0,1-.92/n.d),a=city.walkPos;
+    return cityStaticClear(a,{x:a.x+n.dx*t,z:a.z+n.dz*t},.01);
+  }
+  function use(){
+    const n=nearest();if(!reachable(n))return;
+    if(n.id==='kit'){
+      show('choice','ONE BACKUP CELL','Use it on the technician’s lift or the power cabinet. The other system will stay offline.',['worker','relay']);
+    }else if(n.id==='worker'||n.id==='relay'){
+      priority=n.id;
+      show('rover','PATROL LOCKDOWN',priority==='worker'
+        ?'Technician  /  I’m clear. Lights are out. Reset the stalled rover with my badge.'
+        :'Lights restored. The lift is stranded. Dispatch  /  Clear the rover fault at the patrol unit.',['rover']);
+    }else if(n.id==='rover'){
+      show('return','PATROL RESUMED','Dispatch  /  The waterfront has gone dark. Board your ship for the next call.',['ship']);
+    }else cityAccessShip();
+    update(0);
+  }
+  function update(dt){
+    elapsed+=dt;
+    if(phase==='shift'&&elapsed>=3)show('tools','GRID FAILURE','Technician  /  My lift’s stuck. Grab the backup cell from the field kit!',['kit']);
+    if(phase==='return'&&!city.walking)show('done','SHIFT COMPLETE',priority==='worker'
+      ?'Technician safe  •  Emergency power only. Explore the factory by ship or on foot.'
+      :'Power restored  •  Lift awaiting rescue. Explore the factory by ship or on foot.',[]);
+    const outage=phase!=='shift'&&priority!=='relay';
+    const pulse=.5+.5*Math.sin(elapsed*4);
+    renderer.toneMappingExposure=outage ? .55+.055*pulse : 1.06;
+    lamps[0].emissiveIntensity=outage ? .04 : 2.1;
+    lamps[1].emissiveIntensity=outage ? .15 : 1.85;
+    beacon.intensity=outage?55+140*pulse:0;
+    if(priority==='worker')lift.position.y=Math.max(.31,lift.position.y-dt*.86);
+    sites.worker.p.y=lift.position.y;
+    for(const s of Object.values(sites))if(s.mesh.visible){
+      s.mesh.position.set(s.p.x,2.65+pulse*.18+(s===sites.worker?lift.position.y:0),s.p.z);
+      s.mesh.rotation.y=elapsed*1.6;
+    }
+    const n=nearest();
+    action.hidden=!reachable(n);
+    if(!n)return;
+    if(!action.hidden)cityText(action,(n.id==='ship'?'F':'E')+'  /  '+n.s.name);
+    const angle=Math.atan2(n.dx,n.dz)-city.yaw;
+    const arrow=['↑','↖','←','↙','↓','↘','→','↗'][(Math.round(angle*4/Math.PI)+8)%8];
+    cityText(guide,city.walking?arrow+'  '+n.s.name+'  ·  '+Math.ceil(n.d)+' u':'Stop and exit to interact');
+  }
+  function drawMap(ctx,X,Z){
+    ctx.save();ctx.fillStyle='#ffc452';ctx.strokeStyle='#16110a';ctx.lineWidth=2;
+    for(const s of Object.values(sites))if(s.mesh.visible){
+      const x=X(s.p.x),y=Z(s.p.z);
+      ctx.beginPath();ctx.moveTo(x,y-7);ctx.lineTo(x+6,y);ctx.lineTo(x,y+7);ctx.lineTo(x-6,y);ctx.closePath();ctx.fill();ctx.stroke();
+    }
+    ctx.restore();
+  }
+  return {install,reset,update,use,locked,drawMap};
+})();

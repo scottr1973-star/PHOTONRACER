@@ -1031,6 +1031,15 @@
     max-width:min(250px,48vw);pointer-events:none;
   }
   #citySector{margin-bottom:5px;text-shadow:0 1px 5px #000}
+  #shift{margin-top:7px;background:rgba(5,15,24,.9);border-left:3px solid #ffc452;padding:10px 12px;color:#edf8ff;font:13px/1.4 system-ui;max-width:222px}
+  #shift strong,#shift small{display:block;color:#ffd078;font:bold 11px/1.6 monospace;letter-spacing:.6px}
+  #shift small{color:#91efff;margin-top:4px}
+  #shift button{pointer-events:auto;margin-top:6px;font-size:12px;padding:7px;min-height:36px}
+  #shift button[hidden],.cityMapOpen #shift{display:none}
+  @media(max-height:500px),(max-width:520px){
+    #shift{padding:5px 7px;font-size:11px}
+    #shift strong,#shift small{font-size:10px;line-height:1.25}
+  }
   .cityActionRow{display:flex;gap:5px;flex-wrap:wrap}
   .cityActionRow .btn{pointer-events:auto;font-size:9px;letter-spacing:.6px;padding:5px 8px;min-height:32px}
   #cityNotice{font-size:10px;line-height:1.35;margin-top:5px;color:#e1f0f9;text-shadow:0 1px 4px #000,0 1px 4px #000}
@@ -1421,7 +1430,10 @@
 
 <div id="err"></div>
 
-<script src="https://unpkg.com/three@0.160.0/build/three.min.js"></script>
+<script src="js/three.min.js"></script>
+<script src="js/cascade.js"></script>
+<script src="js/foundry.js"></script>
+<script src="js/fixtures.js"></script>
 <script>
 /* ===== Crash surface ===== */
 window.addEventListener('error', e=>{
@@ -1742,6 +1754,8 @@ worldManager.registerLayer('factory',(env,bounds)=>buildIndustrialLayer(env,boun
 
 /* ===== CP2.8.1: Batched industrial factory ===== */
 function buildFactoryEnvironment(environment,bounds,surface,obstacles){
+  factoryView=createFoundry(THREE,environment,renderer,scene);
+  const fixtures=createFixtureLibrary(THREE,environment);
   bounds.half=120;
 
   const root='images/01_materials/';
@@ -1932,6 +1946,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
   for(const mat of floorMats){
     installFactoryFloorReflection(mat);
+    factoryView.polish(mat);
   }
   const concrete=finish(
     root+'concrete_slab.png',
@@ -2234,9 +2249,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   }
   const exitSign=signMaterial('NORTH EXIT','GATE 01 / INDUSTRIAL DISTRICT','#f2b64d');
   sign(exitSign,60,8.1,-118.56,13,2.25,0);
-  const officeSign=signMaterial('MAINTENANCE','PEDESTRIAN ACCESS','#00d7ed');
-  detail(-94,-86,3.3,0.82,1,dark,3.15);
-  sign(officeSign,-94,3.15,-85.47,3.25,0.76,0);
+  fixtures.panel('maintenance',-94,3.25,-85.42,1.52);
   const highVoltage=surface('images/04_signage/hazards/high_voltage.png',0xe2ad3b,0.85,0.02);
   sign(highVoltage,-36,5.3,0.73,3,3,0);
   const authority=surface('images/04_signage/factions/establishment_emblem.png',0x8596a4,0.8,0.08);
@@ -2300,12 +2313,12 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
   const tread=finish(
     treadRoot+'basecolor.png',
-    0xbdbdbd,.85,.78,2,.45
+    0xffffff,.65,.60,2,.45
   );
 
   tread.normalMap=finishMap(treadRoot+'normal.png',2,.45,false);
   tread.roughnessMap=finishMap(treadRoot+'roughness.png',2,.45,false);
-  tread.normalScale.set(.38,.38);
+  tread.normalScale.set(.73,.73);
 
   const wornSteel=finish(
     root+'v05_photoreal/walls/brushed_steel_panel_aged_diffuse_candidate.png',
@@ -3396,21 +3409,6 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     wallFace(path,x,y,z,w,h,angle);
   }
 
-  const safetyGreen=industrialFinish(
-    0x27834d,.38,.20,1.10
-  );
-
-  const washBowl=new THREE.LatheGeometry([
-    new THREE.Vector2(.09,0),
-    new THREE.Vector2(.21,.035),
-    new THREE.Vector2(.34,.12),
-    new THREE.Vector2(.36,.19),
-    new THREE.Vector2(.34,.205),
-    new THREE.Vector2(.31,.17),
-    new THREE.Vector2(.23,.09),
-    new THREE.Vector2(.09,.065)
-  ],32);
-
   const washSign=signMaterial(
     'EMERGENCY EYEWASH','SAFETY STATION','#56d98a'
   );
@@ -3419,23 +3417,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     obstacle(id,x,z,.90,1.0);
     arsGroundShade(x,z,1.35,1.45);
 
-    batch(cylinder,arsFrame,x,.08,z,.64,.16,.64);
-    batch(cylinder,safetyGreen,x,.57,z,.12,1.02,.12);
-    batch(cylinder,arsEdge,x,1.06,z,.18,.12,.18);
-    batch(washBowl,arsEdge,x,1.12,z);
-
-    for(const dz of [-.13,.13]){
-      batch(cylinder,arsEdge,x,1.32,z+dz,.075,.20,.075);
-      batch(cylinder,safetyGreen,x,1.43,z+dz,.11,.06,.11);
-    }
-
-    industrialPart(x+.12,1.01,z,.25,.085,.11,
-      safetyGreen,.015);
-
-    for(const dz of [-.22,.22]){
-      batch(cylinder,arsEdge,x,.165,z+dz,.075,.03,.075);
-    }
-
+    fixtures.eyewash(x,1.03,z);
     sign(washSign,-118.48,2.30,z,1.85,.55,Math.PI/2);
   }
 
@@ -3787,28 +3769,6 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     const G3Rubber=g3Material(0x202326,.89,0);
     const G3Drain=g3Material(0x59666c,.38,.75);
 
-    const G3Porcelain=new THREE.MeshPhysicalMaterial({
-      color:0xf7f6f0,
-      roughness:.21,
-      metalness:0,
-      clearcoat:1,
-      clearcoatRoughness:.10,
-      envMap:G3Env,
-      envMapIntensity:1.15
-    });
-
-    const G3Water=new THREE.MeshPhysicalMaterial({
-      color:0x91aeb7,
-      roughness:.07,
-      metalness:0,
-      clearcoat:1,
-      clearcoatRoughness:.04,
-      transparent:true,
-      opacity:.87,
-      envMap:G3Env,
-      envMapIntensity:1.25
-    });
-
     const G3Light=new THREE.MeshStandardMaterial({
       color:0xf5faff,
       emissive:0xe7f4ff,
@@ -3818,35 +3778,6 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
     const G3Soap=g3Material(0x326c82,.35,.04);
     const G3Towel=g3Material(0xf2eee2,.91,0);
-
-    function g3Lathe(profile){
-      return new THREE.LatheGeometry(
-        profile.map(p=>new THREE.Vector2(p[0],p[1])),
-        48
-      );
-    }
-
-    const G3ToiletFoot=g3Lathe([
-      [0,0],[.20,0],[.24,.035],
-      [.22,.11],[.18,.24],[.23,.30],[0,.30]
-    ]);
-
-    const G3ToiletBowl=g3Lathe([
-      [0,.17],[.14,.17],[.22,.21],
-      [.30,.31],[.33,.40],[.33,.45],
-      [.30,.48],[.26,.47],[.24,.42],
-      [.21,.34],[.14,.27],[0,.25]
-    ]);
-
-    const G3Basin=g3Lathe([
-      [0,0],[.13,0],[.22,.035],
-      [.33,.10],[.40,.19],[.41,.23],
-      [.39,.25],[.34,.25],[.31,.20],
-      [.25,.12],[.15,.065],[0,.06]
-    ]);
-
-    const G3RimGeo=new THREE.TorusGeometry(.29,.027,12,48);
-    G3RimGeo.rotateX(-Math.PI/2);
 
     function g3Box(x,y,z,w,h,d,mat,r=.015){
       industrialPart(x,y+G3Floor,z,w,h,d,mat,r);
@@ -3888,8 +3819,13 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     // Live planar reflection component.
     // The reflected eye is projected through the physical mirror aperture.
 
-    function g3MakeMirror(cx,sideX,z,y){
+    function g3MakeMirror(cx,sideX,z,station,ventBottom){
       const mx=sideX+.055;
+      // Keep the entire frame above the highest dispenser, including while
+      // the image loads. Use the same center for the reflection camera.
+      const bottom=new THREE.Box3().setFromObject(station).max.y+.14;
+      const top=ventBottom-.10;
+      const y=(bottom+top)*.5;
 
       const group=new THREE.Group();
       group.name='HCPS / live restroom mirror';
@@ -4044,7 +3980,10 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
             const ratio=ow/oh;
 
-            entry.height=Math.min(1.55,3.40/ratio);
+            // The glass aperture may be off-center within the frame image.
+            // Fit both halves, including the asset's transparent padding.
+            const halfPixels=Math.max((t+b+1)/2,h-(t+b+1)/2);
+            entry.height=Math.min(1.55,3.40/ratio,(top-bottom)*.5*oh/halfPixels);
             entry.width=entry.height*ratio;
 
             glass.scale.set(entry.width,entry.height,1);
@@ -4172,6 +4111,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
         renderer.setRenderTarget(m.target);
         renderer.setScissorTest(false);
+        factoryView.reflectPlayer(camera,virtual);
         renderer.render(scene,virtual);
 
         if(m.glassMat.map!==m.target.texture){
@@ -4183,6 +4123,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
         m.failed=true;
         console.warn('G3 planar mirror disabled:',error);
       }finally{
+        factoryView.hideReflection();
         renderer.setRenderTarget(oldTarget);
         renderer.setViewport(oldViewport);
         renderer.setScissor(oldScissor);
@@ -4202,57 +4143,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     function g3Toilet(id,x,z){
       g3Shadow(x,z,.85,1.05);
 
-      batch(
-        G3ToiletFoot,G3Porcelain,
-        x,G3Floor,z,
-        1,1,1.16
-      );
-
-      batch(
-        G3ToiletBowl,G3Porcelain,
-        x,G3Floor+.06,z+.09,
-        1,1,1.30
-      );
-
-      batch(
-        G3RimGeo,G3Porcelain,
-        x,.55+G3Floor,z+.09,
-        1,1,1.30
-      );
-
-      batch(
-        cylinder,G3Water,
-        x,.33+G3Floor,z+.09,
-        .29,.012,.38
-      );
-
-      g3Box(
-        x,.42,z-.34,
-        .44,.30,.30,G3Porcelain,.055
-      );
-
-      g3Tube(
-        G3Chrome,
-        [x,.55,z-.36],
-        [x,1.08,z-.36],.065
-      );
-
-      g3Tube(
-        G3Chrome,
-        [x,1.08,z-.36],
-        [x,1.08,z-.72],.065
-      );
-
-      batch(
-        cylinder,G3Chrome,
-        x,1.10+G3Floor,z-.36,
-        .17,.15,.17
-      );
-
-      g3Box(
-        x+.11,1.12,z-.36,
-        .16,.035,.035,G3Chrome
-      );
+      fixtures.toilet(x,G3Floor,z,id.endsWith('-2'));
 
       g3Box(
         x+.61,.82,z-.18,
@@ -4268,74 +4159,13 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       obstacle(id,x,z,.78,1.12);
     }
 
-    // Three individual washbasins with open bowls and real plumbing.
-
-    function g3Sink(id,x,z){
-      g3Shadow(x,z,1.0,1.05);
-
-      batch(
-        G3Basin,G3Porcelain,
-        x,.72+G3Floor,z,
-        .88,1.05,1.16
-      );
-
-      batch(
-        cylinder,G3Chrome,
-        x,.793+G3Floor,z,
-        .11,.012,.11
-      );
-
-      g3Tube(
-        G3Chrome,
-        [x,.72,z],
-        [x,.35,z],.065
-      );
-
-      g3Tube(
-        G3Chrome,
-        [x,.35,z],
-        [x-.40,.35,z],.065
-      );
-
-      g3Box(
-        x-.32,.74,z,
-        .20,.40,.66,G3Brushed,.015
-      );
-
-      g3Tube(
-        G3Chrome,
-        [x-.26,.96,z],
-        [x-.26,1.23,z],.055
-      );
-
-      g3Tube(
-        G3Chrome,
-        [x-.26,1.23,z],
-        [x+.02,1.23,z],.055
-      );
-
-      g3Tube(
-        G3Chrome,
-        [x+.02,1.23,z],
-        [x+.02,1.16,z],.047
-      );
-
-      for(const dz of [-.17,.17]){
-        batch(
-          cylinder,G3Chrome,
-          x-.25,.995+G3Floor,z+dz,
-          .12,.06,.12
-        );
-      }
-
-      g3Box(
-        x-.38,1.35,z+.37,
-        .15,.32,.17,G3Soap,.025
-      );
-
-      obstacle(id,x-.03,z,.84,1.0);
+    function g3Washstation(id,wallX,z){
+      const width=3.82,depth=.88;
+      const station=fixtures.washstation(wallX+.014,G3Floor,z,width,depth);
+      obstacle(id+'-washstation',wallX+depth/2,z,depth+.04,width);
+      g3Shadow(wallX+.34,z,1.55,4.75);
+      return station;
     }
-
     // Locker banks: physical bodies, inset doors and hardware.
 
     function g3Locker(id,x,z){
@@ -4658,14 +4488,14 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
       // Washbasins and mirror on the west wall.
 
-      for(let i=0;i<3;i++){
-        g3Sink(
-          id+'-sink-'+i,
-          cx-4.94,z-.10+i*1.40
-        );
-      }
+      const station=g3Washstation(id,west,z+1.30);
+      fixtures.panel('restroom',cx-3.26,3.09,z-6.43,1.64);
+      fixtures.panel('showers',cx+3.26,3.09,z-6.43,1.64);
+      fixtures.panel('locker',east-.04,2.96,z+1.24,1.76,-Math.PI/2);
+      const vent=fixtures.panel('vent',west+.04,3.58,z+1.30,.87,Math.PI/2);
+      fixtures.panel('fan',cx,3.38,z-6.43,.84);
 
-      g3MakeMirror(cx,west,z+1.30,2.03);
+      g3MakeMirror(cx,west,z+1.30,station,new THREE.Box3().setFromObject(vent).min.y);
 
       // Changing area opposite the sinks.
 
@@ -4755,17 +4585,6 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
         environment.add(light);
       }
 
-      sign(
-        signMaterial('SHOWERS','WET AREA',accent),
-        cx+3.30,2.62,z-3.43,
-        2.40,.45,0
-      );
-
-      sign(
-        signMaterial('RESTROOM','SANITARY FACILITIES',accent),
-        cx-3.30,2.62,z-3.43,
-        2.40,.45,0
-      );
     }
 
     g3BuildPersonnelRoom(
@@ -4777,7 +4596,16 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     );
   }
   // Vary appearance within shared batches, without cloning textures.
+  factoryView.construct({sectors:FACTORY_SECTORS,batch,boxGeo,pipeX,pipeZ,cylinder,
+    obstacle,sign,markGeo,industrialChamfer,arsGroundShade,beam,arsFrame,arsWorn,arsYellow,
+    s5Flange,s5Dark:s5Black,s5DuctMetal,s5Bright,s5Span,s5StationSpec,arsGrain,tread,
+    stainless:finishMap(root+'v05_photoreal/metals/stainless_brushed_master_diffuse_candidate.png'),
+    story:activeMode.story});
   const tint=new THREE.Color();
+  if(activeMode.story){
+    cascade.install(environment,industrialPart,obstacle,sign,signMaterial,
+      s5Black,arsEdge,arsYellow,s5FixtureCool,s5FixtureWarm);
+  }
   for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
     const mesh=new THREE.InstancedMesh(geo,mat,matrices.length);
     matrices.forEach((matrix,i)=>{
@@ -4793,9 +4621,11 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     mesh.instanceMatrix.needsUpdate=true;
     if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
     mesh.computeBoundingSphere();environment.add(mesh);
+    factoryView.track(mesh,matrices);
   }
 
   buildFactoryActors(environment,steel);
+  factoryView.finish(obstacles,factoryActors,player,ai);
   return obstacles;
 }
 
@@ -5480,9 +5310,9 @@ function beginGameOnce(){
   if(started)return;
   const selected=modeRegistry.get(modeSelect.value);
   if(!selected)return;
+  activeMode=selected;
   worldManager.mount(selected.worldId);
   if(selected.layerId)worldManager.mountLayer(selected.layerId);
-  activeMode=selected;
   resetDriveInput();syncDriveControls();
   cameraDirector.set(document.getElementById('viewSelect').value);
   started=true;
@@ -5494,6 +5324,10 @@ btnStart.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();beg
 btnHow.addEventListener('click',()=>{
   const selected=modeRegistry.get(modeSelect.value);
   if(selected?.city){
+    if(selected.story){
+      alert('The Last Ordinary Shift • CASCADE\nWalk with WASD, turn with the arrow keys or drag, and hold Shift to run. Follow the amber markers. Press E or tap the action when close. M opens the map. F boards your parked ship. Restart from Pause to try the other outcome.');
+      return;
+    }
     alert('Factory: W/S or Up/Down adjusts throttle. A/D steers, Q/E snaps 90°. SHIFT boosts moving ships. V changes view. G deploys energy barriers, T changes trail type. Stop, then F exits or enters the nearby ship. On foot: WASD moves, drag the view to look, SHIFT runs, M opens the map. Touch controls are available.');return;
   }
   const hybrid=selected?.drive==='hybrid';
@@ -6240,6 +6074,7 @@ function drawRadar(){
   }
   drawTrail(player.walls,'player');
   drawTrail(ai.walls,'ai');
+  if(activeMode.story)cascade.drawMap(ctx,WX,WZ);
 
   function drawBlip(ent,color){
     const x=WX(ent.pos.x),z=WZ(ent.pos.z);
@@ -6393,6 +6228,7 @@ const FACTORY_SECTORS=[
 ];
 function factorySectorIndex(x,z){return (z>=0?2:0)+(x>=0?1:0);}
 /* ===== CP2.8.2: Ambient actor registry ===== */
+let factoryView;
 const factoryActors=[];
 function buildFactoryActors(environment,steel){
   factoryActors.length=0;
@@ -6441,6 +6277,7 @@ function buildFactoryActors(environment,steel){
   part(rover,cyl,metal,0.40,1.16,-0.56,0.045,0.55,0.045);
   part(rover,sphere,lamp,0.40,1.45,-0.56,0.10,0.10,0.10);
   const route=[[-48,-60],[-48,-20],[-15,-20],[-15,-98],[-48,-98]].map(([x,z])=>new THREE.Vector3(x,0,z));
+  factoryView.detailRover(rover,turret);
   environment.add(rover);
   factoryActors.push({id:'security-01',kind:'robot',mesh:rover,pos:rover.position,radius:1.35,turret,route,next:1,wait:0,phase:0});
   resetFactoryActors();
@@ -6467,6 +6304,7 @@ function updateFactoryActors(dt){
   for(const actor of factoryActors){
     if(actor.kind!=='robot')continue;
     actor.phase+=dt;actor.turret.rotation.y=Math.sin(actor.phase*1.8)*0.62;
+    if(activeMode.story && cascade.locked())continue;
     if(actor.wait>0){actor.wait=Math.max(0,actor.wait-dt);continue;}
     const delta=actor.route[actor.next].clone().sub(actor.pos),dist=delta.length();
     if(dist<0.015){actor.next=(actor.next+1)%actor.route.length;actor.wait=0.85;continue;}
@@ -6674,6 +6512,7 @@ for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addE
 window.addEventListener('keydown',e=>{
   if(!cityReady()||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
   if(e.code==='KeyF'){e.preventDefault();cityAccessShip();}
+  if(e.code==='KeyE' && activeMode.story && city.walking){e.preventDefault();cascade.use();}
   if(e.code==='KeyM'){e.preventDefault();cityToggleMap();}
   if(e.code==='KeyG'){e.preventDefault();cityToggleTrail();}
 });
@@ -6709,6 +6548,7 @@ function resetCity(){
   resetFactoryActors();
   roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
   btnRestart.textContent='Restart Exploration';cityTell('W/S or throttle: speed. Stop to exit.');
+  if(activeMode.story)cascade.reset();
 }
 function updateCity(dt){
   if(!started||paused)return;
@@ -6805,11 +6645,13 @@ function updateCity(dt){
     }
   }
   updateFactoryActors(dt);
+  if(activeMode.story)cascade.update(dt);
   updateCityCamera();citySyncHud();setHumFreq();
 }
 
 /* ===== Game-mode registry ===== */
 const modeRegistry=new Map([
+  ['cascade',{title:'Story • Cascade',story:true,worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}],
   ['classic',{title:'Classic Arena',worldId:'classic',drive:'classic',update:updateClassic,radar:drawRadar}],
   ['dynamics',{title:'Dynamics Test Arena',worldId:'classic',layerId:'industrial-test',drive:'hybrid',update:updateClassic,radar:drawRadar}],
   ['city',{title:'Photon City — Industrial Complex',worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}]
@@ -6825,6 +6667,11 @@ function syncLaunchDriveInfo(){
   if(info)info.textContent=selected?.city?'PHOTON CITY / INDUSTRIAL COMPLEX — Drive, park and explore the factory.':hybrid?'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
   if(controls)controls.textContent=selected?.city?'W/S: throttle · A/D: steer · Q/E: snap · F: exit/enter · M: personal map':hybrid?'A/D or arrows: steer · Q/E: snap 90° · SHIFT/BOOST · V: view · T: trail':'A/D or arrows: turn 90° · SHIFT/BOOST · V: view · T: trail';
   btnStart.textContent=selected?.city?'ENTER FACTORY':'START MATCH';
+  if(selected?.story){
+    if(info)info.textContent='THE LAST ORDINARY SHIFT  /  Moonskai Labs • Production';
+    if(controls)controls.textContent='WASD move · Drag or arrows to look · E interact · M map · F board';
+    btnStart.textContent='BEGIN SHIFT';
+  }
 }
 modeSelect.addEventListener('change',syncLaunchDriveInfo);
 syncLaunchDriveInfo();syncDriveControls();
@@ -7303,19 +7150,20 @@ function hcpsPreparePlayer(restore){
 }
 function hcpsRenderWorld(){
   const restore=[];
+  const autoStats=renderer.info.autoReset;
   try{
-    if(started&&activeMode.city&&city.walking){
-      const facility=world.children.find(
-        child=>child.name==='Environment/factory'
-      );
-      if(facility&&facility.userData.hcpsRenderMirrors){
-        facility.userData.hcpsRenderMirrors();
-      }
+    if(started&&activeMode.city){
+      renderer.info.reset();
+      renderer.info.autoReset=false;
+      if(city.walking)factoryView.renderMirrors();
     }
     hcpsPreparePlayer(restore);
-    renderer.render(scene,camera);
+    if(started&&activeMode.city)factoryView.prepare(camera,performance.now()/1000);
+    if(started&&activeMode.city&&factoryView.optics)factoryView.optics(scene,camera);
+    else renderer.render(scene,camera);
   }
   finally{
+    renderer.info.autoReset=autoStats;
     for(const [child,visible] of restore)child.visible=visible;
   }
 }
@@ -7333,7 +7181,7 @@ requestAnimationFrame(function tick(now){
 
   const renderStart=performance.now();
   hcpsRenderWorld();
-  renderCityEquipment(dt);
+  if(!activeMode.story)renderCityEquipment(dt);
 
   const radarStart=performance.now();
   activeMode.radar();
