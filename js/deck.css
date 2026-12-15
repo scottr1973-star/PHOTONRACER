@@ -68,7 +68,13 @@
 #deck nav button{min-width:0}
 #deck #console{border-radius:8%;background:linear-gradient(#225471,#01070c 12% 87%,#225471);outline:1px solid #6effff;box-shadow:0 0 0 4px #061322,0 0 0 5px #b6ffff}
 #deck #console button span{font-size:clamp(7px,1.0vw,14px);letter-spacing:-.035em}
-#deck nav button{font-size:clamp(9px,1.3vw,17px)}
+#deck nav button{font-size:clamp(9px,1.22vw,17px);gap:0;--shape:polygon(10% 0,90% 0,100% 50%,90% 100%,10% 100%,0 50%)}
+#deck nav button span{transform:scaleX(.9);letter-spacing:-.025em}
+#deck nav button svg:not(.plate){width:18%;height:56%}
+#deck .cluster button:is([data-key=supplies],[data-key=interact]) span{transform:scaleX(.86)}
+#deck .cluster button:is([data-key=supplies],[data-key=interact]){padding-inline:4%}
+#deck .cluster button[data-key=supplies]{padding-left:7%}
+#deck .cluster button[data-key=interact]{padding-right:7%}
 #deck #readings{filter:drop-shadow(0 0 4px magenta)}
 #deck .trim path:first-child{stroke:#acffff;stroke-width:3.4;filter:drop-shadow(0 0 2px #00eaff) drop-shadow(0 0 6px #00c8ff)}
 #deck .ship .trim{filter:drop-shadow(0 0 2px #00cfff)}
@@ -98,7 +104,7 @@
 #deck #readings output i{display:block;width:33%;height:42%;transform:skewX(-24deg);background:repeating-linear-gradient(90deg,#05efff 0 11%,transparent 11% 14.2857%);filter:drop-shadow(0 0 3px #00cdec)}
 #deck #readings #barrier:not(.live) i{background:repeating-linear-gradient(90deg,#49ddee 0 2%,transparent 2% 12%,#49ddee 12% 14%);border-block:1px solid cyan}
 #deck #velocity{position:absolute;bottom:calc(var(--foot) + var(--bar) + 3vh + var(--d) + 8px);left:50%;transform:translateX(-50%);width:max(21vw,132px);height:clamp(18px,4.6vh,35px);font-size:clamp(8px,1.2vw,15px)}
-#deck #console [data-key=diagnostics] span{font-size:clamp(7px,min(.98vw,1.8vh),13px);transform:scaleX(.82);white-space:nowrap}
+#deck #console [data-key=diagnostics] span{font-size:clamp(8px,min(1.08vw,2vh),14px);transform:scaleX(.81);white-space:nowrap}
 #deck #console button span,#deck nav button span{font-family:'Arial Narrow',Arial,sans-serif;font-stretch:condensed;white-space:nowrap}
 #deck .cluster button:is([data-key=mode],[data-key=trail],[data-key=exit]) span{max-width:4.4em;text-wrap:balance}
 #deck #pocket button{--shape:polygon(7% 0,93% 0,100% 50%,93% 100%,7% 100%,0 50%);gap:1%;font-size:clamp(10px,1.8vw,21px)}
@@ -136,7 +142,7 @@
  #deck #console [data-key=diagnostics] span{font-size:clamp(7px,1.8vw,11px)}
  #deck #console div button span{font-size:clamp(7px,1.95vw,11px)}
  #deck nav button{flex-direction:column}
- #deck nav button svg{height:40%;width:38%!important}
+ #deck nav button svg:not(.plate){height:40%;width:38%!important}
  #deck #pocket button span::before{margin-right:1.2em}
  #deck #pocket button span::after{margin-left:1.2em}
  #deck #console{width:59%;bottom:calc(var(--foot) + var(--d) + 11vh + 38px)}
@@ -146,7 +152,7 @@
  #host.cityWalking #context{bottom:calc(22vw + 10vh);max-width:65%}
  #host.cityMode #cityActions,#host.cityMode:not(.cityWalking) #cityActions{top:112px;max-width:36vw}
  #deck #console div button svg{flex-basis:38%}
- #deck nav button svg{width:18%}
+ #deck nav button{--shape:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%)}
  #deck nav button span{transform:scaleX(.88)}
  #deck nav button{gap:0}
  #deck #vitals{left:60%}
