@@ -1,5 +1,8 @@
 // Offline synthetic performances, keyed by subtitle. Local speech handles additional lines.
 const shiftLines=[
+ ["clinicBackup","Nurse Elena","The lights went out. We need two spare parts for the backup unit."],
+ ["clinicCase","Nurse Elena","We have power. Can you bring the sealed case to treatment?"],
+ ["clinicDone","Nurse Elena","You made it. The night crew can take over from here."],
  ["hallThanks","Organizer","Thanks again. Everyone has enough water for tonight."],
  ["hallNeed","Organizer","We need two bottles of water. Check the farmhouse kitchen or general store."],
  ["hallOffer","Organizer","Can you leave two bottles for the families staying here?"],
@@ -111,7 +114,7 @@ const shiftLines=[
 ["plant","Dispatch","Plant services requests help on B1. Check the pumps and UPS."]
 ];
 const voiceCast={
-  Organizer:'Zira',Reception:'Zira',Mara:'Zira',Dispatch:'Zira',Nina:'Zira','Crew member':'Zira',
+  'Nurse Elena':'Zira',Organizer:'Zira',Reception:'Zira',Mara:'Zira',Dispatch:'Zira',Nina:'Zira','Crew member':'Zira',
   Security:'David',Employee:'David',Luis:'David','Dr. Lin':'David',Intruder:'David',
   Mechanic:'David',Keeper:'David',Harbor:'David'
 };

@@ -18,7 +18,7 @@ for(const width of [1.15,1.20]){
     assert(segmentHitsObstacle(b,a,d.block,.35));
   }
 }
-const female=new Set(['Organizer','Mara','Dispatch','Reception','Nina','Crew member']);
+const female=new Set(['Nurse Elena','Organizer','Mara','Dispatch','Reception','Nina','Crew member']);
 const seen=new Set();
 for(const [id,who,line] of shiftLines){
   assert.equal(voiceCast[who],female.has(who)?'Zira':'David');

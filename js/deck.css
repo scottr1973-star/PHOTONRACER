@@ -75,13 +75,13 @@
 #deck .cluster button:is([data-key=supplies],[data-key=interact]){padding-inline:4%}
 #deck .cluster button[data-key=supplies]{padding-left:7%}
 #deck .cluster button[data-key=interact]{padding-right:7%}
-#deck #readings{filter:drop-shadow(0 0 4px magenta)}
+
 #deck .trim path:first-child{stroke:#acffff;stroke-width:3.4;filter:drop-shadow(0 0 2px #00eaff) drop-shadow(0 0 6px #00c8ff)}
 #deck .ship .trim{filter:drop-shadow(0 0 2px #00cfff)}
 #deck .ship .trim path:nth-child(3){stroke:#ff5be5;stroke-width:1.7;filter:drop-shadow(0 0 3px #ff00c8)}
 #deck .ship .trim path:nth-child(2){stroke:#edffff;filter:drop-shadow(0 0 3px cyan) drop-shadow(0 0 7px #00aaff)}
 #deck .ship #console{filter:drop-shadow(0 0 4px cyan) drop-shadow(0 2px 4px #0064aa)}
-#deck .ship #readings{filter:drop-shadow(0 0 3px #00d5ff)}
+#deck .ship #readings{filter:none}
 #deck .ship #readings output b{color:#75ffff;text-shadow:0 0 6px #02d9ff}
 #deck .ship .cluster button{filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 3px #00edff) drop-shadow(0 0 6px #008ec9)}
 #deck .ship nav button:after{background:linear-gradient(180deg,#2594b1,#102a3d 15%,#020d15 49%,#010911 79%,#075274 94%,cyan)}
@@ -96,14 +96,18 @@
 #deck .trim path:first-child{stroke:#ffd7ff;filter:drop-shadow(0 0 4px #ff00fc)}
 #deck .trim path+path{stroke:#afffff;filter:drop-shadow(0 0 4px cyan)}
 #deck nav{bottom:var(--foot);width:86%;height:var(--bar)}
-#deck #readings{top:max(6vh,env(safe-area-inset-top));width:52%;height:clamp(25px,6vh,58px);gap:4px}
-#deck #readings::before{content:'';position:absolute;left:15%;right:15%;top:-2.1vh;height:3px;background:linear-gradient(90deg,transparent,#69faff,white,#69faff,transparent);box-shadow:0 0 9px cyan,0 0 15px #08bfff}
-#deck #readings output{gap:5%}
+/* Instruments occupy the two spaces between the console and stick rims. */
+#deck #readings{bottom:var(--flight-base);height:var(--d);display:grid;grid-template-columns:1fr calc(30vw + 18px) 1fr;grid-template-rows:1fr 1fr;row-gap:6%;width:min(56vw,calc(100% - 2 * (var(--edge) + min(25vw,2.38 * var(--d)) + 5px)))}
+#deck #readings output{flex-direction:column;gap:5%;font-size:clamp(8px,min(1.1vw,2.1vh),14px);--shape:polygon(12% 0,88% 0,100% 17%,100% 83%,88% 100%,12% 100%,0 83%,0 17%)}
+#deck #readings output:nth-child(odd){grid-column:1}
+#deck #readings output:nth-child(even){grid-column:3}
+#deck #readings output b{display:block}
+#deck #readings output i{width:60%;height:12%}
 #deck #readings output span{color:#f5ffff}
-#deck #readings output b{color:#66ff6b}
-#deck #readings output i{display:block;width:33%;height:42%;transform:skewX(-24deg);background:repeating-linear-gradient(90deg,#05efff 0 11%,transparent 11% 14.2857%);filter:drop-shadow(0 0 3px #00cdec)}
+
+#deck #readings output i{display:block;transform:skewX(-24deg);background:repeating-linear-gradient(90deg,#05efff 0 11%,transparent 11% 14.2857%);filter:drop-shadow(0 0 3px #00cdec)}
 #deck #readings #barrier:not(.live) i{background:repeating-linear-gradient(90deg,#49ddee 0 2%,transparent 2% 12%,#49ddee 12% 14%);border-block:1px solid cyan}
-#deck #velocity{position:absolute;top:calc(max(6vh,env(safe-area-inset-top)) + clamp(25px,6vh,58px) + 4px);left:50%;transform:translateX(-50%);width:max(21vw,132px);height:clamp(18px,4.6vh,35px);font-size:clamp(8px,1.2vw,15px)}
+
 #deck #console [data-key=diagnostics] span{font-size:clamp(8px,min(1.08vw,2vh),14px);transform:scaleX(.81);white-space:nowrap}
 #deck #console button span,#deck nav button span{font-family:'Arial Narrow',Arial,sans-serif;font-stretch:condensed;white-space:nowrap}
 #deck .cluster button:is([data-key=mode],[data-key=trail],[data-key=exit]) span{max-width:4.4em;text-wrap:balance}
@@ -117,9 +121,9 @@
 #deck #screen{white-space:pre-line;overflow-wrap:anywhere;align-items:safe center}
 #deck #screen:not(:empty){font-size:clamp(8px,min(1.1vw,2.2vh),14px)}
 #deck #console div button{--shape:polygon(12% 0,88% 0,100% 30%,100% 70%,88% 100%,12% 100%,0 70%,0 30%)}
-#deck #readings output{width:50%;white-space:pre;font-size:clamp(9px,1.36vw,18px)}
 
-#deck #velocity:after{background:linear-gradient(90deg,#00eaff,#26fe8a 55%,#ffcc20 82%,#ff336e) center 93% / var(--lit,0%) 12% no-repeat,#02131f}
+
+#deck #boostGauge:after,#deck #velocity:after{background:linear-gradient(90deg,#00eaff,#26fe8a 55%,#ffcc20 82%,#ff336e) center 93% / var(--lit,0%) 12% no-repeat,#02131f}
 /* Radar and screen share one origin even though the radar lives outside #deck. */
 #host.cityMode:not(.cityWalking){
   --flight-foot:max(2.3vh,env(safe-area-inset-bottom));
@@ -128,7 +132,7 @@
   --flight-size:min(14.7vw,clamp(84px,22.5vh,184px));
 }
 #deck .ship{--d:var(--flight-size);--foot:var(--flight-foot);--bar:var(--flight-bar)}
-#deck .ship .cluster{bottom:var(--flight-base);width:min(30vw,calc(2.38 * var(--d)))}
+#deck .ship .cluster{bottom:var(--flight-base);width:min(25vw,calc(2.38 * var(--d)))}
 #deck .ship .cluster button{width:37.5%}
 #deck .ship .cluster button span{font-size:clamp(8px,min(1.2vw,2.24vh),16px)}
 #deck .ship .cluster button svg:not(.plate){height:36%}
@@ -149,8 +153,8 @@
  #deck #console button svg{height:36%}
  #deck{--d:22vw;--foot:max(12px,env(safe-area-inset-bottom));--bar:38px}
  #deck #pocket{width:46%}#deck nav{width:98%}#deck nav button{font-size:clamp(8px,2vw,13px)}
- #deck #readings{top:64px;width:94%;height:32px}
- #deck #velocity{top:101px;width:44%;height:23px}
+ #deck #readings{width:97%;grid-template-columns:1fr calc(59vw + 16px) 1fr}
+ #deck #readings output{font-size:clamp(8px,2vw,13px)}
  #host.cityMode:not(.cityWalking){--flight-foot:max(12px,env(safe-area-inset-bottom));--flight-bar:38px;--flight-size:min(22vw,16vh);--flight-base:calc(var(--flight-foot) + var(--flight-bar) + 12px + var(--flight-size) + 14px)}
  #deck .runner .cluster,#deck .ship .cluster{bottom:calc(var(--foot) + var(--bar) + 12px);width:calc(1.98 * var(--d))}
  #deck .ship .cluster button{width:35.4%}
@@ -166,7 +170,7 @@
  #deck #vitals{top:58px;max-width:56%}
  #host.cityWalking #mission{top:100px;left:70%;max-width:48%}
  #host.cityWalking #context{bottom:calc(22vw + 10vh);max-width:65%}
- #host.cityMode #cityActions,#host.cityMode:not(.cityWalking) #cityActions{top:129px;max-width:36vw}
+ #host.cityMode #cityActions,#host.cityMode:not(.cityWalking) #cityActions{top:64px;max-width:36vw}
  #deck #console div button svg{flex-basis:38%}
  #deck nav button{--shape:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%)}
  #deck nav button span{transform:scaleX(.88)}

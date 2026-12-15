@@ -2,7 +2,10 @@
 const ruralJobs={
   'R-B01-L0-R1':['Trade at the general store',1],
   'R-B02-L0-R2':['Ask about the generator',0],
-  'R-B03-L0-R1':['Check on the clinic',2],
+  'R-B03-L0-R1':['Check on the clinic',7],
+  'R-B03-L0-R2':['Deliver the sealed case'],
+  'R-B03-L0-R3':['Check the medicine fridge'],
+  'R-B03-L0-R4':['Read the shift ledger'],
   'R-B04-L0-R2':['Read county notices',4],
   'R-B05-L0-R2':['Check the pantry'],
   'R-B06-L0-R3':['Inspect sealed carton'],
@@ -35,9 +38,30 @@ function ruralUse(k,s,dialog,save,travel,trade,enter,speak){
     case 'R-B01-L0-R1':return trade();
     case 'R-B02-L0-R2':return say(f.clinicPower?'The clinic lights are back. Good work.':'The clinic needs two spare parts. Check the mill or look in the tool room at the barn.');
     case 'R-B03-L0-R1':
-      if(f.clinicPower)return say('The refrigerator is holding steady. We can keep the medicine here tonight.');
+      if(f.clinicPower){
+        const done=f.clinicDelivered;
+        const line=done?'You made it. The night crew can take over from here.':'We have power. Can you bring the sealed case to treatment?';
+        speak('Nurse Elena',line);
+        if(f.clinicSigned)return say('Elena has signed the night shift report. The clinic is running again.');
+        if(done)return dialog('Elena • Night shift',line,[['Sign delivery receipt',()=>collect('clinicSigned','Received 45 credits and a medical kit.',()=>{s.credits+=45;s.med++;f.ruralGoal='R-B08-L0-R3'})]]);
+        const next=f.clinicCase?2:f.clinicLedger?3:4;
+        return dialog('Elena • Night shift',line,[['Mark '+['','','treatment','medical store','staff room'][next],()=>{f.ruralGoal='R-B03-L0-R'+next;save()}]]);
+      }
+      speak('Nurse Elena','The lights went out. We need two spare parts for the backup unit.');
       if(s.parts<2)return dialog('Clinic • Backup power','The medicine fridge is warming up. Can you bring two spare parts? The barn and salvage mill both have stock.',[['Mark barn',()=>{f.ruralGoal='R-B06-L0-R3';save()}]]);
-      return dialog('Clinic • Restore power','Use two spare parts to restore refrigeration?',[['Restore power',()=>{s.parts-=2;s.med++;s.credits+=35;f.clinicPower=true;save();say('The compressor hums back to life. Received a kit and 35 credits.')} ]]);
+      return dialog('Clinic • Restore power','Use two spare parts to restore refrigeration?',[['Restore power',()=>{s.parts-=2;s.med++;s.credits+=35;f.clinicPower=true;f.ruralGoal='R-B03-L0-R4';save();say('The compressor hums back to life. Received a kit and 35 credits. Check the staff room ledger for the night shift.')} ]]);
+    case 'R-B03-L0-R4':
+      if(!f.clinicPower)return say('The staff terminal has no power. Check with Elena in Reception.');
+      if(f.clinicLedger)return say('Night shift • Sealed case 04 goes to Treatment.');
+      return collect('clinicLedger','Case 04 is waiting in the medical store. Its order number matches the shipment at the isolated workshop.',()=>{f.ruralGoal='R-B03-L0-R3'});
+    case 'R-B03-L0-R3':
+      if(!f.clinicLedger)return say('The collection record is in the staff room. Check it before taking a case.');
+      if(f.clinicCase||f.clinicDelivered)return say('Case 04 has been checked out.');
+      return dialog('Medical store','Case 04 • Reserved for the night shift.',[['Collect sealed case',()=>collect('clinicCase','Take the case across the hall to Treatment.',()=>{f.ruralGoal='R-B03-L0-R2'})]]);
+    case 'R-B03-L0-R2':
+      if(f.clinicDelivered)return say('Case received. The receipt is at Reception.');
+      if(!f.clinicCase)return say('Delivery station • Waiting for case 04 from the medical store.');
+      return dialog('Treatment','Leave case 04 at the handover station?', [['Deliver case',()=>collect('clinicDelivered','Delivery recorded. Return to Elena at Reception.',()=>{delete f.clinicCase;f.ruralGoal='R-B03-L0-R1'})]]);
     case 'R-B04-L0-R2':return say('The city approach is closed. County Road south still leads back to the industrial park.');
     case 'R-B06-L0-R3':return f.barnBox?say('The carton is empty.'):dialog('Sealed shipment','A clinic label is visible under the farm delivery sticker.',[['Open with box cutter',()=>collect('barnBox','Two spare parts recovered. The label lists the isolated workshop.',()=>{s.parts+=2;f.ruralGoal='R-B03-L0-R1'})]]);
     case 'R-B07-L0-R2':return collect('millParts','Recovered two spare parts.',()=>s.parts+=2);

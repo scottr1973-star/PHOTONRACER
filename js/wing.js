@@ -204,6 +204,7 @@ const wingKit=(()=>{
       }
     }
     function actor(col,x,z){
+      if(col===7){const nurse=clinicNurse(T,scene,asset,own,x,z,flags);people.push(nurse);return nurse}
       if(col>=5){const visitor=neighborActor(T,scene,asset,own,x,z,col);people.push(visitor);return visitor}
       const m=person(scene,col,x,z,col===4?asset("images/07_character_references/moonskai-shift.png"):staff);own(m.geometry);own(m.material);people.push(m);return m;
     }

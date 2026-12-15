@@ -68,6 +68,8 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
     site('county','Return to industrial park',500,798);
     clinicLight=glow(flags.clinicPower?0x56ffd4:0xff8151);
     part(592.5,3.58,382.28,4.2,.16,.2,clinicLight);
+    panel('firstAid',595.6,2.16,382.23,1.25,0);
+    panel('firstAid',589.4,2.16,382.23,1.25,0);
     part(598,3,382.25,2.25,.58,.16,white);part(598,3,382.25,.58,2.25,.16,white);
   }
   if(!bay){
@@ -120,7 +122,7 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
     if(col!==undefined){
       const m=actor(col,x,z);actors[key]=m;
       m.userData.route={x,z,key,span:col>=5?0:.66};
-    }else{
+    }else if(!key.startsWith('R-B03-')){
       box(x,z,.92,.72,1.18,dark);part(x,1.23,z,1,.11,.82,amber);
     }
   }
@@ -135,6 +137,57 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
     'I-B01-L0-R1':['Check visitor log'],
     'I-B09-L0-R1':['Read customs bulletin']
   };
+  // All four clinic bays share a single photographic atlas. Use geometry UVs
+  // so the texture is decoded once and the walls retain parallax at doorways.
+  const clinicPanels=new Map();
+  let clinicFinish,fridgeFinish;
+  function clinicPanel(n,x,z,width,yaw){
+    if(!clinicFinish){
+      const map=asset('images/06_props/interiors/clinic-bays.png');
+      clinicFinish=glow(0xf2f7fa,map);
+      fridgeFinish=glow(0xffffff,map);
+    }
+    const key=n+':'+yaw;
+    if(!clinicPanels.has(key)){
+      const g=own(new T.PlaneGeometry().rotateY(yaw)),uv=g.attributes.uv;
+      for(let j=0;j<4;j++)uv.setXY(j,((n%2)+(j%2?.997:.003))*.5,1-((n>>1)+(j<2?.003:.997))*.5);
+      clinicPanels.set(key,g);
+    }
+    part(x,1.44,z,width,2.8,width,n===1?fridgeFinish:clinicFinish,false,clinicPanels.get(key));
+  }
+  function clinicBay(room){
+    const [x,z]=room.interaction_anchor,n=Number(room.id.slice(-1))-1;
+    const side=n%2?1:-1,yaw=side*Math.PI/2;
+    const back=x-1.18*side;
+    const module=[0,2,1,3][n];
+    const wing=n===1?0:3;
+    // Set the first bay behind the nurse, with room to approach from either side.
+    part(back,1.52,z,.62,3,9.2,timber,true);
+    for(const i of [-1,0,1]){
+      const v=z+3*i;
+      clinicPanel(i===0?module:i===1?wing:2,back+.32*side,v,2.96,yaw);
+      part(back+.34*side,1.44,v-1.49,.09,2.82,.05,metal);
+    }
+    part(back,3.09,z,1.46,.19,9.5,dark);
+    part(back+.6*side,2.96,z,.13,.055,8.95,white);
+    part(back+.38*side,.095,z,.18,.11,9.14,metal);
+    part(back+.47*side,2.85,z,.08,.065,2.9,clinicLight);
+    label(['Reception  /  Elena','Treatment  /  04','Medical store','Staff  /  Records'][n],back+.74*side,3.12,z,3.4,yaw);
+    lights.push([x+side,z,n===1||n===2]);
+    for(const end of [-1,1]){
+      const v=z+end*4.57;
+      part(back+.46*side,1.48,v,1.48,2.9,.12,timber,true);
+      part(back+1.21*side,1.48,v,.045,2.9,.15,metal);
+      if(n===0)panel('trees',x+.4*side,.05,v,.99,yaw);
+    }
+    if(n===0||n===3){
+      const u=x+.62*side,v=z+(n===0?1.32:0);
+      part(u,.52,v,.82,.93,2.08,timber,true);
+      part(u,1.01,v,.93,.07,2.22,metal);
+      panel('reception',u+.43*side,.04,v,1.76,yaw);
+    }
+    if(n===1)panel('firstAid',back+.75*side,3.08,z-2.7,.54,yaw);
+  }
   function furnish(p){
     const [x,z,X,Z]=p.bounds,w=X-x,d=Z-z,u=(X+x)/2,v=(Z+z)/2,h=p.height_m;
     if(p.name==='parking bay'){ground(u,v,w,d,street,.049);return}
@@ -223,7 +276,15 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
       const [dx,dz]=room.door;
       const toward=east?Math.sign((cz+cZ)/2-dz):Math.sign((cx+cX)/2-dx);
       label(room.name,dx+(east?0:toward*.22),warehouse?5.24:3.62,dz+(east?toward*.22:0),3.38,east?(toward>0?0:Math.PI):toward*Math.PI/2);
-      for(const p of room.props)furnish(p);
+      const clinical=rural&&index===2;
+      if(clinical)clinicBay(room);
+      for(const p of room.props){
+        if(clinical&&p.name==='medical cabinet'){
+          const [a,b,c,d]=p.bounds,u=(a+c)/2,v=(b+d)/2;
+          part(u,1.44,v,c-a,2.8,d-b,metal,true);
+          clinicPanel(1,u,d+.015,c-a,0);clinicPanel(3,u,b-.015,c-a,Math.PI);
+        }else furnish(p);
+      }
       const [l,t,r,bottom]=room.bounds;
       for(let u=l+4;u<r;u+=12)for(let v=t+4;v<bottom;v+=12){
         part(u,h-.16,v,3.6,.22,.65,dark);part(u,h-.31,v,3.34,.06,.54,white);
@@ -316,7 +377,10 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
       k=>cells.get(k)?.some(o=>segmentHitsObstacle(a,b,o,pad)));
   }
   const moving=[dt=>{
-    if(rural)clinicLight.color.setHex(flags.clinicPower?0x56ffd4:0xff8151);
+    if(rural){
+      clinicLight.color.setHex(flags.clinicPower?0x56ffd4:0xff8151);
+      fridgeFinish.color.setHex(flags.clinicPower?0xffffff:0x736963);
+    }
     else {
     water.map.offset.x+=dt*.008;
     harborTime+=dt;

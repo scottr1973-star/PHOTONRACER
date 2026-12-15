@@ -12,12 +12,12 @@ function directionalActor(T,scene,own,atlas,x,z,col){
   })));
   shade.rotation.x=-Math.PI/2;mesh.add(shade);
   const uv=mesh.geometry.attributes.uv;
-  mesh.userData.frame=(sheet,index,flip,width,height,baseline,center,foot,pixels)=>{
+  mesh.userData.frame=(sheet,index,flip,width,height,baseline,center,foot,pixels,rows=4)=>{
     if(sheet===mesh.material.map&&mesh.userData.index===index&&mesh.userData.flip===flip)return;
     mesh.material.map=sheet;mesh.userData.index=index;mesh.userData.flip=flip;
     const left=index%4*width,top=Math.floor(index/4)*height;
     for(let i=0;i<4;i++)uv.setXY(i,(left+((i%2===1)!==flip?width-1:1))/(width*4),
-      1-(top+(i<2?1:height-1))/(height*4));
+      1-(top+(i<2?1:height-1))/(height*rows));
     uv.needsUpdate=true;
     mesh.scale.set((width-2)/pixels,(height-2)/pixels,1);
     const offset=(width*.5-center)*(flip?-1:1)/pixels;
@@ -74,6 +74,31 @@ function clinicActor(T,scene,asset,own,flags,moving){
     }
   };
   return m;
+}
+// Observe from any side without stacking facial overlays or deforming fingers.
+function clinicNurse(T,scene,asset,own,x,z,flags){
+  const sheet=asset('images/07_character_references/clinic-nurse.png');
+  const nurse=directionalActor(T,scene,own,sheet,x,z,7);
+  let heading=-Math.PI/2,last=0,engaged=false;
+  const centers=[198,194,191,190,198,176,194,194];
+  nurse.userData.animate=(eye,time,walking,talking)=>{
+    const distance=Math.hypot(eye.x-x,eye.z-z);
+    if(distance>72)return;
+    const bearing=nurse.rotation.y=Math.atan2(eye.x-x,eye.z-z);
+    engaged=talking||distance<(engaged?4.2:3.3);
+    const delta=(engaged?bearing:-Math.PI/2)-heading;
+    const turn=T.MathUtils.clamp(time-last,0,.12)*3.4;last=time;
+    heading+=T.MathUtils.clamp(Math.atan2(Math.sin(delta),Math.cos(delta)),-turn,turn);
+    const a=Math.atan2(Math.sin(heading-bearing),Math.cos(heading-bearing));
+    let i=Math.round(Math.abs(a)*4/Math.PI);
+    if(!i){
+      if(!engaged)i=6;
+      else if(flags.clinicDelivered||flags.clinicSigned)i=7;
+      else if(flags.clinicPower&&talking)i=5;
+    }
+    nurse.userData.frame(sheet,i,i>0&&i<4&&a<0,384,512,.035,centers[i],i<4?477:478,274,2);
+  };
+  return nurse;
 }
 function neighborActor(T,scene,asset,own,x,z,col=5){
   const organizer=col===6;

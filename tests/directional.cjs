@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const T=require('../js/three.min.js');
-const {clinicActor,neighborActor}=vm.runInNewContext(fs.readFileSync('js/directional.js','utf8')+'\n({clinicActor,neighborActor})');
+const {clinicActor,neighborActor,clinicNurse}=vm.runInNewContext(fs.readFileSync('js/directional.js','utf8')+'\n({clinicActor,neighborActor,clinicNurse})');
 const scene=new T.Scene(),own=o=>o,asset=name=>({name}),flags={},moving=[];
 const m=clinicActor(T,scene,asset,own,flags,moving),u=m.userData;
 const eye={x:2.32,z:-3.3};
@@ -34,5 +34,17 @@ for(let i=0;i<64;i++){
   assert.equal(organizer.position.y,.035);
   assert(organizer.userData.index>=0&&organizer.userData.index<16);
   if(i===32)assert.equal(organizer.userData.index,0);
+}
+const night={};
+const nurse=clinicNurse(T,scene,asset,own,0,0,night);
+nurse.userData.animate({x:-6,z:0},0,false,false);
+assert.equal(nurse.userData.index,6);
+nurse.userData.animate({x:6,z:0},.1,false,false);
+assert.equal(nurse.userData.index,4);
+for(const [time,key,expected] of [[1,'clinicPower',5],[2,'clinicDelivered',7]]){
+  night[key]=true;
+  nurse.userData.animate({x:-2,z:0},time,false,true);
+  assert.equal(nurse.userData.index,expected);
+  assert(nurse.geometry.attributes.uv.array.every(n=>n>=0&&n<=1));
 }
 console.log('Stable injury, recovery, heading, turntable and restored position passed',stages.size,'distinct frames');

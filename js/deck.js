@@ -39,7 +39,7 @@ function mountDeck(){
     '<div class="ship"><svg class="trim" viewBox="0 0 1000 540" preserveAspectRatio="none"><path d="M0 40L22 21H145L165 7H834L857 21H974L999 43V125L979 172V374L999 410V470L943 534H57L1 470V410L21 374V172L1 125Z"/><path d="M5 6L29 28H142L166 10H834L861 28H970L995 6M4 496L36 485H964L996 496M49 525H951"/><path d="M5 80V124L26 172V374L5 410V468L45 508M995 80V124L974 172V374L995 410V468L955 508M126 24L157 4H298M874 24L843 4H702M175 530H825"/></svg>'+
     cluster('west',[['mode','Trail Perm'],['trail','Trail Off'],['snapL','90° Left'],['snapR','90° Right']])+
     cluster('east',[['view','View'],['fire','Fire'],['exit','Exit Ship'],['boost','Boost']])+
-    '<div id="readings"><output id="trailType"><span>Trail <b>Perm</b></span><i></i></output><output id="barrier"><span>Trail <b>Off</b></span><i></i></output></div><output id="velocity"></output>'+
+    '<div id="readings"><output id="trailType"><span>Trail <b>Perm</b></span><i></i></output><output id="barrier"><span>Trail <b>Off</b></span><i></i></output><output id="velocity"><span>Speed</span><b></b></output><output id="boostGauge"><span>Boost</span><b></b></output></div>'+
     '<div id="console"><div>'+row(['radar','display','tuning'])+'</div><output id="screen"></output><div>'+row(['systems','options','diagnostics'])+'</div></div>'+
     '<nav>'+row(['vehicle','map','supplies','missions','comms','journal'])+'</nav></div>';
   // Reuse one curved metal bezel in all four orientations.
@@ -143,7 +143,10 @@ function mountDeck(){
       return;
     }
     const speed=api.speed.toFixed(1)+' u/s',power=player.boost.toFixed(2)+'× / '+limit()+'×';
-    cityText(el('velocity'),speed+'   '+power);
+    cityText(get('#velocity b'),speed);
+    cityText(get('#boostGauge b'),player.boost.toFixed(2)+'×');
+    el('boostGauge').title=power;
+    el('boostGauge').style.setProperty('--lit',Math.min(100,(player.boost-1)*100/(limit()-1))+'%');
     el('velocity').style.setProperty('--lit',Math.min(100,api.speed*100/(26*limit()))+'%');
     const type=player.trailMode==='temporary'?'Trail Fade':'Trail Perm',barrier=city.trailEnabled?'Trail On':'Trail Off';
     cityText(get('#trailType b'),type.slice(6));cityText(get('#barrier b'),barrier.slice(6));
