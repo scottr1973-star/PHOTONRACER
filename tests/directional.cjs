@@ -3,10 +3,10 @@ const T=require('../js/three.min.js');
 const {clinicActor,neighborActor,clinicNurse}=vm.runInNewContext(fs.readFileSync('js/directional.js','utf8')+'\n({clinicActor,neighborActor,clinicNurse})');
 const scene=new T.Scene(),own=o=>o,asset=name=>({name}),flags={},moving=[];
 const m=clinicActor(T,scene,asset,own,flags,moving),u=m.userData;
-const eye={x:2.32,z:-3.3};
+const eye={x:3.45,z:2.6};
 for(let i=0;i<120;i++){
   moving[0](1/60);u.animate(eye);
-  assert.equal(u.index,0);assert.equal(m.position.x,2.32);
+  assert.equal(u.index,0);assert.equal(m.position.x,3.45);
 }
 flags.aided=true;
 const stages=new Set();

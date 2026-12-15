@@ -37,7 +37,8 @@ const employeeKit=(()=>{
 
 function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}){
   switch(k){
-    case 'production':case 'exit':travel('factory','door');break;
+    case 'production':travel('factory','door');break;
+    case 'exit':travel(f.breach?'A':'R01',f.breach?'egress':'public');break;
     case 'admin':if(f.badge||f.pass)travel('G','door');else say('Register at the left desk for an employee badge.');break;
     case 'wash':travel('WC','door');break;
     case 'foyer':travel('A','wash');break;
@@ -48,13 +49,13 @@ function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,sa
       else say(line);break;
     }
     case 'watch':
-      speak('Security',!f.breach?'Visitor checks are running normally. The new service robot is on display by the west wall.':!f.radio?'Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest.':f.aided?'Thank you for helping.':'An employee is hurt beside the right desk. Use a first-aid kit.');
+      speak('Security',!f.breach?'Visitor checks are running normally. The new service robot is on display by the west wall.':!f.radio?'Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest.':f.aided?'Thank you for helping.':'An employee is hurt beside the security desk. Use a first-aid kit.');
       if(!f.breach)say('Visitor checks are running normally. The new service robot is on display by the west wall.');
       else if(!f.radio)offer('Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest.','Collect equipment',()=>{
         f.radio=f.vest=true;save();say('Open Journal → Inventory to wear the vest or check the radio. First aid is on the east wall.');
       });
       else if(f.aided&&!f.pass)offer('Thanks for looking after our people. We need a technician downstairs.','Accept service pass',()=>mark('pass','Service lifts unlocked. Check with Mara in Administration for staff reports.'));
-      else say(f.aided?'The emergency stores on B1 still have a missing mechanic.':'An employee is hurt beside the right desk. Use a first-aid kit.');
+      else say(f.aided?'The emergency stores on B1 still have a missing mechanic.':'An employee is hurt beside the security desk. Use a first-aid kit.');
       break;
     case 'entry':
       if(f.breach)mark('truckLog','The truck belongs to a missing freight crew. Its paperwork lists prototype controllers bound for the waterfront.');

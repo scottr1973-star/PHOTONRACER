@@ -275,6 +275,7 @@ const shift=(()=>{
     prompt.hidden=true;
     if(['return','done'].includes(restore?.story?.phase??cascade.snapshot().phase))target.flags.breach=true;
     storyTime.init(target);
+    const streetExit=core==='egress';
     const passage=core?.startsWith('steam')&&steamRoutes.find(r=>r.key===core);
     const name=id==='ST'?'Steam tunnels':id==='R03'?'R03 • Rural outskirts':id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     const source=zone?.lifts[core];
@@ -284,8 +285,9 @@ const shift=(()=>{
       if(car.open)await slide(car,false,ticket);
       if(ticket!==generation)return;
     }
-    modal.classList.toggle('cabin',!passage&&core!=='admin'&&core!=='public'&&core!=='door'&&core!=='stairs'&&!car);
-    if(passage)dialog('Steam tunnels',(id==='ST'?'Descending from ':'Ascending to ')+passage.name,[],true);
+    modal.classList.toggle('cabin',!streetExit&&!passage&&core!=='admin'&&core!=='public'&&core!=='door'&&core!=='stairs'&&!car);
+    if(streetExit)dialog('Emergency exit','Leaving by the east doors',[],true);
+    else if(passage)dialog('Steam tunnels',(id==='ST'?'Descending from ':'Ascending to ')+passage.name,[],true);
     else if(core==='stairs')dialog('Stairs',wingKit.titles[state.floor]+'   →   '+name,[],true);
     else dialog(core==='public'?'Public road':core==='country'?'County Road':core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':['admin','door'].includes(core)?'Staff corridor':core==='P'?'Passenger lift':'Freight lift',(core==='country'||core==='public'?'Traveling to ':'Doors closed   /   Preparing ')+name,[],true);
     if(car){
@@ -293,7 +295,7 @@ const shift=(()=>{
       modal.firstChild.textContent=core==='P'?'Passenger lift':'Freight lift';
       modal.lastChild.textContent=wingKit.titles[state.floor]+'   →   '+wingKit.titles[id];
     }
-    if(passage||core==='stairs')sound('steel_step_01',.13);
+    if(streetExit||passage||core==='stairs')sound('steel_step_01',.13);
     else if(core==='public')sound('steel_step_01',.12);
     else {cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':['admin','door'].includes(core)?'terminal_power_on':'service_elevator_start')}
     let next,timer;
@@ -311,7 +313,10 @@ const shift=(()=>{
         const [x,z]=restore.position;
         if(id==='A'&&z>11.45&&Math.abs(x+11)<2)enter(13,0,-Math.PI/2);
         else if(id==='A'&&state.flags.breach&&Math.abs(x)<1.75&&z< -11.45&&z> -16.3)enter(2.36,z,restore.position[2]);
-        else enter(...restore.position);
+        else if(id==='A'&&zone.solids.some(o=>x>=o.minX-.35&&x<=o.maxX+.35&&z>=o.minZ-.35&&z<=o.maxZ+.35)){
+          // Old lobby saves may now fall inside a counter or waiting seat.
+          enter(0,2,Math.PI);
+        }else enter(...restore.position);
         for(const lift of Object.values(zone.lifts))if(lift.near(pos())&&lift.depth(pos())>-.7){lift.set(1);lift.open=true}
       }
       else if(passage)enter(...steamLanding(passage,id==='ST'));
@@ -329,6 +334,7 @@ const shift=(()=>{
       }
       else if(id==='WC')enter(0,1.9,Math.PI);
       else if(id==='A'&&core==='admin')enter(-13,-5,Math.PI/2);
+      else if(id==='A'&&streetExit)enter(11.5,-14.7,Math.PI);
       else if(id==='A'&&core==='public')enter(0,-53,0);
       else if(id==='A')enter(...(core==='wash'?[13,6.4,-Math.PI/2]:core==='P'?[13,0,-Math.PI/2]:[0,8.7,Math.PI]));
       else if(id==='R02'){state.flags.island=0;enter(185,400,Math.atan2(305,-125))}
@@ -419,7 +425,7 @@ const shift=(()=>{
       return steamRoutes.find(r=>r.dx*x+r.dz*z===Math.max(Math.abs(x),Math.abs(z))).name+'  /  '+Math.round(26-Math.max(Math.abs(x),Math.abs(z)))+' m';
     }
     if(state.floor==='WC')return 'Return through the rear door';
-    if(state.floor==='A')return !f.badge&&!f.pass?'Register at reception  /  Left desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  Right desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  East wall';
+    if(state.floor==='A')return !f.badge&&!f.pass?'Reception  /  West desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  East desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  East wall';
     if(state.floor==='R03')return ruralGuide(zone,f,pos());
     if(state.floor==='R01')return portObjective(zone,f,pos()).text;
     if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
@@ -594,7 +600,7 @@ const shift=(()=>{
     }
     else if(k==='sample')f.science?mark('sample','Prototype recovered.'):say('Materials authorization required.');
     else if(k==='signal')f.sample&&f['signal trace']?mark('signal',f['cargo manifest']?'Dispatch linked. The last shipment arrived before the city outage.':'Dispatch linked. The outage began beyond the waterfront. Check bay 04.'):say(objective());
-    else if(k==='street')travel('A','door');
+    else if(k==='street')travel('A','admin');
     else{
       if(k==='tools'&&f['repair kit']&&!f.optics){
         offer('AR glasses in the locker. Equip from your personal device.','Collect glasses',()=>mark('optics','AR glasses collected.'));return;

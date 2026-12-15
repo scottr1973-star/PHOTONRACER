@@ -77,7 +77,20 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
         seen.add(key);queue.push([a,b]);
       }
     }
+    if(id==='A'||id==='breach'){
+      const at=k=>zone.sites.find(s=>s.key===k);
+      assert.deepEqual([...zone.sites].filter(s=>s.z>11).map(s=>s.key),['production']);
+      assert(!zone.scene.children.some(m=>m.position.z>11&&m.material?.map?.userData.glass),'opaque factory partition');
+      for(const k of ['welcome','watch']){
+        const counter=at(k),staff=zone.people.find(m=>m.userData.route?.key===k);
+        assert(counter.z>5&&staff.position.z>counter.z+1,'staff stand behind rear counter');
+        const x=Math.round(counter.x*2)/2;
+        for(let z=-7;z<=6;z+=.5)assert(seen.has(x+','+z),k+' approach from front');
+      }
+      for(let z=-6;z<=11;z+=.5)assert(seen.has('0,'+z),'central aisle');
+    }
     if(id==='breach'){
+      assert(seen.has('11.5,-14.5'),'emergency egress');
       assert(seen.has('0,-53')&&seen.has('-2.5,-12')&&seen.has('2.5,-12'));
       const guard=zone.scene.getObjectByName('Entrance response');
       zone.moving.forEach(fn=>fn(.016));assert(!guard.visible);

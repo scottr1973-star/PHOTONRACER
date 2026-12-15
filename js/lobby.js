@@ -112,27 +112,40 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
       part(s*10.6,.23,z,1,.46,1,bronze);
       part(s*10.6,5.98,z,1.08,.12,1.08,gold);
     }
-    // A freestanding, solid desk with a photographic fascia and real worktop.
-    const x=s*5.85;
-    part(x,.49,-3.45,3.94,.98,1.03,oak,true);
-    part(x,1.02,-3.45,4.12,.095,1.08,plaster);
-    keyboard(x-.55,1.069,-3.66,Math.PI);
-    part(x,.14,-2.91,4,.045,.06,gold);
-    panel('reception',x-.91,.01,-2.86,2.16);
-    panel('reception',x+1.15,.01,-2.86,2.03);
-    part(x,2.14,-6.14,5.5,4.28,.45,rib,true);
-    part(x,4.1,-5.88,5.53,.075,.08,gold);
-    label(s<0?'Reception  /  Check in':'Security  /  Assistance',x,3.6,-5.86,4.9);
-    part(x+.64,1.29,-3.11,.07,.43,.08,bronze);
-    controls.mount('badge',x+.64,1.35,-3.045,.41,0,()=>s<0?flags.badge:flags.pass);
+    // Public approach is from -Z. Keep the middle clear from the entrance
+    // to production and put both staff positions on the secure side.
+    const x=s*6.15,deskZ=7.42,staffZ=deskZ+1.24;
+    part(x,.49,deskZ,4.04,.98,1.03,oak,true);
+    part(x,1.02,deskZ,4.16,.095,1.12,plaster);
+    part(x,.14,deskZ-.55,4,.045,.06,gold);
+    for(const edge of [-1,1]){
+      const workstation=x+edge*1.01;
+      panel('reception',workstation,.01,deskZ-.59,2.02,pi);
+      keyboard(workstation,1.069,deskZ+.27);
+      part(workstation,1.21,deskZ-.11,.08,.29,.08,dark);
+      part(workstation,1.34,deskZ-.11,.6,.36,.057,black);
+      part(workstation,1.34,deskZ-.077,.544,.307,.012,dark);
+    }
+    // Short returns frame the staff workspace, with access on the outside.
+    part(x-s*1.95,.49,deskZ+.99,.14,.98,1.05,oak,true);
+    part(x-s*1.95,1.02,deskZ+.99,.22,.095,1.05,plaster);
+    part(x-s*.38,1.25,deskZ-.41,.07,.41,.08,bronze);
+    controls.mount('badge',x-s*.38,1.35,deskZ-.49,.41,pi,()=>s<0?flags.badge:flags.pass);
     const k=s<0?'welcome':'watch';
-    const npc=actor(s<0?1:4,x,-4.54);
+    const npc=actor(s<0?1:4,x,staffZ);
     npc.userData.stress=breach?(s<0?1:.55):0;
-    npc.userData.route={key:k,x,z:-4.54,span:.48};
-    site(k,s<0?'Register at reception':'Speak to Security',x,-2.73);
-    lounge.planter(s*8.98,-3.04,1.53);
-    const seatX=breach&&s===1?4.3:6.25,seatZ=breach&&s===1?3.7:5.65;
-    lounge.sofa(seatX*s,seatZ);
+    npc.userData.route={key:k,x,z:staffZ,span:.48};
+    site(k,s<0?'Register at reception':'Speak to Security',x,deskZ-.78);
+    // Signs read from the front doors, with smaller directions for workers
+    // entering from the factory. The shared wall is opaque across its width.
+    part(x,3.98,7.52,4.85,.78,.17,dark);
+    part(x,3.564,7.52,4.85,.048,.17,gold);
+    for(const side of [-1,1])part(x+side*1.92,5.42,7.52,.052,2.16,.052,metal);
+    label(s<0?'Reception  /  Check in':'Security  /  Assistance',x,3.98,7.42,4.78,pi);
+    label(s<0?'Reception':'Security',x,3.98,7.62,4.78);
+    lounge.planter(s*9.34,5.31,1.53);
+    lounge.sofa(8.18*s,-1.16);
+    lounge.planter(10.26*s,-1.13,1.19);
     for(const z of [-1.4,7.3]){
       const lamp=new T.PointLight(s<0?0xffc994:0xb4e7ff,39,11);
       lamp.position.set(s*5.9,4.6,z);scene.add(lamp);
@@ -147,18 +160,15 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
   face(0,5.52,-11.31,1.82,1.82,emblem);
   label('Moonskai Labs',-5.3,5.5,-11.32,7.8);
   label('Public entrance',5.3,5.5,-11.32,7.8);
-  face(-5.85,2.59,-5.87,1.39,1.39,emblem);
-  for(const x of [4.85,6.85]){
-    part(x,2.29,-5.84,1.93,1.3,.12,black);
-    face(x,2.29,-5.75,1.82,1.17,x<6?glass:glow(0x95ccd8,asset('images/02_facades/industrial/v03_office_wide.png')));
-  }
+  // Solid factory partition with one controlled doorway.
   // The east shaft lines up with G, L and B. Only production shares the rear wall.
   panel('doubleDoor',0,1.35,11.78,3.1,pi);
   label('Factory corridor',0,3.12,11.7,3.9,pi);
   site('production','Factory corridor',0,11.44);
   for(const s of [-1,1]){
     part(s*8.6,2.37,11.8,11.6,4.74,.25,rib);
-    face(s*8.6,2.6,11.64,7.64,2.98,glass,pi);
+    face(s*6.15,2.82,11.64,1.42,1.42,emblem,pi);
+    part(s*8.6,.16,11.55,11.6,.32,.12,bronze);
     part(s*8.6,4.55,11.55,11.6,.065,.12,gold);
   }
   for(const [s,z,key,name] of [[-1,-5,'admin','Administration'],[1,6.4,'wash','Restrooms'],[1,-6.4,'exit','Emergency exit'],[1,0,'P','Public lift']]){
@@ -323,8 +333,9 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
     const alert=new T.PointLight(0xff491e,35,9);alert.position.set(1.98,2.7,-7.45);scene.add(alert);
     let t=0;moving.push(dt=>{t+=dt;alert.intensity=34+22*Math.sin(t*3)});
     site('entry','Inspect damaged truck',0,-8.32);
-    people.push(clinicActor(T,scene,asset,own,flags,moving));
-    site('injured','Check on employee',2.32,-5.54);
+    const injured=clinicActor(T,scene,asset,own,flags,moving);
+    people.push(injured);
+    site('injured','Check on employee',injured.position.x,injured.position.z);
   }
   return {moving};
 }

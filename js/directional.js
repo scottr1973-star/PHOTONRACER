@@ -34,15 +34,16 @@ function directionalActor(T,scene,own,atlas,x,z,col){
 function clinicActor(T,scene,asset,own,flags,moving){
   const rest=asset('images/07_character_references/clinic-rise.png');
   const walk=asset('images/07_character_references/clinic-walk.png');
-  const m=directionalActor(T,scene,own,rest,2.32,-5.54,2),u=m.userData;
+  const startX=3.45,startZ=4.92;
+  const m=directionalActor(T,scene,own,rest,startX,startZ,2),u=m.userData;
   u.key='injured';u.stress=1;
   const centers=[139,132,125,125,137,128,127,121,136,130,130,123,136,129,118,121];
   const feet=[374,373,374,374,356,359,357,358,363,361,362,361,371,365,371,367];
   const front=[0,1,2,3],profile=[4,5,6,7],quarter=[8,9,10,11],back=[12,13,14,15];
-  const endX=4.67,endZ=-4.99,heading=Math.atan2(endX-2.32,endZ+5.54);
+  const endX=5.82,endZ=5.67,heading=Math.atan2(endX-startX,endZ-startZ);
   let elapsed=flags.aided?5:0,progress=flags.aided?1:0;
   const place=()=>{
-    m.position.x=2.32+(endX-2.32)*progress;m.position.z=-5.54+(endZ+5.54)*progress;
+    m.position.x=startX+(endX-startX)*progress;m.position.z=startZ+(endZ-startZ)*progress;
   };
   place();
   moving.push(dt=>{

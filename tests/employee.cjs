@@ -17,7 +17,10 @@ const visit=k=>{
 visit('admin');assert.equal(travelled,undefined);
 visit('watch');assert.equal(buttons.length,0);
 visit('welcome');choose('Collect');visit('admin');assert.equal(travelled,'G');
+visit('production');assert.equal(travelled,'factory');
+visit('exit');assert.equal(travelled,'R01');
 f.breach=true;
+visit('exit');assert.equal(travelled,'A');
 visit('watch');choose('Collect');
 visit('injured');assert.equal(f.aided,undefined);
 visit('aidCase');choose('Take');visit('aidCase');assert.equal(buttons.length,0);
