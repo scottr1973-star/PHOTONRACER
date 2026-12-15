@@ -85,6 +85,8 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
     }
     if(id==='ST'){
       assert.equal(zone.sites.length,4);
+      assert(!seen.has('2,8')&&!seen.has('-8,-2'),'pipe banks block movement');
+      assert(seen.has('1,8')&&seen.has('-8,-1'),'walkway clear');
       for(const r of vm.runInNewContext('steamRoutes',world)){
         assert(seen.has([24*r.dx,24*r.dz].join(',')),r.key);
         assert(!seen.has([27*r.dx,27*r.dz].join(',')),r.key+' sealed');

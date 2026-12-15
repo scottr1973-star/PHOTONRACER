@@ -59,10 +59,35 @@ function buildSteam({T,scene,own,part,surface,photo,metal,dark,glow,site,panel,l
   blur.addColorStop(0,'#e8faff82');blur.addColorStop(1,'#e8faff00');
   ctx.fillStyle=blur;ctx.fillRect(0,0,64,64);
   const vapor=own(new T.CanvasTexture(steam));
+  // Quarter bends meet the tangent of both straight runs. The carriers
+  // leave the central crossing free at the same clearance as each branch.
+  const pipes=[[.91,.25],[1.82,.18],[2.59,.085]];
+  for(const sx of [-1,1])for(const sz of [-1,1]){
+    const angle=Math.atan2(-sz,-sx)-Math.PI/4;
+    for(const [y,radius] of pipes){
+      const bend=own(new T.TorusGeometry(y>2?.86:.59,radius,18,16,Math.PI/2)
+        .rotateZ(angle).rotateX(Math.PI/2));
+      part(sx*2.5,y,sz*2.5,1,1,1,returnLine,false,bend);
+    }
+    part(sx*2.4,1.87,sz*2.4,.2,3.74,.2,iron,true);
+    part(sx*2.21,.18,sz*2.21,.73,.36,.73,iron,true);
+  }
+  // Shared vertex illumination across the pipe bays avoids 16 point lights.
+  supply.vertexColors=true;
+  const mainReturn=own(returnLine.clone());mainReturn.vertexColors=true;
   for(const horizontal of [false,true]){
     // Rotate actual UVs with each module. No per-pipe draw calls.
     const turn=horizontal?Math.PI/2:0;
     const barrel=own(new T.CylinderGeometry(.5,.5,1,28).rotateX(Math.PI/2).rotateY(turn));
+    const run=own(new T.CylinderGeometry(.5,.5,1,28,8,true));
+    const p=run.attributes.position,colors=[];
+    for(let i=0;i<p.count;i++){
+      const pool=Math.cos(p.getY(i)*Math.PI)**2;
+      const bounce=.57+.55*pool+Math.max(0,p.getZ(i))*.17;
+      colors.push(bounce,bounce*.96,bounce*.94);
+    }
+    run.setAttribute('color',new T.Float32BufferAttribute(colors,3));
+    run.rotateX(Math.PI/2).rotateY(turn);
     const slab=own(new T.BoxGeometry().rotateY(turn));
     const arch=own(new T.CylinderGeometry(2.5,2.5,6,32,1,true,0,Math.PI).rotateX(Math.PI/2));
     // Cylinder starts at +Z. After tilting, the top half runs from +X to -X.
@@ -75,25 +100,26 @@ function buildSteam({T,scene,own,part,surface,photo,metal,dark,glow,site,panel,l
       function block(u,y,d,w,h,l,m,solid=false){
         const [x,z]=at(u,d);part(x,y,z,horizontal?l:w,h,horizontal?w:l,m,solid);
       }
-      function pipe(u,y,d,w,length,m){
-        const [x,z]=at(u,d);part(x,y,z,horizontal?length:w,w,horizontal?w:length,m,false,barrel);
+      function pipe(u,y,d,w,length,m,geo=barrel){
+        const [x,z]=at(u,d);part(x,y,z,horizontal?length:w,w,horizontal?w:length,m,false,geo);
       }
       for(let i=0;i<4;i++){
         const d=5.5+6*i,[x,z]=at(0,d);
         part(x,-.1,z,horizontal?6:5,.2,horizontal?5:6,deck,false,slab);
         part(x,1.45,z,1,1,1,concrete,false,arch);
         block(0,.008,d,.62,.016,6,grate);
+        block(0,3.82,d,.26,.27,.19,iron);
         block(0,3.72,d,1.13,.155,.52,iron);
         block(0,3.63,d,.96,.04,.39,i%2?cool:warm);
         for(const s of [-1,1]){
           block(s*2.59,1.22,d,.2,2.44,6,masonry,true);
-          block(s*2.36,.21,d,.28,.42,6,iron);
+          block(s*2.07,.145,d,.87,.29,6,iron,true);
           block(s*1.26,.013,d,.067,.018,6,stripe);
           block(s*2.36,1.31,d-2.7,.16,2.62,.15,dark);
-          for(const y of [.54,1.44,2.28])block(s*1.98,y,d-2.7,.98,.092,.16,iron);
-          for(const [y,radius] of [[.91,.25],[1.82,.18],[2.59,.085]]){
+          for(const y of [.615,1.6,2.47])block(s*1.98,y,d-2.7,.98,.092,.16,iron);
+          for(const [y,radius] of pipes){
             const u=s*(y>2?1.64:1.91);
-            pipe(u,y,d,radius*2,6,s>0?returnLine:supply);
+            pipe(u,y,d,radius*2,6,s>0?mainReturn:supply,run);
             pipe(u,y,d-2.68,radius*2+.1,.18,iron);
             for(const offset of [-.14,.14])pipe(u,y,d-2.68+offset,radius*2+.082,.067,metal);
             pipe(u,y,d+1.86,radius*2+.01,.087,stripe);
@@ -110,6 +136,8 @@ function buildSteam({T,scene,own,part,surface,photo,metal,dark,glow,site,panel,l
       block(0,3.12,2.73,3.64,.62,.23,iron);
       block(0,2.78,2.73,3.6,.04,.23,accent);
       label(r.name,sx,3.12,sz,3.5,angle);
+      const [bx,bz]=at(0,2.87);
+      label('STEAM   /   JUNCTION',bx,3.12,bz,3.5,angle+Math.PI);
       const lamp=new T.PointLight(r.color,21,8);
       lamp.position.set(dx*23.5,2.99,dz*23.5);scene.add(lamp);
       moving.push(()=>{lamp.intensity=flags.power?38:21});
