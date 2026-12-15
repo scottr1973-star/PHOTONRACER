@@ -1,6 +1,6 @@
 // Shared interactions and campaign state for the original Cascade and annex.
 const shift=(()=>{
-  const saveKey='photon.cascade.v1',factorySites=[
+  const factorySites=[
     ['calibrate','Service robot cradle',116.85,-76],['vehicleQA','Inspect vehicle',116.85,-69],
     ['wing','Public lobby',117.9,-55],['tools','Parts locker',-95,-97.99],
     ['bench','Service bench',-87.6,-92],['cargo','Inspect consignment',108,113],
@@ -185,7 +185,7 @@ const shift=(()=>{
       const write=async()=>{const result=await save(key);if(result)note('Saved '+key+' • '+result)};
       choices.push(['Save '+key,()=>row?dialog('Replace save '+key+'?','This replaces the previous checkpoint in this slot.',[['Replace',write]]):write()]);
     }
-    dialog('Checkpoints','Saved in this browser on this device. Loading replaces the autosave.',choices);
+    dialog('Checkpoints • '+checkpointDB.name,'Saved on this device. Loading replaces this player’s autosave.',choices);
   }
   function note(text){feedback=text;until=clock+3}
   function close(){cityHost.classList.remove('shiftDialog');modal.hidden=true;modal.replaceChildren();resetDriveInput()}
@@ -246,6 +246,7 @@ const shift=(()=>{
       if(core==='P'||core==='F')sound('freight_elevator_door');
       if(!zone&&restore?.ship?.aboard)citySetWalking(false);
       close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01'||id==='R02')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
+      return true;
     }catch(error){
       next?.dispose();console.error(error);
       if(ticket===generation)dialog('Doors reopened','Unable to load '+name+'. Your previous floor is still available.');
@@ -503,7 +504,7 @@ const shift=(()=>{
     }
     if(cmd==='journal'){
       talker=null;
-      let last;try{last=JSON.parse(localStorage.getItem(saveKey))}catch{}
+
       const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)quiet();else speak('Luis','Radio check.')}],['Save checkpoint',async()=>{const result=await save();if(result)note('Saved • '+result)}]];
       choices.push([cityHost.classList.contains('dualStick')?'Drag look only':'Add look stick',()=>{
         const enabled=cityHost.classList.toggle('dualStick');
@@ -512,7 +513,7 @@ const shift=(()=>{
       choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
       choices.unshift(['Supplies & locker',()=>supplyExchange.show(state,dialog,()=>{sync();save()})],['Save slots',slots]);
       choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
-      if(last?.state&&last.story)choices.push(['Resume '+last.state.seed,()=>travel(last.state.floor,'door',last)]);
+
       if(state.med&&state.hp<100)choices.push(['Use medical kit',()=>{state.hp=Math.min(100,state.hp+55);state.med--;save()}]);
       if(zone?.bay){
         const line=(f.beacon?'Beacon lit':'Restore the beacon')+'  /  '+(f.landed?'Passenger ashore':f.rescued?'Passenger aboard':f.salvage?'Find Nina':'Recover drifting cargo');
@@ -638,5 +639,5 @@ const shift=(()=>{
     }
     cityText(status,clock<until?feedback:message);
   }
-  return {command,read:()=>state,goal:()=>objective(),contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
+  return {command,read:()=>state,goal:()=>objective(),contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get loading(){return busy},get blocked(){return busy||!!modal&&!modal.hidden}};
 })();

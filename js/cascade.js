@@ -78,6 +78,10 @@ const cascade=(()=>{
     city.walkPos.set(-56,0,-56);city.yaw=Math.PI/2;city.pitch=0;
     citySetWalking(true);cityTell('');
     btnRestart.textContent='Restart Shift';
+    if(activeMode.free){
+      show('free','FACTORY','Explore on foot or drive the ship.',[]);
+      btnRestart.textContent='Restart Free Drive';update(0);return;
+    }
     show('shift','Q1  •  DAY SHIFT','Dispatch  /  Check the field kit before the line starts.',['kit']);
     update(0);
   }
@@ -119,7 +123,7 @@ const cascade=(()=>{
     if(phase==='return'&&!city.walking)show('done','SHIFT COMPLETE',priority==='worker'
       ?'Technician safe  •  Emergency power only. Explore the factory by ship or on foot.'
       :'Power restored  •  Lift awaiting rescue. Explore the factory by ship or on foot.',[]);
-    const outage=phase!=='shift'&&priority!=='relay';
+    const outage=phase!=='free'&&phase!=='shift'&&priority!=='relay';
     const pulse=.5+.5*Math.sin(elapsed*4);
     renderer.toneMappingExposure=outage ? .55+.055*pulse : 1.06;
     lamps[0].emissiveIntensity=outage ? .04 : 2.1;

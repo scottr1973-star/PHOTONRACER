@@ -1924,6 +1924,19 @@
 
 /* ===== END MGE R13.A ===== */
 
+  #players{width:min(94%,480px);padding:clamp(12px,3vw,26px);touch-action:pan-y;max-height:92%;background:linear-gradient(155deg,#10293e,#030d18);border:1px solid #51efff;box-shadow:0 0 30px #00dfff55}
+  #players h2{margin:0 0 14px;text-transform:uppercase;font-weight:900;font-style:italic;color:#9efaff}
+  #players label,#playerStatus{color:#90ebff;font-weight:700}
+  #backToGames{float:right}
+  #players select,#players input{box-sizing:border-box;padding:9px;border:1px solid #3f748d;background:#071628;color:white;border-radius:6px;font:16px system-ui;min-width:0}
+  #players select{width:100%;margin-top:6px}
+  #savedGames{display:grid;gap:6px}
+  #players .btn{padding:9px;font-size:13px;min-height:38px;white-space:normal}
+  #savedGames button:first-child{background:linear-gradient(#137698,#093349);border:1px solid #61f6ff}
+  #newPlayer{display:flex;gap:8px;margin-top:15px}
+  #newName{flex:1}
+  #pauseOverlay [hidden]{display:none!important}
+  #pauseOverlay .row{flex-wrap:wrap}
   /* The city poster is the title screen. Keep the title and cars in frame. */
   #startOverlay{padding:0;background:#010714;overflow:hidden;backdrop-filter:none;isolation:isolate}
   #startOverlay [hidden]{display:none!important}
@@ -2228,6 +2241,15 @@
       <nav id="launchModes" aria-label="Choose a game"></nav>
       <button type="button" id="setupGame">Setup &amp; help</button>
     </div>
+    <section id="players" class="card" hidden>
+      <button class="btn" type="button" id="backToGames">‹ Games</button>
+      <h2 id="playerTitle">Cascade</h2>
+      <label for="playerName">Player</label>
+      <select id="playerName"></select>
+      <p id="playerInfo" role="status"></p>
+      <div id="savedGames"></div>
+      <form id="newPlayer"><input type="text" maxlength="24" id="newName" required placeholder="New player name" aria-label="New player name"><button class="btn" type="submit">Add player</button></form>
+    </section>
     <div class="card launchCard" hidden>
       <button type="button" id="backToModes">‹ Games</button>
       <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION</div>
@@ -2266,6 +2288,8 @@
   <div id="pauseOverlay" class="overlay" style="display:none">
     <div class="card">
       <h2>Paused</h2>
+      <p id="playerStatus" role="status"></p>
+      <div class="row"><button id="saveNow" class="btn">Save game</button><button id="changePlayer" class="btn">Save &amp; change player</button></div>
       <div class="row">
         <button id="btnResume" class="btn">Resume</button>
         <button id="btnRestart" class="btn">Restart Match</button>
@@ -2358,6 +2382,7 @@
 <script src="js/impacts.js"></script>
 <script src="js/employee.js"></script>
 <script src="js/checkpoints.js"></script>
+<script src="js/players.js"></script>
 <script src="js/exchange.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/deck.js"></script>
@@ -6301,7 +6326,7 @@ function beginGameOnce(){
   if(selected.city)resetCity();else roundState='pre_round';
   audioStart();
 }
-btnStart.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();beginGameOnce();});
+btnStart.addEventListener('click',e=>{e.preventDefault();e.stopPropagation();playerMenu.open();});
 btnHow.addEventListener('click',()=>{
   const selected=modeRegistry.get(modeSelect.value);
   if(selected?.city){
@@ -6317,11 +6342,12 @@ btnHow.addEventListener('click',()=>{
 
 
 /* ===== Pause / Fullscreen ===== */
-btnPause.onclick=()=>{ if(!started) return; paused=!paused; if(paused){shiftAudio.stop();shift.quiet()} resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; setHumFreq(); };
+btnPause.onclick=()=>{ if(!started) return; paused=!paused; if(paused){playerMenu.pause();shiftAudio.stop();shift.quiet()} resetDriveInput(); pauseOverlay.style.display=paused?'grid':'none'; setHumFreq(); };
 btnResume.onclick=()=>{ paused=false; pauseOverlay.style.display='none'; };
 btnRestart.onclick=()=>{
+  if(activeMode.city&&!confirm("Restart this game and replace the current autosave? Manual slots will stay intact."))return;
   resetDriveInput();
-  if(activeMode.city)resetCity();
+  if(activeMode.city){resetCity();shift.save()}
   else{youWins=aiWins=0;round=1;youWinsEl.textContent=0;aiWinsEl.textContent=0;roundEl.textContent=1;startRound(true);}
   paused=false;pauseOverlay.style.display='none';
 };
@@ -7577,7 +7603,7 @@ function resetCity(){
   resetFactoryActors();
   roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
   btnRestart.textContent='Restart Exploration';cityTell('Left stick to drive • Pull back to brake');
-  if(activeMode.story){cascade.reset();shift.reset()}
+  if(activeMode.story){cascade.reset();shift.reset();if(activeMode.free)citySetWalking(false)}
 }
 function updateCity(dt){
   if(!started||paused||activeMode.story&&shift.blocked)return;
@@ -7718,7 +7744,7 @@ const modeRegistry=new Map([
   ['cascade',{title:'Story • Cascade',story:true,worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}],
   ['classic',{title:'Classic Arena',worldId:'classic',drive:'classic',update:updateClassic,radar:drawRadar}],
   ['dynamics',{title:'Dynamics Test Arena',worldId:'classic',layerId:'industrial-test',drive:'hybrid',update:updateClassic,radar:drawRadar}],
-  ['city',{title:'Photon City — Industrial Complex',worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}]
+  ['city',{title:'Factory Free Drive',story:true,free:true,worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}]
 ]);
 let activeMode=modeRegistry.get('classic');
 const modeSelect=document.getElementById('modeSelect');
@@ -7728,10 +7754,10 @@ for(const [id,mode] of modeRegistry){
 function syncLaunchDriveInfo(){
   const selected=modeRegistry.get(modeSelect.value),hybrid=selected?.drive==='hybrid';
   const info=document.querySelector('.modeDescription'),controls=document.querySelector('.launchControls');
-  if(info)info.textContent=selected?.city?'PHOTON CITY / INDUSTRIAL COMPLEX — Drive, park and explore the factory.':hybrid?'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
+  if(info)info.textContent=selected?.city?'FACTORY FREE DRIVE — Drive, park and explore the factory.':hybrid?'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
   if(controls)controls.textContent=selected?.city?'W/S: throttle · A/D: steer · Q/E: snap · F: exit/enter · M: personal map':hybrid?'A/D or arrows: steer · Q/E: snap 90° · SHIFT/BOOST · V: view · T: trail':'A/D or arrows: turn 90° · SHIFT/BOOST · V: view · T: trail';
   btnStart.textContent=selected?.city?'ENTER FACTORY':'START MATCH';
-  if(selected?.story){
+  if(selected?.story&&!selected.free){
     if(info)info.textContent='THE LAST ORDINARY SHIFT  /  Moonskai Labs • Production';
     if(controls)controls.textContent='WASD move · Drag or arrows to look · E interact · M map · F board';
     btnStart.textContent='BEGIN SHIFT';
@@ -7742,9 +7768,10 @@ const titleScene=document.getElementById('titleScene');
 const setupCard=startOverlay.querySelector('.launchCard');
 const launchModes=document.getElementById('launchModes');
 const setupGame=document.getElementById('setupGame');
+const playerMenu=installPlayers();
 const launchArt={
   cascade:['Cascade','M4 5h16v14H4zM8 2v6m8-6v6M8 13l3 3 5-6'],
-  city:['Photon City','M2 21h20M4 21V10l5-2v13m0-15 7-3v18m0-10 5 2v8M12 8v2m0 4v2'],
+  city:['Free Drive','M2 21h20M4 21V10l5-2v13m0-15 7-3v18m0-10 5 2v8M12 8v2m0 4v2'],
   classic:['Classic Arena','M3 17l5-10 6 10h7M3 21h15M14 4l7 10'],
   dynamics:['Dynamics Test','M3 18a10 10 0 1 1 18 0M12 15l6-7M6 12h1m5-7v2M9 19h6']
 };
@@ -7757,7 +7784,7 @@ for(const [id,[label,path]] of Object.entries(launchArt)){
   b.addEventListener('click',()=>{
     modeSelect.value=id;
     syncLaunchDriveInfo();
-    beginGameOnce();
+    playerMenu.open();
   });
   launchModes.append(b);
 }
