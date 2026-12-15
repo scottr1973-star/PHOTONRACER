@@ -12,6 +12,20 @@ function mountDeck(){
     interact:'M7 13V5q1-2 2 0v6-9q2-2 3 0v9-8q2-2 3 0v9-6q2-1 3 0v10l-3 6H9l-7-9q0-3 5 0',
     view:'M2 5h14v14H2zM16 10l6-4v12l-6-4zM9 9a3 3 0 1 0 .01 0',
     trail:'M2 13l20-9M2 15l20-2M2 17l20 4',mode:'M4 10a8 8 0 0 1 15-2l2-5v6h-6M20 14a8 8 0 0 1-15 2l-2 5v-6h6',
+    brake:'M12 3a9 9 0 1 0 .01 0M2 4Q-2 12 2 20M22 4Q26 12 22 20M12 6v8m0 2v2',
+    snapL:'M4 12a8 8 0 1 1 8 8M1 7l3 6 6-4',snapR:'M20 12a8 8 0 1 0-8 8M23 7l-3 6-6-4',
+    missions:'M8 5H4v17h16V5h-4M9 2h6v5H9zM8 12h8M8 17h8',
+    vehicle:'M2 17v-5l3-1 4-5h7l4 5 2 1v5H2M5 17v3m14-3v3M4 11h16M5 14h3m8 0h3',
+    comms:'M12 6L6 22h12zM8 15l8 5M7 3Q1 8 7 13M17 3q6 5 0 10M4 1Q-3 8 4 15M20 1q7 7 0 14',
+    codex:'M3 3h8v18H3zM13 3h8v18h-8zM5 7h4m6 0h4M5 11h4m6 0h4',
+    radar:'M12 3a9 9 0 1 0 .01 0M12 7a5 5 0 1 0 .01 0M12 12L21 3',
+    display:'M2 4h20v14H2zM7 21h10m-5-3v3',
+    tuning:'M5 2v20M12 2v20M19 2v20M2 7h6m1 9h6m1-7h6',
+    systems:'M2 18a10 10 0 1 1 20 0M12 15l6-8M5 12h2m5-8v3',
+    options:'M12 5a7 7 0 1 0 .01 0M12 9a3 3 0 1 0 .01 0M12 0v5m0 14v5M0 12h5m14 0h5M3 3l4 4m10 10 4 4M3 21l4-4M17 7l4-4',
+    exit:'M12 1v11M7 5a9 9 0 1 0 10 0',
+    device:'M6 2H18V22H6zM10 18h4',
+    board:'M13 3h8v18h-8M2 12h14m-6-6 6 6-6 6',
     boost:'M14 1L4 14h7l-1 9 10-14h-8z'
   };
   function button(key,label,icon=key){
@@ -19,15 +33,19 @@ function mountDeck(){
   }
   const cluster=(side,items)=>'<div class="cluster '+side+'">'+items.map(a=>button(...a)).join('')+'</div>';
   const row=list=>list.map(k=>button(k,k)).join('');
-  root.innerHTML='<div class="runner">'+cluster('west',[['left','Strafe L'],['right','Strafe R'],['attack','Punch','fire'],['supplies','Supplies']])+
+  root.innerHTML='<div class="runner">'+cluster('west',[['left','Strafe Left'],['right','Strafe Right'],['attack','Punch','fire'],['supplies','Supplies']])+
     cluster('east',[['crouch','Crouch'],['map','Map'],['interact','Interact'],['run','Run']])+
     '<div id="pocket">'+button('view','View')+button('device','Device')+button('board','Board')+'</div><output id="vitals"></output></div>'+
     '<div class="ship"><svg class="trim" viewBox="0 0 1000 540" preserveAspectRatio="none"><path d="M0 40L22 21H145L165 7H834L857 21H974L999 43V125L979 172V374L999 410V470L943 534H57L1 470V410L21 374V172L1 125Z"/><path d="M5 6L29 28H142L166 10H834L861 28H970L995 6M4 479L36 456H964L996 479M49 525H951"/></svg>'+
-    cluster('west',[['left','Strafe L'],['right','Strafe R'],['snapL','90° L','mode'],['snapR','90° R','mode']])+
+    cluster('west',[['brake','Brake'],['boost','Boost'],['snapL','90° Left'],['snapR','90° Right']])+
     cluster('east',[['view','Camera'],['fire','Fire'],['trail','Trail'],['mode','Mode']])+
-    '<div id="readings"><output id="velocity"></output>'+button('boost','Boost')+'<output id="barrier"></output></div>'+
+    '<div id="readings"><output id="velocity"></output><output id="barrier"></output></div>'+
     '<div id="console"><div>'+row(['radar','display','tuning'])+'</div><output id="screen"></output><div>'+row(['systems','options','exit'])+'</div></div>'+
     '<nav>'+row(['vehicle','map','supplies','missions','comms','codex'])+'</nav></div>';
+  // Reuse one curved metal bezel in all four orientations.
+  const plate='<svg class="plate" viewBox="0 0 180 120" preserveAspectRatio="none" aria-hidden="true"><use href="#keyDie" fill="url(#graphite)" stroke="#020714" stroke-width="10"/><use href="#keyDie" fill="none" stroke="url(#alloy)" stroke-width="6"/><use href="#keyDie" stroke="#75faff" stroke-width="2" fill="none"/><path d="M13 70L43 14Q47 8 54 8H143Q151 8 161 25" fill="none" stroke="white" stroke-width="2.2"/><path d="M20 90L31 107Q36 112 46 112H113" stroke="#24eaff" stroke-width="2.5" fill="none"/></svg>';
+  root.insertAdjacentHTML('afterbegin','<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><linearGradient id="graphite" x2=".25" y2="1"><stop stop-color="#6488a0"/><stop offset=".18" stop-color="#213947"/><stop offset=".46" stop-color="#06131c"/><stop offset=".82" stop-color="#01050b"/><stop offset="1" stop-color="#125275"/></linearGradient><linearGradient id="alloy" x2=".84" y2=".7"><stop stop-color="#69e9ff"/><stop offset=".24" stop-color="#fff"/><stop offset=".55" stop-color="#30819e"/><stop offset=".77" stop-color="#dfffff"/><stop offset="1" stop-color="#17daff"/></linearGradient><path id="keyDie" d="M6 71L39 12Q43 4 55 4H145Q155 4 160 12L174 29Q128 60 119 112Q117 116 108 116H41Q30 116 25 108L7 86Q2 79 6 71Z"/></defs></svg>');
+  for(const b of root.querySelectorAll('.cluster button'))b.insertAdjacentHTML('afterbegin',plate);
   const get=sel=>root.querySelector(sel);
   get('.runner .west').append(el('movePad'));get('.runner .east').append(el('lookPad'));
   get('.ship .west').append(el('drivePad'));
@@ -42,7 +60,7 @@ function mountDeck(){
   const held=k=>Number([...pointers.values()].some(b=>b.dataset.key===k));
   root.addEventListener('pointerdown',e=>{
     const b=e.target.closest('button');
-    if(!b||!ready()||!['left','right','boost','run'].includes(b.dataset.key))return;
+    if(!b||!ready()||!['left','right','boost','brake','run'].includes(b.dataset.key))return;
     b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b);b.classList.add('down');
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,e=>{
@@ -91,7 +109,7 @@ function mountDeck(){
       case 'mode':return togglePlayerTrail();
       case 'trail':return cityToggleTrail();
       case 'options':return el('btnPause').click();
-      case 'boost':case 'left':case 'right':return;
+      case 'brake':case 'boost':case 'left':case 'right':return;
       default:select(k);
     }
   });
@@ -100,6 +118,11 @@ function mountDeck(){
     if(now<nextDraw)return;nextDraw=now+90;
     root.classList.toggle('free',!s);
     if(city.walking){
+      cityText(get('[data-key=crouch] span'),api.crouch?'Stand':'Crouch');
+      const helm=cityHost.classList.contains('atHelm');
+      cityText(get('[data-key=run] span'),helm?'Fast':'Run');
+      cityText(get('[data-key=left] span'),helm?'Turn Left':'Strafe Left');
+      cityText(get('[data-key=right] span'),helm?'Turn Right':'Strafe Right');
       if(!s)return;
       const f=s.flags,p=s.pin?.floor===s.floor?s.pin:null;
       const bearing=p?Math.atan2(p.x-city.walkPos.x,p.z-city.walkPos.z)-city.yaw:0;
@@ -112,7 +135,11 @@ function mountDeck(){
     cityText(el('velocity'),speed+'   '+power);
     el('velocity').style.setProperty('--lit',Math.min(100,api.speed*100/(26*limit()))+'%');
     cityText(el('barrier'),(player.trailMode==='temporary'?'TEMP':'PERM')+' · TRAIL '+(city.trailEnabled?'ON':'OFF'));
-    get('[data-key=fire]').disabled=now<nextFire;
+    cityText(get('[data-key=mode] span'),player.trailMode==='temporary'?'Set perm':'Set temp');
+    cityText(get('[data-key=trail] span'),city.trailEnabled?'Trail off':'Trail on');
+    const fire=get('[data-key=fire]');
+    fire.disabled=now<nextFire;
+    cityText(fire.querySelector('span'),fire.disabled?'Charging':'Fire');
     if(page==='radar')return;
     const pages={vehicle:'DRIVE\n'+speed+'\n'+power,display:'POSITION\n'+Math.round(player.pos.x)+' / '+Math.round(player.pos.z)+'\n'+citySector().id,
       systems:'ION BURST\n'+(now<nextFire?'Charging':'Ready')+'\nThrottle '+Math.round(city.throttle*100)+'%',

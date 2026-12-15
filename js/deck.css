@@ -1,5 +1,5 @@
 /* Deck dimensions follow the playable viewport. All input stays on live DOM controls. */
-#deck{display:none;position:absolute;inset:0;z-index:97;pointer-events:none;user-select:none;--d:min(15.8vw,29vh,205px);--foot:max(3vh,env(safe-area-inset-bottom));--edge:max(1.7vw,env(safe-area-inset-left),env(safe-area-inset-right));--bar:clamp(32px,7.6vh,64px);--ink:#79faff}
+#deck{display:none;position:absolute;inset:0;z-index:97;pointer-events:none;user-select:none;--d:min(15.8vw,33vh,220px);--foot:max(3vh,env(safe-area-inset-bottom));--edge:max(1.7vw,env(safe-area-inset-left),env(safe-area-inset-right));--bar:clamp(32px,7.6vh,64px);--ink:#79faff}
 #host.cityMode #deck{display:block}
 #host.cityMode :is(#mobileControls,#walkerControls,#walkerStatus,#shiftTools,#cityDeploy,#cityAccess,#btnTrail,#btnView,#cockpit),
 #host.cityMode:not(.cityMapOpen) #cityMap,#host.cityMode.cityWalking:not(.cityMapOpen) #radarWrap,
@@ -36,16 +36,40 @@
 #deck button:after,#deck output:after,#host.cityMode #topRight .hudAction:after{inset:2px;z-index:-1;background:radial-gradient(ellipse at top,#82efff45,transparent 61%),linear-gradient(#286680,#081925 20%,#02090f 60%,#091c29 89%,#28ccfc)}
 #deck button:is(:active,.down):after{background:linear-gradient(#0088b0,#01182a 72%,#02ccfc)}
 #deck button:disabled{opacity:.5}
-#deck .cluster button{position:absolute;flex-direction:column;gap:4%;width:31%;height:45%;--shape:polygon(18% 0,85% 0,100% 28%,100% 72%,84% 100%,18% 100%,0 67%,0 33%)}
-#deck .cluster button span{font-size:clamp(8px,min(1.14vw,2.28vh),16px)}
-#deck .cluster button:nth-child(odd){left:0;padding-right:6%}
-#deck .cluster button:nth-child(even){right:0;padding-left:6%}
+#deck .cluster button{position:absolute;flex-direction:column;gap:4%;box-sizing:border-box}
+
+#deck .cluster button:nth-child(odd){left:0}
+#deck .cluster button:nth-child(even){right:0}
 #deck .cluster button:nth-child(n+3){bottom:0}
-#deck svg:not(.trim){width:42%;height:42%;fill:none;stroke:white;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#deck button svg:not(.plate){width:42%;height:42%;fill:none;stroke:white;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
 #deck #pocket,#deck #readings,#deck nav,#deck #console,#deck #vitals{position:absolute;left:50%;transform:translateX(-50%);display:flex}
 #deck #pocket{bottom:var(--foot);width:32%;height:var(--bar)}
 #deck #pocket button,#deck nav button{flex:1;gap:3%}
-#deck #pocket svg{width:20%}
+#deck #pocket svg,#deck nav svg{width:21%;height:60%}
+#deck .cluster button{width:35.4%;height:46.5%;padding:0;filter:drop-shadow(0 0 2px #00eaff) drop-shadow(0 3px 3px #01050b)}
+#deck .cluster button:before,#deck .cluster button:after{display:none}
+#deck .cluster .plate{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+#deck .cluster button:nth-child(2) .plate{transform:scaleX(-1)}
+#deck .cluster button:nth-child(3) .plate{transform:scaleY(-1)}
+#deck .cluster button:nth-child(4) .plate{transform:scale(-1)}
+#deck .cluster button:is(.down,:active) .plate{filter:brightness(2.6)}
+#deck .cluster button span{white-space:normal;max-width:100%;letter-spacing:-.03em;font-family:'Arial Narrow',Arial,sans-serif;font-weight:900;font-size:clamp(8px,min(1.25vw,2.53vh),17px);transform:scaleX(.9);line-height:.98}
+#deck .cluster button:is([data-key=left],[data-key=right],[data-key^=snap]) span{max-width:5em}
+#deck .cluster button:nth-child(odd){padding:0 6% 0 1%}
+#deck .cluster button:nth-child(even){padding:0 1% 0 6%}
+#deck .cluster button svg:not(.plate){width:44%;height:40%;stroke-width:2.5}
+#deck .cluster button span,#deck button svg{pointer-events:none}
+#deck #console button{flex-direction:column}
+#deck #console button svg{height:44%;width:44%}
+#deck #console div{min-width:0}
+#deck #console{border-radius:8%;background:linear-gradient(#225471,#01070c 12% 87%,#225471);outline:1px solid #6effff;box-shadow:0 0 0 4px #061322,0 0 0 5px #b6ffff}
+#deck #console button span{font-size:clamp(7px,1.0vw,14px);letter-spacing:-.035em}
+#deck nav button{font-size:clamp(9px,1.3vw,17px)}
+#deck #readings{filter:drop-shadow(0 0 4px magenta)}
+#deck .trim path:first-child{stroke:#ff4bec;stroke-width:3.5}
+#deck .trim path+path{stroke-width:2.7}
+#host.cityMode #deck #console button{gap:1px}
+#deck .ship .cluster{bottom:calc(var(--foot) + var(--bar) + 4.4vh)}
 #deck #vitals{top:max(2vh,env(safe-area-inset-top));min-height:27px;padding:4px 3vw;max-width:46%;font-size:clamp(9px,1.3vw,15px)}
 #host.cityWalking #mission{top:calc(3vh + 35px);max-width:34%}
 #host.cityWalking #context{bottom:calc(var(--foot) + var(--bar) + 2vh);max-width:29%}
@@ -54,14 +78,14 @@
 #deck .trim path+path{stroke:#afffff;filter:drop-shadow(0 0 4px cyan)}
 #deck nav{bottom:var(--foot);width:86%;height:var(--bar)}
 #deck #readings{top:max(5vh,env(safe-area-inset-top));width:53%;height:var(--bar)}
-#deck #readings output{width:41%;white-space:pre;font-size:clamp(9px,1.36vw,18px)}
-#deck #readings button{width:18%;flex-direction:column}
+#deck #readings output{width:50%;white-space:pre;font-size:clamp(9px,1.36vw,18px)}
+
 #deck #velocity:after{background:linear-gradient(90deg,#00eaff,#26fe8a 55%,#ffcc20 82%,#ff336e) center 93% / var(--lit,0%) 12% no-repeat,#02131f}
 #deck #console{bottom:calc(var(--foot) + var(--bar) + 3vh);width:32%;height:var(--d);justify-content:center;filter:drop-shadow(0 0 4px #f600d8)}
 #deck #console div{display:grid;grid-template-rows:repeat(3,1fr);gap:5%;flex:1}
 #deck #console button{font-size:clamp(8px,1.05vw,15px)}
 #deck #screen{width:var(--d);--shape:polygon(6% 0,94% 0,100% 6%,100% 94%,94% 100%,6% 100%,0 94%,0 6%);white-space:pre-line;box-sizing:border-box;line-height:1.45;font:600 clamp(9px,1.2vw,15px)/1.35 monospace;padding:6px;color:#99ffff;overflow:auto;pointer-events:auto}
-#host.cityMode:not(.cityWalking):not(.cityMapOpen) #radarWrap{display:block!important;position:absolute!important;z-index:98;left:50%!important;transform:translateX(-50%)!important;bottom:calc(max(3vh,env(safe-area-inset-bottom)) + clamp(32px,7.6vh,64px) + 3vh)!important;width:min(15.8vw,29vh,205px)!important;height:auto!important;aspect-ratio:1;padding:5px!important;box-sizing:border-box;pointer-events:none;background:#001121}
+#host.cityMode:not(.cityWalking):not(.cityMapOpen) #radarWrap{display:block!important;position:absolute!important;z-index:98;left:50%!important;transform:translateX(-50%)!important;bottom:calc(max(3vh,env(safe-area-inset-bottom)) + clamp(32px,7.6vh,64px) + 3vh)!important;width:min(15.8vw,33vh,220px)!important;height:auto!important;aspect-ratio:1;padding:5px!important;box-sizing:border-box;pointer-events:none;background:#001121}
 #host.cityMode:not(.cityMapOpen) #radarWrap :is(.radarTitle,.radarLegend){display:none}
 #host.cityMode:not(.cityMapOpen) #radarCanvas{width:100%!important;height:100%!important}
 #host.cityMode.deckPage:not(.cityMapOpen) #radarWrap{visibility:hidden}
@@ -70,6 +94,8 @@
 #host.cityMode #shift{max-width:21vw;max-height:24vh;overflow:auto;pointer-events:auto}
 #host.cityMode #dialogue:not(.cabin){border:2px solid #79ecff;border-radius:14px;box-shadow:0 0 18px #0de5ff66,inset 0 0 32px #0172a13d;background:linear-gradient(155deg,#102835f7,#020b14fc)}
 @media(max-aspect-ratio:6/5){
+ #deck .cluster button span{font-size:clamp(7px,1.9vw,14px)}
+ #deck #console button svg{height:36%}
  #deck{--d:22vw;--foot:max(12px,env(safe-area-inset-bottom));--bar:38px}
  #deck #pocket{width:76%}#deck nav{width:98%}#deck nav button{font-size:clamp(8px,2vw,13px)}
  #deck #readings{top:64px;width:94%}

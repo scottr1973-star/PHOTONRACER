@@ -7533,7 +7533,7 @@ function resetCity(){
   ai.pos.set(-60,ARENA.y,-72);ai.dir.set(1,0,0);ai.speed=0;ai.boost=1;ai.bank=0;ai.alive=true;
   resetFactoryActors();
   roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
-  btnRestart.textContent='Restart Exploration';cityTell('W/S or throttle: speed. Stop to exit.');
+  btnRestart.textContent='Restart Exploration';cityTell('Left stick for speed • Brake to stop');
   if(activeMode.story){cascade.reset();shift.reset()}
 }
 function updateCity(dt){
@@ -7550,7 +7550,8 @@ function updateCity(dt){
   if(cityNoticeUntil>0&&performance.now()>=cityNoticeUntil){
     cityTell('');
   }
-  const held=key=>keys.has(key)||[...city.walkPointers.values()].includes(key);
+  const held=key=>keys.has(key)||[...city.walkPointers.values()].includes(key)||
+    (annex?.bay?.afloat&&(key==='KeyA'&&deck.held('left')||key==='KeyD'&&deck.held('right')||key==='ShiftLeft'&&deck.held('run')));
   if(city.walking){
     const gaitX=city.walkPos.x;
     const gaitZ=city.walkPos.z;
@@ -7600,9 +7601,9 @@ function updateCity(dt){
       city.walkPos.z-gaitZ
     ),dt);
   }else{
-    const brake=held('KeyS')||held('ArrowDown');
+    const brake=held('KeyS')||held('ArrowDown')||deck.held('brake');
     const accel=held('KeyW')||held('ArrowUp');
-    city.throttle=THREE.MathUtils.clamp(city.throttle+THREE.MathUtils.clamp(Number(accel&&!brake)-Number(brake)+drivePad.y,-1,1)*0.7*dt,0,1);
+    city.throttle=deck.held('brake')?0:THREE.MathUtils.clamp(city.throttle+THREE.MathUtils.clamp(Number(accel&&!brake)-Number(brake)+drivePad.y,-1,1)*0.7*dt,0,1);
     const boosting=!brake&&(held('ShiftLeft')||held('ShiftRight')||mobileBoostHeld||deck.held('boost'));
     updateHybridBoost(boosting,dt);
     const desired=26*city.throttle,delta=desired-player.speed;
@@ -7610,9 +7611,7 @@ function updateCity(dt){
     player.turnCD=Math.max(0,player.turnCD-dt);player._repeatTimer=Math.max(0,player._repeatTimer-dt);
     applyHybridSteering(dt);
     const a=player.pos.clone(),b=a.clone().addScaledVector(player.dir,player.speed*player.boost*dt);
-    const lateral=deck.held('right')-deck.held('left');
-    b.x-=player.dir.z*lateral*6*dt;b.z+=player.dir.x*lateral*6*dt;
-    deck.speed=Math.hypot(player.speed*player.boost,lateral*6);
+
     let moved=false;
     if(a.distanceToSquared(b)>1e-8){
       if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&cityTrailClear(a,b,HEAD_RADIUS)&&(!activeMode.story||!shift.contact(a,b,player.speed*player.boost))&&factoryActorClear(a,b,2.05)){
@@ -7638,7 +7637,8 @@ function updateCity(dt){
       }
     }
     if(!moved||!city.trailEnabled)cityBreakTrail();
-    const ratio=player.speed*player.boost/26;
+    deck.speed=player.speed*player.boost;
+    const ratio=deck.speed/26;
     cityText(spdEl,(player.speed*player.boost).toFixed(1)+' u/s');
     document.getElementById('velocityPanel').classList.toggle('boosting',ratio>1);
     document.getElementById('propulsionPanel').classList.toggle('boosting',ratio>1);
