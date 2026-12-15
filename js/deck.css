@@ -5,8 +5,7 @@
 #host.cityMode:not(.cityMapOpen) #cityMap,#host.cityMode.cityWalking:not(.cityMapOpen) #radarWrap,
 #host.cityMode.deckPage:not(.cityMapOpen) #radarWrap,
 #host:is(.cityMapOpen,.shiftDialog) #deck,#host.cityWalking #deck .ship,#host:not(.cityWalking) #deck .runner,
-#host.inWing #deck [data-key=board],#host.atHelm #deck :is([data-key=attack],[data-key=crouch],[data-key=view]),
-
+#host.inWing #deck [data-key=board],#host.atHelm #deck :is([data-key=attack],[data-key=crouch],[data-key=view]){display:none!important}
 #host.cityMode.cityMapOpen #cityMap{display:block!important}
 #host.cityWalking #walkerHud::before{display:none}
 #host.cityMode:not(.cityWalking) .identity{display:none}
