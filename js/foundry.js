@@ -414,7 +414,12 @@ function createFoundry(T,root,renderer,scene){
       }
       root.add(figure);return figure;
     }
-    portrait=character(0);bodyView=character(0);guard=character(1);guard.position.set(-40,-.085,-55);
+    portrait=character(0);
+    const actionMap=new T.TextureLoader().load('images/07_character_references/player-action.png');
+    actionMap.colorSpace=T.SRGBColorSpace;
+    bodyView=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:actionMap,alphaTest:.45,toneMapped:false}));
+    bodyView.frustumCulled=false;bodyView.visible=false;root.add(bodyView);
+    guard=character(1);guard.position.set(-40,-.085,-55);
     guardEcho=guard.clone();glass.add(guardEcho);
   }
 
@@ -665,14 +670,11 @@ function createFoundry(T,root,renderer,scene){
     if(!bodyView?.material.map.image)return;
     if(bodyView.parent!==parent)parent.add(bodyView);
     bodyView.position.copy(position);
-    faceObserver(bodyView,eye,heading);
-    const bounds=portraitBounds(bodyView)[Math.abs(bodyView.userData.key||0)];
-    const height=1.83/Math.max(.5,bounds[1]-bounds[0]);
-    bodyView.scale.set(height*.5,height,1);
-    bodyView.position.y=-height*bounds[0];
+    bodyView.rotation.y=Math.atan2(eye.x-position.x,eye.z-position.z);
+    registerPlayerFrame(bodyView,gait,deck.crouch);
     bodyView.visible=true;
     bodyView.userData.avatar=true;
-    posePortrait(bodyView,bounds,gait);
+
   }
 
   // Compact distant instances without changing their order or gameplay bounds.

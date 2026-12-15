@@ -8,6 +8,9 @@
 #host.inWing #deck [data-key=board],#host.atHelm #deck :is([data-key=attack],[data-key=crouch],[data-key=view]),
 #deck.free .runner :is([data-key=attack],[data-key=device],[data-key=interact],[data-key=view],[data-key=supplies],#vitals){display:none!important}
 #host.cityMode.cityMapOpen #cityMap{display:block!important}
+#host.cityWalking #walkerHud::before{display:none}
+#host.cityMode:not(.cityWalking) .identity{display:none}
+#host.cityMode:not(.cityWalking) #cityActions{left:max(3.5vw,env(safe-area-inset-left));top:8vh}
 #deck .cluster{position:absolute;width:calc(1.98 * var(--d));height:var(--d);bottom:calc(var(--foot) + 7vh)}
 #deck .ship .cluster{bottom:calc(var(--foot) + var(--bar) + 4vh)}
 #deck .west{left:var(--edge)}
@@ -34,6 +37,7 @@
 #deck button:is(:active,.down):after{background:linear-gradient(#0088b0,#01182a 72%,#02ccfc)}
 #deck button:disabled{opacity:.5}
 #deck .cluster button{position:absolute;flex-direction:column;gap:4%;width:31%;height:45%;--shape:polygon(18% 0,85% 0,100% 28%,100% 72%,84% 100%,18% 100%,0 67%,0 33%)}
+#deck .cluster button span{font-size:clamp(8px,min(1.14vw,2.28vh),16px)}
 #deck .cluster button:nth-child(odd){left:0;padding-right:6%}
 #deck .cluster button:nth-child(even){right:0;padding-left:6%}
 #deck .cluster button:nth-child(n+3){bottom:0}

@@ -1048,7 +1048,8 @@
 #dialogue .expression{float:left;margin:0 14px 9px 0}
 #dialogue p{white-space:pre-line}
 #campaign button:hover{background:#205264}
-  #workGlove{opacity:0;position:absolute;pointer-events:none;left:47%;bottom:-7%;width:min(50%,62vh);z-index:-1}
+  #workGlove{opacity:0;position:absolute;pointer-events:none;left:calc(50% - 20vh);top:41%;width:46vh;transform-origin:45% 12%;z-index:-1}
+  #host.shiftDialog #workGlove{display:none}
   #shiftTools{position:absolute;right:2%;top:17%;display:grid;gap:4px}
   #context,#mission{position:absolute;left:50%;transform:translateX(-50%);text-align:center;background:#071825ef}
   #context{bottom:24%;border-color:#ffcb66!important}
@@ -2319,6 +2320,7 @@
 <script src="js/deck.js"></script>
 <script src="js/cascade.js"></script>
 <script src="js/reflections.js"></script>
+<script src="js/player-motion.js"></script>
 <script src="js/foundry.js"></script>
 <script src="js/fixtures.js"></script>
 <script src="js/propulsion.js"></script>

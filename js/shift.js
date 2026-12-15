@@ -115,7 +115,7 @@ const shift=(()=>{
     }
     if(ui)return;
     ui=document.createElement('div');ui.id='campaign';
-    ui.innerHTML='<img id="fieldEmitter" src="images/06_props/interiors/field-emitter.png" alt=""><img id="workGlove" alt="" src="images/06_props/interiors/work-glove.png"><div id="shiftTools"><button data-act="strike">Strike · J</button><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
+    ui.innerHTML='<img id="fieldEmitter" src="images/06_props/interiors/field-emitter.png" alt=""><img id="workGlove" alt="" src="images/06_props/interiors/extended-glove.png"><div id="shiftTools"><button data-act="strike">Strike · J</button><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
     cityHost.append(ui);modal=el('dialogue');prompt=el('context');status=el('mission');tools=el('shiftTools');
     prompt.onclick=use;
     tools.onclick=e=>command(e.target.dataset.act);
@@ -158,8 +158,8 @@ const shift=(()=>{
     for(const dist of [2.8,2,1.35]){
       const b=p.clone().set(p.x-s*dist-c*.65,0,p.z-c*dist+s*.65);
       if(!(zone?clear(p,b,.24):cityStaticClear(p,b,.24)))continue;
-      eye.copy(b);eye.y=Math.max(.5,(deck.crouch?1.46:2.06)-look.y*dist);
-      camera.lookAt(p.clone().setY(1.56).addScaledVector(look,7));
+      eye.copy(b);eye.y=Math.max(.5,(deck.crouch?1.54:1.96)-look.y*dist);
+      camera.lookAt(p.clone().setY(deck.crouch?1.04:1.31).addScaledVector(look,7));
       factoryView.showBody(zone?.scene||scene,eye,p,city.yaw,mgeGait);
       break;
     }
@@ -459,12 +459,7 @@ const shift=(()=>{
     const f=state.flags;
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
       state.cool=clock+.56;mgeGait.strike=1;
-      if(!state.third)el('workGlove').animate?.([
-        {transform:'translate(35%,95%)',opacity:0},
-        {transform:'translate(0,0)',opacity:1,offset:.34},
-        {transform:'translate(7%,6%)',opacity:1,offset:.46},
-        {transform:'translate(35%,95%)',opacity:0}
-      ],{duration:410,easing:'ease-out'});
+
       const enemy=zone?.enemy,enc=state.encounters[state.floor];
       if(enemy&&enc?.hp&&distance(enemy.position)<=2.5&&clear(pos(),enemy.position,.04)){
         const angle=Math.atan2(enemy.position.x-pos().x,enemy.position.z-pos().z)-city.yaw;
@@ -559,7 +554,8 @@ const shift=(()=>{
       if(!door.open&&Math.abs(pos().x-door.x)<.93&&pos().z>door.z-.55&&pos().z<door.z+.45)door.open=true;
       door.update(dt);
     }
-    mgeGait.strike=Math.max(0,(mgeGait.strike||0)-dt*2.5);
+    mgeGait.strike=Math.max(0,(mgeGait.strike||0)-dt*2);
+    firstPersonReach(el('workGlove'),mgeGait,state.third||state.flags.equipped||zone?.bay?.afloat);
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
     prompt.hidden=!site;
