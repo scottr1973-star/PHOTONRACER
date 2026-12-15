@@ -168,6 +168,7 @@ const wingKit=(()=>{
     const neon=glow(accent),white=glow(0xfff9e7);
 
     const batches=new Map(),unit=new T.Object3D();
+    const controls=controlKit({T,asset,own,pending,face,surface});
     // Local coordinates: u runs across the opening, d points into the car.
     function buildLift(key){
       const freight=key==='F',side=freight?-1:1;
@@ -199,10 +200,9 @@ const wingKit=(()=>{
         const inside=new T.Mesh(geo,skin);inside.rotation.y=Math.PI;leaf.add(inside);
       }
       block(0,2.92,-.16,2.32,.24,.1,dark);
-      block(1.34,1.28,-.15,.22,.55,.11,dark);
-      block(1.34,1.3,-.22,.1,.1,.04,neon);
-      block(.92,1.43,2.72,.43,1.11,.08,dark);
-      for(let j=0;j<4;j++)block(.92,1.17+j*.18,2.66,.12,.09,.05,white);
+      block(1.31,1.36,-.16,.22,.5,.115,dark);
+      block(.76,1.52,2.71,.49,.96,.12,dark);
+      const panel=controls.lift(at,angle,id,freight);
       const [x,z]=at(0,-.25);
       label(titles[id].split(' ')[0],x,2.91,z,.96,angle);
       const gate={minX:x-(lobby?1.06:.04),maxX:x+(lobby?1.06:.04),minZ:z-(lobby?.04:1.06),maxZ:z+(lobby?.04:1.06)};
@@ -215,7 +215,7 @@ const wingKit=(()=>{
         leaves.forEach((m,j)=>{const [x,z]=at((j?1:-1)*(.53+t*1.05),0);m.position.set(x,1.4,z)});
       }
       set(0);
-      return {key,depth,near,set,exit:[...at(0,1.48),angle],open:false};
+      return {key,panel,depth,near,set,exit:[...at(0,1.48),angle],open:false};
     }
     const lifts=Object.hasOwn(titles,id)?{P:buildLift('P')}:{};
     if(lifts.P&&id!=='A')lifts.F=buildLift('F');
@@ -227,6 +227,19 @@ const wingKit=(()=>{
       if(!batch.has(geo))batch.set(geo,[]);
       batch.get(geo).push(unit.matrix.clone());
       if(solid)solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
+    }
+    // Desktop peripherals use a shared top view with a shallow physical edge.
+    let keys;
+    function keyboard(x,y,z,angle=0){
+      if(!keys){
+        const map=asset('images/06_props/interiors/workstation-input.png');
+        const mat=surface(0xffffff,map,.08);mat.alphaTest=.46;
+        keys={mat,geo:new Map()};
+      }
+      if(!keys.geo.has(angle))keys.geo.set(angle,own(new T.PlaneGeometry(.68,.227).rotateX(-Math.PI/2).rotateY(angle)));
+      const vertical=Math.abs(Math.sin(angle))>.5;
+      part(x-.043*Math.cos(angle),y+.014,z+.043*Math.sin(angle),vertical?.16:.57,.025,vertical?.57:.16,black);
+      part(x,y+.028,z,1,1,1,keys.mat,false,keys.geo.get(angle));
     }
     function face(x,y,z,w,h,mat,angle=0){
       if(mat.map?.userData.glass&&w>=2&&typeof registerPane==='function')registerPane(scene,x,y,z,w,h,angle);
@@ -299,11 +312,11 @@ const wingKit=(()=>{
       label('Lobby',0,2.82,4.81,2,Math.PI);site('foyer','Return to lobby',0,4.68);
       decor={moving:[()=>scene.userData.updateFixtureViews(camera)]};
     }else if(id==='A'){
-      decor=buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad});
+      decor=buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad});
     }else if(id==='R01'||id==='R02'||id==='R03'){
-      decor=buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad});
+      decor=buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad});
     }else if(id==='W'){
-      decor=buildQuay({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids});
+      decor=buildQuay({controls,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids});
       sites.push(decor.control);
     }else{
     part(0,-.09,0,32,.18,24,floor);part(0,4.1,0,32,.2,24,ceiling);
@@ -329,7 +342,8 @@ const wingKit=(()=>{
       site(freight?'F':'P',freight?'Freight lift':'Passenger lift',s*15.4,0);
     }
     const corporate=glow(0xffffff,asset('images/04_signage/moonskai_labs/corporate_signage/branded_industrial_complex_clean.png'));
-    decor=equipRooms({office,T,id,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,neon,tube,face,label,panel,corporate,site,actor,flags});
+    const seating=office||(lab?officeSeating({T,scene,asset,own,part,solids}):null);
+    decor=equipRooms({keyboard,seating,controls,office,T,id,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,neon,tube,face,label,panel,corporate,site,actor,flags});
     for(let i=0;i<6;i++){
       const s=i<3?-1:1,x=(i%3-1)*10,a=s<0?0:Math.PI;
       part(x,3.42,s*3,3,1.16,.23,dark);
@@ -347,8 +361,8 @@ const wingKit=(()=>{
       if(id==='L'&&i===1)panel('robot',x,.04,s*9.8,2.28,a);
       if(id==='L'&&i===5)for(const dx of [-3,3])panel('server',x+dx,.02,s*4.74,1.33,a);
     }
+    if(seating){decor.moving.push(seating.update);seating.update()}
     if(office){
-      decor.moving.push(office.update);office.update();
       panel('doubleDoor',-13,1.23,2.8,2.78,Math.PI);
       label('Lobby  /  Staff corridor',-13,2.74,2.79,2.38,Math.PI);
       site('back','Return to lobby',-13,2.49);
@@ -356,6 +370,13 @@ const wingKit=(()=>{
       label('Public lobby  /  00',-15.76,2.88,-7,2.85,Math.PI/2);
       site('street','Main entrance',-15.5,-7);
     }
+    }
+    if(lifts.P){
+      // The landing stays on the corridor side of the service door.
+      const lobby=id==='A',x=lobby?-7.9:6.7,z=lobby?11.63:2.72;
+      panel('serviceDoor',x,1.24,z,1.44,Math.PI);
+      panel('stairs',x,2.88,z-.02,1.73,Math.PI);
+      site('stairs','Stairwell',x,z-.16);
     }
     for(const [mat,groups] of batches)for(const [geo,poses] of groups){
       const m=new T.InstancedMesh(geo,mat,poses.length);poses.forEach((p,i)=>m.setMatrixAt(i,p));scene.add(own(m));
@@ -373,7 +394,7 @@ const wingKit=(()=>{
     }
     floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
-    return {scene,lifts,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
+    return {scene,controls,lifts,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,stepPose,titles,rooms};
 })();

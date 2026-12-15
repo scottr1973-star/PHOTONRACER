@@ -65,37 +65,7 @@ function officeKit({T,scene,asset,own,surface,part,solids,face,tube}){
   const leather=surface(0x262522,null,.04),brass=surface(0xc69651,null,.68);
   const linen=surface(0xf9f6e9,null,0),coffee=surface(0x271508,null,0),paper=surface(0xdce5e8,null,0);
   const lamp=own(new T.MeshBasicMaterial({color:0xffe8bf,toneMapped:false}));
-  const chairMap=asset('images/06_props/interiors/executive-chair.png');
-  const fabric=own(new T.MeshBasicMaterial({map:chairMap,alphaTest:.55,toneMapped:false}));
-  const shadows=document.createElement('canvas');shadows.width=shadows.height=128;
-  const ctx=shadows.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64);
-  grad.addColorStop(0,'#080603da');grad.addColorStop(.48,'#0806038a');grad.addColorStop(1,'#08060300');
-  ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
-  const shade=own(new T.MeshBasicMaterial({map:own(new T.CanvasTexture(shadows)),transparent:true,depthWrite:false}));
-  const quad=own(new T.PlaneGeometry());
-  function shadow(x,y,z,w,d){part(x,y,z,w,d,1,shade,false,quad,-Math.PI/2)}
-  const chairs=[];
-  function chair(x,z,heading){
-    const geo=own(new T.PlaneGeometry(1.36,1.36)),m=new T.Mesh(geo,fabric);
-    m.position.set(x,.647,z);scene.add(m);
-    solids.push({softFootprint:true,minX:x-.33,maxX:x+.33,minZ:z-.33,maxZ:z+.33});
-    shadow(x,.017,z,1.67,1.43);shadow(x,.019,z-.02,1.05,.86);
-    let last=-99;
-    chairs.push(()=>{
-      const view=Math.atan2(camera.position.x-x,camera.position.z-z);
-      m.rotation.y=view;
-      const delta=Math.atan2(Math.sin(heading-view),Math.cos(heading-view));
-      const k=Math.round(delta*4/Math.PI);
-      if(k===last)return;
-      last=k;
-      const frame=Math.abs(k),uv=geo.attributes.uv;
-      for(let j=0;j<4;j++){
-        const u=(j%2)^(k<0?1:0);
-        uv.setXY(j,(frame%3+.006+.988*u)/3,1-(Math.floor(frame/3)+.006+(j<2?0:.988))/2);
-      }
-      uv.needsUpdate=true;
-    });
-  }
+  const {chair,shadow,update}=officeSeating({T,scene,asset,own,part,solids});
   function accents(c,s,i){
     for(const q of [-1,1]){
       const x=c+q*4.83;
@@ -164,5 +134,40 @@ function officeKit({T,scene,asset,own,surface,part,solids,face,tube}){
     part(0,.77,11.24,5.79,.053,.67,leather);
     for(const x of [-1.85,-.94,0,.94,1.85])part(x,.39,10.916,.018,.64,.017,leather);
   }
-  return {wall,wood,carpet,chair,accents,boardroom,update(){for(const orient of chairs)orient()}};
+  return {wall,wood,carpet,chair,accents,boardroom,update};
+}
+
+function officeSeating({T,scene,asset,own,part,solids}){
+  const chairMap=asset('images/06_props/interiors/executive-chair.png');
+  const fabric=own(new T.MeshBasicMaterial({map:chairMap,alphaTest:.55,toneMapped:false}));
+  const shadows=document.createElement('canvas');shadows.width=shadows.height=128;
+  const ctx=shadows.getContext('2d'),grad=ctx.createRadialGradient(64,64,0,64,64,64);
+  grad.addColorStop(0,'#080603da');grad.addColorStop(.48,'#0806038a');grad.addColorStop(1,'#08060300');
+  ctx.fillStyle=grad;ctx.fillRect(0,0,128,128);
+  const shade=own(new T.MeshBasicMaterial({map:own(new T.CanvasTexture(shadows)),transparent:true,depthWrite:false}));
+  const quad=own(new T.PlaneGeometry());
+  function shadow(x,y,z,w,d){part(x,y,z,w,d,1,shade,false,quad,-Math.PI/2)}
+  const chairs=[];
+  function chair(x,z,heading){
+    const geo=own(new T.PlaneGeometry(1.36,1.36)),m=new T.Mesh(geo,fabric);
+    m.position.set(x,.647,z);scene.add(m);
+    solids.push({softFootprint:true,minX:x-.33,maxX:x+.33,minZ:z-.33,maxZ:z+.33});
+    shadow(x,.017,z,1.67,1.43);shadow(x,.019,z-.02,1.05,.86);
+    let last=-99;
+    chairs.push(()=>{
+      const view=Math.atan2(camera.position.x-x,camera.position.z-z);
+      m.rotation.y=view;
+      const delta=Math.atan2(Math.sin(heading-view),Math.cos(heading-view));
+      const k=Math.round(delta*4/Math.PI);
+      if(k===last)return;
+      last=k;
+      const frame=Math.abs(k),uv=geo.attributes.uv;
+      for(let j=0;j<4;j++){
+        const u=(j%2)^(k<0?1:0);
+        uv.setXY(j,(frame%3+.006+.988*u)/3,1-(Math.floor(frame/3)+.006+(j<2?0:.988))/2);
+      }
+      uv.needsUpdate=true;
+    });
+  }
+  return {chair,shadow,update(){for(const orient of chairs)orient()}};
 }

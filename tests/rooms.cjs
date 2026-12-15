@@ -10,15 +10,23 @@ const assets=new Set();
 T.TextureLoader.prototype.loadAsync=async path=>{
   assert(fs.existsSync(path),path);assets.add(path);return new T.Texture();
 };
-const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural','wa01-r01','port-missions','port','rooms','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
+const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural','wa01-r01','port-missions','port','rooms','controls','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
 const kit=vm.runInNewContext(source+'\nwingKit',world);
 (async()=>{
   for(const id of ['A','breach','WC','G','L','B','W']){
     const zone=kit.build(id==='breach'?'A':id,{side:1},{breach:id==='breach'});
     await zone.ready;
     if(['A','breach','G','L','B'].includes(id)){
+      const landing=zone.sites.find(site=>site.key==='stairs');
+      assert(landing);
+      assert(!zone.solids.some(o=>landing.x>=o.minX-.35&&landing.x<=o.maxX+.35&&
+        landing.z-1.14>=o.minZ-.35&&landing.z-1.14<=o.maxZ+.35),'stair arrival clear');
       assert.equal(Object.keys(zone.lifts).length,['A','breach'].includes(id)?1:2);
       for(const lift of Object.values(zone.lifts)){
+      assert.deepEqual([...lift.panel.stops],lift.key==='F'?['L','G','B']:['L','G','A','B']);
+      lift.panel.power(false);lift.panel.power(true);
+      for(const stop of lift.panel.stops)lift.panel.render(stop,'door_close');
+      lift.panel.render(id==='breach'?'A':id,'door_open');
       const blocked=(x,z)=>zone.solids.some(o=>x>=o.minX-.35&&x<=o.maxX+.35&&z>=o.minZ-.35&&z<=o.maxZ+.35);
       const [x,z,yaw]=lift.exit;
       assert.equal(blocked(x,z),false);

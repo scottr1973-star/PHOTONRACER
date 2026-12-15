@@ -1,5 +1,5 @@
 // The same entrance hall is rebuilt from the saved shift on each visit.
-function buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad}){
+function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad}){
   const breach=flags.breach,pi=Math.PI;
   const gold=glow(0xffda98),ice=glow(0x97fcf2),red=glow(0xff5534);
   const paint=asset('images/01_materials/office-surfaces.png',.486,.486);
@@ -44,12 +44,15 @@ function buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark
     const x=s*5.85;
     part(x,.49,-3.45,3.94,.98,1.03,oak,true);
     part(x,1.02,-3.45,4.12,.095,1.08,plaster);
+    keyboard(x-.55,1.069,-3.66,Math.PI);
     part(x,.14,-2.91,4,.045,.06,gold);
     panel('reception',x-.91,.01,-2.86,2.16);
     panel('reception',x+1.15,.01,-2.86,2.03);
     part(x,2.14,-6.14,5.5,4.28,.45,rib,true);
     part(x,4.1,-5.88,5.53,.075,.08,gold);
     label(s<0?'Reception  /  Check in':'Security  /  Assistance',x,3.6,-5.86,4.9);
+    part(x+.64,1.29,-3.11,.07,.43,.08,bronze);
+    controls.mount('badge',x+.64,1.35,-3.045,.41,0,()=>s<0?flags.badge:flags.pass);
     const k=s<0?'welcome':'watch';
     const npc=actor(s<0?1:4,x,-4.54);
     npc.userData.stress=breach?(s<0?1:.55):0;
@@ -86,6 +89,7 @@ function buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark
     label(name,x,3.09,11.71,3.85,pi);site(key,name,x,11.44);
     if(key==='exit'||key==='wash'||key==='P')panel(key==='wash'?'restroom':key==='P'?'elevator':'exit',x,3.88,11.72,1.45,pi);
   }
+  controls.mount('badge',-3.18,1.39,11.69,.49,pi,()=>flags.badge||flags.pass);
   for(const [s,k,title] of [[1,'aidCase','First aid'],[-1,'demo','Autonomous systems']]){
     const a=-s*pi/2;
     part(15.35*s,1.4,0,.85,2.8,3.76,dark,true);

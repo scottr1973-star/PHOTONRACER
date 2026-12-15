@@ -1,6 +1,6 @@
 // R06. Coordinates inside a room are measured from the corridor centerline.
 function equipRooms(api){
-  const {office,T,id,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,neon,tube,face,label,panel,corporate,site,actor,flags}=api;
+  const {keyboard,seating,controls,office,T,id,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,neon,tube,face,label,panel,corporate,site,actor,flags}=api;
   const bays=surface(0xffffff,asset('images/06_props/interiors/facility-bays.png'));
   const kit=surface(0xffffff,asset('images/06_props/interiors/plant-kit.png'));
   kit.alphaTest=.48;kit.side=T.DoubleSide;
@@ -34,7 +34,8 @@ function equipRooms(api){
     const screen=(x,y,d,n=8,w=1.12)=>{
       box(x,y-.34,d,.075,.63,.12,dark);box(x,y,d,w,.64,.09,black);
       pic(n,x,y,d-.052,w-.055,.56,n===4?[.22,.14,.78,.53]:n===8?[.1,.32,.65,.6]:undefined);
-      box(x,.96,d-.32,.63,.036,.21,black);
+      const top=key==='host'?1.17:.943;
+      keyboard(c+x,top,s*(d-.32),a);
     };
     const desk=(x,d,w,mat=oak,l=1.24)=>{
       box(x,.9,d,w,.085,l,mat,true);
@@ -42,10 +43,8 @@ function equipRooms(api){
       box(x,.64,d+.15,w-.28,.38,.07,metal);
     };
     function chair(x,d,side){
-      if(office)return office.chair(c+x,s*d,-side*Math.PI/2);
-      post(x,d,.24,.48,.095,metal);post(x,d,.04,.08,.52,dark);
-      box(x,.49,d,.62,.14,.61,dark,true);box(x+side*.28,.82,d,.1,.68,.58,trim);
-      for(const q of [-1,1])box(x,.69,d+q*.29,.5,.06,.05,metal);
+      const heading=['cad','archive','desk'].includes(key)?Math.PI:-side*Math.PI/2;
+      seating.chair(c+x,s*d,heading);
     }
     function plant(x,d){
       post(x,d,.27,.54,.53,metal,true);
@@ -116,6 +115,7 @@ function equipRooms(api){
         prop(9,3.73,1.6,11.53,1.56,1.56);npc(4,0,9.14,.64);station(0,7,'Security • Request emitter');break;
       case 'records':
         for(const x of [-2.72,2.72])for(const d of [6.12,9.32])bank(2,x,d,3.36,2.25);
+        controls.mount('badge',c-2.75,1.46,s*5.7,.49,a,()=>flags.badge||flags.pass);
         bank(2,0,11.39,5.22);desk(0,9,1.65);station(0,8.25,'Search dispatch files');break;
       case 'desk':
         bank(3,0,11.42,5,3,.42);
@@ -159,7 +159,7 @@ function equipRooms(api){
         bank(10,.45,10.6,6.36,3.35);
         for(const x of [-3.34,3.34])for(const d of [5.65,8.12])cabinet(x,d);
         box(0,1.4,9.94,.84,1.34,.51,iron,true);
-        prop(2,0,1.4,9.66,1.04,1.45);station(0,9.49,'Restore UPS');break;
+        controls.mount('motor',c,1.43,s*9.65,.99,a,()=>flags.power);station(0,9.49,'Restore UPS');break;
       case 'pump':{
         for(const x of [-2.94,2.94]){
           post(x,10.94,1.87,3.74,.36,red,true);
@@ -178,6 +178,9 @@ function equipRooms(api){
           const bar=new T.Mesh(own(new T.BoxGeometry(.66,.044,.052)),red);bar.rotation.z=j*Math.PI/3;wheel.add(bar);
         }
         moving.push(dt=>{if(flags.pump)wheel.rotation.z=Math.min(4.6,wheel.rotation.z+dt*3)});
+        box(1.81,1.78,10.44,.6,.78,.24,iron);
+        post(1.81,10.44,2.74,1.25,.052,zinc);
+        controls.mount('motor',c+1.81,1.78,s*10.3,.74,a,()=>flags.pump);
         station(0,10.07,'Turn drainage valve');break;
       }
       case 'parts':
@@ -190,7 +193,7 @@ function equipRooms(api){
           box(x,1.78,10.1,2.8,3.56,1.55,zinc,true);
           panel('fan',c+x,2.17,s*9.28,2.56,a);
           part(c+x,3.22,s*6.88,1.48,5.14,.98,metal,false,tube,Math.PI/2);
-          prop(2,x,.73,9.25,.7,.94);
+          controls.mount('fan',c+x,.65,s*9.24,.65,a,()=>flags.power);
         }
         station(0,9.15,'Check blower housing');break;
       case 'shelter':
@@ -215,6 +218,7 @@ function equipRooms(api){
         post(0,7,.49,.98,1.84,dark,true);post(0,7,1,.1,1.95,safety);
         post(0,7,1.34,.61,.87,metal);post(0,7,1.63,.12,.94,neon);
         for(const x of [-3.28,3.28])cabinet(x,6);
+        controls.mount('fingerprint',c,.57,s*6.06,.5,a,()=>flags.science);
         station(0,5.96,'Inspect prototype');break;
       case 'scope':
         for(const x of [-2.27,2.27]){
@@ -235,6 +239,7 @@ function equipRooms(api){
       case 'signal':
         for(const x of [-3,3])for(const d of [5.43,7.93,10.43])bank(11,x,d,2.71,3.44,1.22);
         bank(11,0,11.36,3.12,3.5);desk(0,9.41,1.81,metal);screen(0,1.38,9.4);
+        controls.mount('badge',c+2.45,1.55,s*4.78,.47,a,()=>flags.signal);
         station(0,8.68,'Reconnect communications');break;
     }
     const light=new T.PointLight(b?0xffbe7c:lab?0xaadfff:0xffdda4,office?34:22,9);

@@ -188,7 +188,7 @@ const shift=(()=>{
     dialog('Checkpoints • '+checkpointDB.name,'Saved on this device. Loading replaces this player’s autosave.',choices);
   }
   function note(text){feedback=text;until=clock+3}
-  function close(){modal.classList.remove('inTransit');cityHost.classList.remove('shiftDialog');modal.hidden=true;modal.replaceChildren();resetDriveInput()}
+  function close(){modal.classList.remove('inTransit','liftPanel');cityHost.classList.remove('shiftDialog');modal.hidden=true;modal.replaceChildren();resetDriveInput()}
   function dialog(title,line,choices=[],lock=false){
     close();cityHost.classList.add('shiftDialog');prompt.hidden=true;modal.hidden=false;
     const h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=line;modal.append(h,p);
@@ -210,6 +210,13 @@ const shift=(()=>{
     resetDriveInput();
     pos().set(x,0,z);city.yaw=yaw;city.pitch=0;mgeResetGait();updateCityCamera();sync();
   }
+  function liftPower(){
+    const {phase,priority}=cascade.snapshot();
+    return !!state.flags.power||phase==='shift'||priority==='relay';
+  }
+  function permitted(id){
+    return state.flags.pass||id==='A'||(id==='G'&&(state.flags.badge||state.floor!=='A'));
+  }
   async function slide(lift,open,ticket){
     sound('freight_elevator_door');
     const start=performance.now();
@@ -220,10 +227,11 @@ const shift=(()=>{
       await new Promise(requestAnimationFrame);
     }
   }
-  async function callLift(lift){
+  async function callLift(lift,open=true){
+    lift.panel.render(state.floor,open?'door_open':'door_close');
     const ticket=generation;
     busy=true;resetDriveInput();prompt.hidden=true;
-    try{await slide(lift,true,ticket)}
+    try{if(open!==lift.open)await slide(lift,open,ticket);else sound("terminal_power_on");if(generation===ticket)lift.panel.render()}
     finally{if(ticket===generation)busy=false}
   }
   async function travel(id,core,restore=null){
@@ -235,19 +243,22 @@ const shift=(()=>{
     if(['return','done'].includes(restore?.story?.phase??cascade.snapshot().phase))target.flags.breach=true;
     const name=id==='R03'?'R03 • Rural outskirts':id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     const source=zone?.lifts[core];
-    const car=source?.open&&source.depth(pos())>.65?source:null;
+    const car=source&&source.depth(pos())>.65?source:null;
     if(car){
-      await slide(car,false,ticket);
+      car.panel.render(id,'door_close');
+      if(car.open)await slide(car,false,ticket);
       if(ticket!==generation)return;
     }
-    modal.classList.toggle('cabin',core!=='door'&&!car);
-    dialog(core==='country'?'County Road':core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift',(core==='country'?'Traveling to ':'Doors closed   /   Preparing ')+name,[],true);
+    modal.classList.toggle('cabin',core!=='door'&&core!=='stairs'&&!car);
+    if(core==='stairs')dialog('Stairs',wingKit.titles[state.floor]+'   →   '+name,[],true);
+    else dialog(core==='country'?'County Road':core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift',(core==='country'?'Traveling to ':'Doors closed   /   Preparing ')+name,[],true);
     if(car){
       modal.classList.add('inTransit');
       modal.firstChild.textContent=core==='P'?'Passenger lift':'Freight lift';
       modal.lastChild.textContent=wingKit.titles[state.floor]+'   →   '+wingKit.titles[id];
     }
-    cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':core==='door'?'terminal_power_on':'service_elevator_start');
+    if(core==='stairs')sound('steel_step_01',.13);
+    else {cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':core==='door'?'terminal_power_on':'service_elevator_start')}
     let next,timer;
     try{
       if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{},target.flags);
@@ -268,6 +279,11 @@ const shift=(()=>{
         await slide(zone.lifts[core],true,ticket);
         if(ticket!==generation)return;
       }
+      else if(core==='stairs'){
+        const landing=zone.sites.find(site=>site.key==='stairs');
+        enter(landing.x,landing.z-1.14,Math.PI);
+        sound('steel_step_02',.13);
+      }
       else if(id==='WC')enter(0,1.9,Math.PI);
       else if(id==='A')enter(...(core==='wash'?[6,9,Math.PI]:core==='P'?[-11,9,Math.PI]:[0,8.7,Math.PI]));
       else if(id==='R02'){state.flags.island=0;enter(185,400,Math.atan2(305,-125))}
@@ -284,7 +300,7 @@ const shift=(()=>{
       close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01'||id==='R02')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
       return true;
     }catch(error){
-      if(car&&ticket===generation&&zone?.lifts[core]===car){car.set(1);car.open=true}
+      if(car&&ticket===generation&&zone?.lifts[core]===car){car.set(1);car.open=true;car.panel.render()}
       next?.dispose();console.error(error);
       if(ticket===generation)dialog('Doors reopened','Unable to load '+name+'. Your previous floor is still available.');
     }finally{clearTimeout(timer);if(ticket===generation){busy=false;modal.classList.remove('cabin')}}
@@ -326,7 +342,7 @@ const shift=(()=>{
   function nearest(){
     if(zone?.bay?.afloat)return zone.bay.near();
     const lift=zone&&(zone.lifts.P?.near(pos())?zone.lifts.P:zone.lifts.F?.near(pos())?zone.lifts.F:null);
-    if(lift)return {key:lift.key,name:!lift.open?(lift.key==='P'?'Call passenger lift':'Call freight lift'):lift.depth(pos())>.65?'Select floor':'Walk into lift'};
+    if(lift)return {key:lift.key,name:lift.depth(pos())>.65?'Select floor':!lift.open?(lift.key==='P'?'Call passenger lift':'Call freight lift'):'Walk into lift'};
     for(const door of stalls()){
       if(Math.abs(pos().x-door.x)<.78&&Math.abs(pos().z-door.z)<1.48)
         return {door,name:door.open?'Close stall door':'Open stall door'};
@@ -357,7 +373,7 @@ const shift=(()=>{
     if(state.floor==='R03')return ruralGuide(zone,f,pos());
     if(state.floor==='R01')return portObjective(zone,f,pos()).text;
     if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
-    if(state.floor==='B'&&f.escort)return 'Escort mechanic to east passenger lift';
+    if(state.floor==='B'&&f.escort)return liftPower()?'Escort mechanic to east passenger lift':'Restore the UPS for evacuation';
     if(!f.pass)return '01  /  Ask reception for access';
     if(!f.pump&&!f.bypass)return 'B1  /  Clear pump fault';
     if(!f.power)return 'B1  /  Find regulator and restart UPS';
@@ -384,7 +400,7 @@ const shift=(()=>{
       dialog('Production crew',hurt?'That hurt. Can you help me?':'Need anything for your shift?',choices);return true;
     }
     const say=line=>dialog(name,line);
-    const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;save();say(line)};
+    const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;zone?.controls.update();save();note(line)};
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
     if(zone?.bay){bayUse({k,f,state,zone,dialog,say,offer,speak,enter,save,travel,sound});return true}
     if(lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}))return true;
@@ -440,13 +456,41 @@ const shift=(()=>{
       else if(f.delivered)mark('pilot',f.signal?'We received your network signal. Relief cargo secured. Speak to me again to board.':'Cargo secured. Speak to me again to board the harbor launch.');
       else say('Dispatch needs the relief cargo first. Check in with the supervisor at Gate 01.');
     }else if(k==='wing'||k==='back'){travel('A','door');return true}
+    else if(k==='stairs'){
+      const order=['B','A','G','L'],i=order.indexOf(state.floor);
+      const choices=[1,-1].filter(step=>order[i+step]).map(step=>{
+        const id=order[i+step];
+        return [(step>0?'Up   ·   ':'Down   ·   ')+wingKit.titles[id],()=>{
+          if(permitted(id))travel(id,'stairs');
+          else say(id==='G'?'Collect your badge at reception.':'Service access requires a pass.');
+        }];
+      });
+      dialog('Stairwell',wingKit.titles[state.floor],choices);
+    }
     else if(k==='F'||k==='P'){
       const car=zone.lifts[k];
-      if(car){
-        if(!car.open){callLift(car);return true}
-        if(car.depth(pos())<=.65){note('Step inside the lift');return true}
+      if(!liftPower()&&car.depth(pos())<=.65){
+        sound('warning_alert',.17);
+        say('Lift power offline. Use the marked stairwell on this floor.');
+        return true;
       }
-      dialog(name,!f.breach||f.emitter?'Choose destination':'Intruders reported upstairs and below. You are unarmed. Visit Security beside Reception on 01 for an emitter, or avoid contact.',Object.entries(wingKit.titles).filter(([id])=>id!==state.floor&&(id!=='A'||k==='P')).map(([id,title])=>[title,()=>f.pass||id==='A'||(id==='G'&&(f.badge||state.floor!=='A'))?travel(id,k):say('Register in the lobby for Administration. Service access requires a pass.')]));
+      if(car.depth(pos())<=.65){
+        if(!car.open)callLift(car);else note('Step inside the lift');
+        return true;
+      }
+      sound('terminal_power_on',.19);
+      dialog(name,'',[],true);
+      showLiftControls(modal,car,state.floor,wingKit.titles,id=>{
+        close();
+        if(!liftPower()){say('Lift offline. Open the doors and use the stairs.');return}
+        if(permitted(id)){
+          sound('discovery_confirmed',.18);travel(id,k);
+        }else{
+          sound('warning_alert',.2);
+          say(id==='G'?'Collect your badge at reception.':'Service access requires a pass.');
+        }
+      },open=>{close();callLift(car,open)},close);
+      return true;
     }else if(k==='host'){
       speak('Mara',f.pass?'Welcome back. How are things downstairs?':'Check in with security next door before you head downstairs.');
       if(f.pass)say(f.safe?'Everyone from my desk is accounted for.':'A mechanic is still down in emergency stores.');
@@ -646,13 +690,18 @@ const shift=(()=>{
           }else if(clock>=until)note('Intruder  /  Move behind cover');
         }else e.next=0;
       }
+      if(zone.lifts.P){
+        const powered=liftPower();
+        zone.lifts.P.panel.power(powered);zone.lifts.F?.panel.power(powered);
+      }
+      zone.controls.update();
       for(const animate of zone.moving)animate(dt);
       for(const m of zone.people){
         const route=m.userData.route,talking=route&&route.key===site?.key;
         let walking=m===enemy&&moving||m.userData.evacuating;
         if(route?.key==='shelter'&&state.flags.escort){
           walking=crewStep(zone,m,pos(),3.3,dt,clock,clear,1.36);
-          if(distance(m.position,{x:15.4,z:0})<3.7&&distance({x:15.4,z:0})<3){
+          if(liftPower()&&distance(m.position,{x:15.4,z:0})<3.7&&distance({x:15.4,z:0})<3){
             state.flags.escort=false;state.flags.evacuated=true;
             state.med++;sound('freight_elevator_door');speak('Mechanic','Thanks. I can get upstairs from here.');save();
           }

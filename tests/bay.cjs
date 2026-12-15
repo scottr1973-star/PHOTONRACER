@@ -5,7 +5,7 @@ const city={walkPos:new T.Vector3(),yaw:0};
 const world={THREE:T,vehicleReflectionTarget:{texture:null},document:{createElement:()=>({getContext:()=>ctx})},camera:{position:new T.Vector3()},city,console};
 T.TextureLoader.prototype.loadAsync=async path=>{assets.add(path);return new T.Texture()};
 const index=fs.readFileSync('index.html','utf8');
-const source=['fixtures','quay','port','wa01-r02','bay','bay-jobs','wing','lines','soundscape','crew'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
+const source=['fixtures','quay','port','wa01-r02','bay','bay-jobs','controls','wing','lines','soundscape','crew'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
 const collision=index.slice(index.indexOf('function segmentHitsObstacle('),index.indexOf('function sweptHitsObstacle('));
 const {wingKit,shiftAudio,shiftLines,bayPlan,crewStep}=vm.runInNewContext(source+'\n'+collision+'\n({wingKit,shiftAudio,shiftLines,bayPlan,crewStep})',world);
 (async()=>{

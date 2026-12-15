@@ -34,7 +34,7 @@ function harborLaunch(T,scene,own,asset,glow){
   scene.add(boat);return boat;
 }
 // Waterfront pilot. Yard coordinates and moving props belong to this scene only.
-function buildQuay({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids}){
+function buildQuay({controls,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,trim,black,white,tube,face,label,site,actor,flags,solids}){
   scene.background=new T.Color(0xf5cda5);scene.fog=new T.FogExp2(0xf6c199,.013);
   const sun=new T.DirectionalLight(0xffc783,2.1);sun.position.set(-25,14,-18);scene.add(sun);
   const asphalt=surface(0xcac5ba,photo('floors/asphalt_weathered',11,8));
@@ -135,7 +135,8 @@ function buildQuay({panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,t
   site('pilot','Talk to pilot',12,-18);
   site('dispatchBox','Recover freight seal',-14,11.7);
   part(-14,.75,12.65,2,1.5,1.54,yellow,true);
-  label('04  /  Priority',-14,1,11.84,1.8,Math.PI);
+  label('04  /  Priority',-14,1.3,11.84,1.8,Math.PI);
+  controls.mount('badge',-14,.78,11.83,.67,Math.PI,()=>flags.seal);
   // Eight bearings from the original forklift archive share one texture.
   const mat=surface(0xffffff,asset('images/06_props/interiors/yard-forklift.png'));mat.alphaTest=.45;
   const geo=own(new T.PlaneGeometry(5.2,5.2)),vehicle=new T.Mesh(geo,mat);

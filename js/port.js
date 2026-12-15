@@ -1,5 +1,5 @@
 // WA-01. Compile the district directly from the supplied region data.
-function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad}){
+function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad}){
   const rural=id==='R03',bay=id==='R02',plan=rural?ruralPlan:bay?bayPlan:portPlan, amber=glow(0xffbd54),ice=glow(0x7aeaff);
   const hazard=surface(0xffaf3b,photo('machinery/crane_safety_yellow_chipped_v05b04'),.17);
   const concrete=surface(0xb7b4b0,photo('walls/concrete_slab_panels',3,1));
@@ -188,6 +188,30 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
     }
     if(n===1)panel('firstAid',back+.75*side,3.08,z-2.7,.54,yaw);
   }
+  // Both broad faces of a cabinet share the appropriate photographic bay.
+  // Batch by atlas cell and orientation so identical furniture stays instanced.
+  const fronts=new Map();
+  function furnishingFront(kind,u,v,w,d,h){
+    if(!fronts.has(kind)){
+      const rack=kind==='equipment cabinet',files=kind==='filing cabinet';
+      const map=rack?asset('images/06_props/interiors/plant-kit.png'):asset('images/06_props/interiors/facility-bays.png');
+      const mat=surface(0xffffff,map,.18);mat.alphaTest=.46;
+      const col=rack?4:3,index=rack?8:files?2:3;
+      const planes=[];
+      for(let j=0;j<4;j++){
+        const g=own(new T.PlaneGeometry()),uv=g.attributes.uv;
+        for(let k=0;k<4;k++)uv.setXY(k,(index%col+(k%2?.984:.016))/col,1-(Math.floor(index/col)+(k<2?.016:.984))/4);
+        planes.push(g.rotateY(j*Math.PI/2));
+      }
+      fronts.set(kind,{mat,planes});
+    }
+    const {mat,planes}=fronts.get(kind);
+    const side=d>w;
+    for(const s of [-1,1]){
+      part(u+(side?s*(w/2+.008):0),h*.5,v+(side?0:s*(d/2+.008)),
+        side?1:w,h,side?d:1,mat,false,planes[(side?1:0)+(s<0?2:0)]);
+    }
+  }
   function furnish(p){
     const [x,z,X,Z]=p.bounds,w=X-x,d=Z-z,u=(X+x)/2,v=(Z+z)/2,h=p.height_m;
     if(p.name==='parking bay'){ground(u,v,w,d,street,.049);return}
@@ -203,6 +227,7 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
         const vertical=w<d;
         panel(art,u+(vertical?s*w*.5:0),.054,v+(vertical?0:s*d*.5),width,vertical?s*Math.PI/2:s>0?0:Math.PI);
       }
+      if(p.name==='desk or counter')keyboard(u,.05+height,v,w<d?Math.PI/2:0);
       return;
     }
     if(shelf||/table|desk|bench|counter/.test(p.name)){
@@ -212,11 +237,12 @@ function buildPort({id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dar
         part(u,k*h/n-.05,v,w,.1,d,shelf?metal:timber);
         if(k<n)part(u,(k+.42)*h/n,v,.83*w,h/n*.72,d*.8,containers[k]);
       }
-      if(!shelf)part(u,h+.15,v,.5,.3,.35,dark);
+      if(p.name==='work table')keyboard(u,h,v,w<d?Math.PI/2:0);
     }else{
       const soft=/seating|cot|bed/.test(p.name);
       part(u,h*.5,v,w,h,d,soft?containers[1]:/crate/.test(p.name)?timber:metal);
-      part(u,h*.88,v,w+.02,.08,d+.02,soft?white:dark);
+      if(/cabinet/.test(p.name))furnishingFront(p.name,u,v,w,d,h);
+      else part(u,h*.88,v,w+.02,.08,d+.02,soft?white:dark);
     }
   }
   for(const [index,b] of plan.buildings.entries()){
