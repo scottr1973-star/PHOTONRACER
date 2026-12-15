@@ -14,7 +14,8 @@ const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural
 const kit=vm.runInNewContext(source+'\nwingKit',world);
 (async()=>{
   for(const id of ['A','breach','WC','G','L','B','W']){
-    const zone=kit.build(id==='breach'?'A':id,{side:1},{breach:id==='breach'});
+    const flags={breach:id==='breach'};
+    const zone=kit.build(id==='breach'?'A':id,{side:1},flags);
     await zone.ready;
     if(['A','breach','G','L','B'].includes(id)){
       const landing=zone.sites.find(site=>site.key==='stairs');
@@ -37,6 +38,17 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
         assert.equal(path.some(Boolean),t!==1,id+' '+lift.key+' door collision');
       }
       }
+    }
+    if(id==='L'){
+      const unit=zone.scene.getObjectByName('Research / recoverable prototype');
+      assert(unit.visible);
+      const {geometry,material}=unit.children[0];
+      assert(Array.from(geometry.attributes.uv.array).every(n=>Number.isFinite(n)&&n>=0&&n<=1));
+      const off=material.emissiveIntensity;
+      flags.power=true;zone.moving.forEach(fn=>fn(.016));
+      assert(material.emissiveIntensity>off);
+      flags.sample=true;zone.moving.forEach(fn=>fn(.016));
+      assert(!unit.visible);
     }
     const missing=new Set(zone.sites.map(s=>s.key));
     const queue=[[0,0]],seen=new Set(['0,0']);

@@ -43,7 +43,7 @@ function equipRooms(api){
       box(x,.64,d+.15,w-.28,.38,.07,metal);
     };
     function chair(x,d,side){
-      const heading=['cad','archive','desk'].includes(key)?Math.PI:-side*Math.PI/2;
+      const heading=['cad','archive','desk'].includes(key)?0:-side*Math.PI/2;
       seating.chair(c+x,s*d,heading);
     }
     function plant(x,d){
@@ -120,8 +120,9 @@ function equipRooms(api){
       case 'desk':
         bank(3,0,11.42,5,3,.42);
         for(const x of [-2.45,2.45])for(const d of [6.2,9.15]){
-          desk(x,d,3);screen(x,1.4,d,4);chair(x,d+1,Math.sign(x));
-          box(x,.76,d-.58,2.98,1.48,.055,trim);
+          desk(x,d,3);screen(x,1.4,d,4);chair(x,d-.99,Math.sign(x));
+          box(x,.72,d+.58,2.98,1.4,.055,trim);
+          box(x,1.44,d+.58,2.99,.036,.07,metal);
         }
         plant(0,10.61);station(-2.45,5.5,'Read work orders');break;
       case 'meeting':
@@ -222,13 +223,50 @@ function equipRooms(api){
           }
         }
         npc(2,0,8.62,.88);station(0,8.4,'Talk to Dr. Lin');break;
-      case 'sample':
+      case 'sample':{
         bank(7,0,10.68,7.27,3.78,1.42);
-        post(0,7,.49,.98,1.84,dark,true);post(0,7,1,.1,1.95,safety);
-        post(0,7,1.34,.61,.87,metal);post(0,7,1.63,.12,.94,neon);
+        const vents=surface(0xb1bec5,asset('images/01_materials/industrial_vent_panel.png',9,1),.33);
+        post(0,7,.48,.82,1.68,vents,true);
+        for(const y of [.085,.86,.96])post(0,7,y,.078,1.8,y===.86?safety:iron);
+        post(0,7,.914,.047,1.76,metal);
+        post(0,7,1.007,.034,1.52,zinc);
+        post(0,7,1.04,.05,.93,black);
+        for(let j=0;j<12;j++){
+          const r=j*Math.PI/6;
+          post(.665*Math.cos(r),7+.665*Math.sin(r),1.032,.026,.047,iron);
+        }
+        // The portable unit's section radii follow the shoulders of its
+        // 162 x 208 source. Reproject the same photo around a solid body.
+        const profile=[[0,206],[77,204],[77,198],[72,195],[72,151],[58,144],[57,133],
+          [57,118],[46,111],[46,64],[57,59],[62,54],[62,39],[56,34],[56,22],[38,15],[36,5],[0,3]];
+        const body=own(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r*.0043,(206-y)*.0043)),40));
+        const uv=body.attributes.uv;
+        for(let i=0;i<uv.count;i++){
+          const [radius,row]=profile[i%profile.length];
+          const arc=Math.asin(Math.sin(uv.getX(i)*Math.PI*2))*2/Math.PI;
+          uv.setXY(i,(81+arc*radius*.94)/162,1-row/208);
+        }
+        const map=asset('images/06_props/power_and_ventilation/v04_portable_reactor.png');
+        const finish=surface(0xffffff,map,.3);
+        finish.emissiveMap=map;finish.emissive.setHex(0x54c9db);finish.roughness=.31;
+        const unit=new T.Group();unit.name="Research / recoverable prototype";unit.position.set(c,1.064,s*7);scene.add(unit);
+        unit.add(new T.Mesh(body,finish));
+        for(let j=0;j<4;j++){
+          const r=Math.PI/4+j*Math.PI/2;
+          const rod=new T.Mesh(tube,metal);rod.scale.set(.034,.39,.034);
+          rod.position.set(.232*Math.cos(r),.49,.232*Math.sin(r));unit.add(rod);
+        }
+        const update=()=>{
+          unit.visible=!flags.sample;
+          finish.emissiveIntensity=flags.power?.68:.08;
+          finish.color.setScalar(flags.power?1:.41);
+        };
+        update();moving.push(update);
         for(const x of [-3.28,3.28])cabinet(x,6);
-        controls.mount('fingerprint',c,.57,s*6.06,.5,a,()=>flags.science);
+        box(0,.53,6.145,.35,.59,.115,metal);
+        controls.mount('fingerprint',c,.53,s*6.075,.57,a,()=>flags.science);
         station(0,5.96,'Inspect prototype');break;
+      }
       case 'scope':
         for(const x of [-2.27,2.27]){
           bank(8,x,11,4.28,3.14);
@@ -240,10 +278,10 @@ function equipRooms(api){
         pic(4,0,2.03,11.64,7.22,3.53,[.01,.01,.99,.71]);
         desk(-1.54,7.63,5.47,pale);desk(1.91,8.83,1.49,pale,3.84);
         for(const x of [-3,-1.6,-.2])screen(x,1.44,7.63,4,1.33);
-        chair(-1.64,8.7,1);station(-1.58,6.94,'Access CAD history');break;
+        chair(-1.64,6.62,1);station(-1.58,6.94,'Access CAD history');break;
       case 'archive':
         bank(2,-2.4,11.42,4.33);bank(3,2.19,11.42,4.55);
-        desk(1.56,8.6,3.77);screen(2.51,1.45,8.58,4);chair(1.41,9.75,-1);
+        desk(1.56,8.6,3.77);screen(2.51,1.45,8.58,4);chair(1.41,7.6,-1);
         plant(-3.48,6.39);npc(2,-1.9,7.63,.98);station(1.51,7.9,'Search research notes');break;
       case 'signal':
         for(const x of [-3,3])for(const d of [5.43,7.93,10.43])bank(11,x,d,2.71,3.44,1.22);

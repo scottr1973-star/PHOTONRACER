@@ -14,7 +14,7 @@ Run `python tools/asset_catalog.py --csv assets-local.csv` before adding fixture
 | Area | Source and changes | Remaining review |
 |---|---|---|
 | Lobby and lifts | Interactive Controls batches 02 and 03, supplied lift door frames, facility atlas stair signs and service doors. Panel faces, floor lamps, badge and door controls follow the current shift. | Passenger and freight overlays passed 844 × 390 in Edge. Freight also passed 1366 × 768. Verify on a physical phone. Stairs use landing transitions. |
-| Administration and labs | Multi-angle executive chair, workstation input texture, credential and fingerprint readers. | Inspect monitor backs, prototype pedestal and remaining sample containers. |
+| Administration and labs | Multi-angle executive chair, workstation input texture, credential and fingerprint readers. The portable reactor photograph wraps the recoverable sample, with a vented pedestal. | Inspect monitor backs and remaining sample containers. |
 | Plant services | Batch 01 motor controller and Batch 02 blower controls tied to drainage and backup power. | Boiler ends, pipe joints and emergency bunks need close inspection. |
 | Quay and regions | Badge reader on the freight seal, facility bays and plant kit on regional cabinets, shared input texture on work surfaces. | Inspect the different regional furniture bounds, especially beds and cargo stacks. |
 | Production, washrooms, vehicles and arena | Q1 relay uses Batch 01 on both sides. Field kit and Q2 entrance reuse the facility sheets. Existing washstation, mirror, vehicle and HUD art retained. | Full visual sign-off remains open. |
