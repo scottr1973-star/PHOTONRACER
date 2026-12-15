@@ -79,19 +79,22 @@ function equipRooms(api){
       const map=asset('images/04_signage/moonskai_labs/'+(id==='G'&&i<2?'directional_signage/':'building_identification/')+sign+'_clean.png');
       face(c+3.05,2.03,s*2.83,2.53,.54,glow(0xffffff,map),a);
     }
-    // Intersecting service lines and junctions at the ceiling and back wall.
-    if(b){
+    // Keep the blower gallery clear of the standard service rack.
+    if(b&&key!=='fan'){
       for(let j=0;j<5;j++){
         const x=-4+j*.21;
-        post(x,11.42,2.02,3.96,.084,j===1?red:zinc);
-        part(c+x,3.68,s*7.5,.085,8,.085,j===1?red:zinc,false,tube,Math.PI/2);
+        post(x,11.42,2,4,.084,j===1?red:zinc);
+        part(c+x,3.68,s*7.5,.085,9,.085,j===1?red:zinc,false,tube,Math.PI/2);
       }
-      for(const d of [4,7,10])box(-3.6,3.56,d,1.42,.09,.11,iron);
-      for(const y of [.44,2.75,3.36])run(0,y,11.27,9.8,.115,zinc);
+      for(const d of [4,7,10]){
+        box(-3.6,3.59,d,1.42,.09,.11,iron);
+        for(const x of [-4.23,-2.97])post(x,d,3.79,.42,.045,zinc);
+      }
+      for(const y of [.44,2.75,3.36])run(0,y,11.27,10,.115,zinc);
       prop(3,-3.65,1.93,11.16,1.2,1.74);
       for(const side of [-1,1]){
         box(side*4.63,1.61,7.55,.16,3.22,.16,iron);
-        for(const y of [1,1.22])part(c+side*4.53,y,s*7.47,.095,8.4,.095,red,false,tube,Math.PI/2);
+        for(const y of [1,1.22])part(c+side*4.53,y,s*7.5,.095,9,.095,red,false,tube,Math.PI/2);
       }
     }
     if(office)office.accents(c,s,i);
@@ -224,7 +227,12 @@ function equipRooms(api){
         for(const x of [-2.9,0,2.9]){
           box(x,1.78,10.1,2.8,3.56,1.55,zinc,true);
           panel('fan',c+x,2.17,s*9.28,2.56,a);
-          part(c+x,3.22,s*6.88,1.48,5.14,.98,metal,false,tube,Math.PI/2);
+          // Discharge through rear wall, clear of the intake.
+          for(const [d,diameter,len,mat] of [[11.44,1.82,1.2,metal],[10.93,2.03,.14,iron],[11.82,2.12,.16,zinc]]){
+            part(c+x,2.17,s*d,diameter,len,diameter,mat,false,tube,Math.PI/2);
+          }
+          box(x,.13,10.09,2.88,.26,1.73,iron);
+          for(const side of [-1,1])box(x+side*1.34,1.86,9.31,.074,3.34,.09,iron);
           controls.mount('fan',c+x,.65,s*9.24,.65,a,()=>flags.power);
         }
         station(0,9.15,'Check blower housing');break;

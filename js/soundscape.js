@@ -60,7 +60,8 @@ const shiftAudio=(()=>{
     const delta=Math.hypot(p.x-prev.x,p.z-prev.z);prev.x=p.x;prev.z=p.z;
     if(!afloat&&delta<2.2){
       walk+=delta;
-      const stride=(typeof mgeGait==='undefined'?0:mgeGait.run)*.94+3.46;
+      // Two contacts per stride, matching the player pose cadence.
+      const stride=2.8+(typeof mgeGait==='undefined'?0:mgeGait.run)*.7;
       if(walk>=stride){
         walk%=stride;
         const kind=bay?(p.z>235&&p.z<580?'wood_dock':'gravel'):(id==='B'||id==='ST')?'steel':id==='W'||id==='R01'?'wet_concrete':'concrete';

@@ -81,8 +81,9 @@ const wingKit=(()=>{
       const left=stepPose(phase,stride,run),right=stepPose(phase+.5,stride,run);
       const sin=Math.sin(yaw),cos=Math.cos(yaw);
       const lateral=dx*cos-dz*sin,depth=dx*sin+dz*cos;
-      const sway=-.017*Math.sin(phase*2*Math.PI)*weight;
-      const rise=.034*weight*Math.sin(phase*2*Math.PI)**2;
+      // Load the support hip through mid-stance. Limit lateral motion at speed.
+      const sway=-(.022-.009*run)*Math.sin((phase-.025)*2*Math.PI)*weight;
+      const rise=(.023+.012*run)*weight*Math.sin((phase-.026)*2*Math.PI)**2;
       const breath=Math.sin(time*(2.2+stress*2)+col)*(.003+.006*stress);
       const flinch=m.userData.flinch||0,injured=m.userData.injured?1:0;
       const duck=stress*(.036+.004*Math.sin(time*2.4+col))+.145*injured+.09*flinch;
@@ -100,14 +101,23 @@ const wingKit=(()=>{
           lock.x=ax;lock.z=az;
         }
         lock.down=active&&contact;
-        leg.correctX=(lock.x-ax)*cos-(lock.z-az)*sin;
-        leg.correctZ=(lock.x-ax)*sin+(lock.z-az)*cos;
+        // Release the accumulated stance correction gradually through toe-off.
+        // A turn or change in stride must not snap the airborne foot sideways.
+        if(lock.down){
+          lock.cx=lock.x-ax;lock.cz=lock.z-az;
+        }else{
+          const fade=Math.exp(-dt*(active?22:16));
+          lock.cx=(lock.cx||0)*fade;lock.cz=(lock.cz||0)*fade;
+        }
+        leg.correctX=lock.cx*cos-lock.cz*sin;
+        leg.correctZ=lock.cx*sin+lock.cz*cos;
         const gesture=attention*(.5+.5*Math.sin(time*4+side))*(side>0?1:.34);
         const brace=stress*(side>0?.53:.31)+injured*.27;
-        const swing=side*Math.cos((phase-.04)*Math.PI*2)*weight*(.34+.10*run);
+        const swing=side*Math.cos((phase-.018)*Math.PI*2)*weight*(.29+.13*run);
         leg.armX=.31*lateral*Math.sin(swing);
         const shoulder=swing*depth+brace*.26+gesture*.14;
-        const forearm=shoulder+.18*weight+gesture*.38+brace*.54;
+        const forearm=shoulder+(.2+.27*run)*weight+gesture*.38+brace*.54
+          +side*.055*weight*Math.sin(phase*Math.PI*2);
         leg.elbowZ=.31*Math.sin(shoulder);
         leg.elbowY=.31*(1-Math.cos(shoulder));
         leg.wristZ=.29*Math.sin(forearm);

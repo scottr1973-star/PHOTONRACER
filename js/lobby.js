@@ -77,6 +77,9 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
   const slats=asset('images/01_materials/office-surfaces.png',.489,.489);
   slats.offset.set(.505,.005);
   const rib=surface(0xbe916a,slats);
+  const fasciaMap=asset('images/06_props/interiors/shift-props.png',.319,.143);
+  fasciaMap.offset.set(.341,.726);
+  const fascia=surface(0xffffff,fasciaMap);
   const glass=glow(0xb2cfd6,asset('images/02_facades/storefronts/v03_glass_lobby.png'));
   const emblem=glow(0xffffff,asset('images/07_decals/moonskai_labs/corporate_emblems/official_emblem_octagonal_alpha.png'));
   emblem.alphaTest=.45;
@@ -120,7 +123,7 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
     part(x,.14,deskZ-.55,4,.045,.06,gold);
     for(const edge of [-1,1]){
       const workstation=x+edge*1.01;
-      panel('reception',workstation,.01,deskZ-.59,2.02,pi);
+      face(workstation,.51,deskZ-.53,2.02,.96,fascia,pi);
       keyboard(workstation,1.069,deskZ+.27);
       part(workstation,1.21,deskZ-.11,.08,.29,.08,dark);
       part(workstation,1.34,deskZ-.11,.6,.36,.057,black);

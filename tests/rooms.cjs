@@ -40,6 +40,19 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
       }
     }
     if(id==='B'){
+      // Intake clearance is measured on actual instanced duct geometry.
+      let discharges=0;
+      for(const m of zone.scene.children)if(m.isInstancedMesh&&m.geometry.type==='CylinderGeometry'){
+        for(let i=0;i<m.count;i++){
+          const matrix=new T.Matrix4();m.getMatrixAt(i,matrix);
+          const p=new T.Vector3().setFromMatrixPosition(matrix);
+          const dim=new T.Vector3().setFromMatrixScale(matrix);
+          if(Math.abs(p.x)>4.15||p.z<3||dim.x<1)continue;
+          assert(p.z-dim.y/2>10.8,'blower intake blocked');
+          if(dim.y>1)discharges++;
+        }
+      }
+      assert.equal(discharges,3);
       const wheel=zone.scene.getObjectByName('Drainage / handwheel');
       assert.equal(wheel.rotation.z,0);
       assert(wheel.children[0].material.map);
@@ -98,6 +111,25 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
     }
     if(id==='ST'){
       assert.equal(zone.sites.length,4);
+      const spans=[],straight=[];
+      for(const m of zone.scene.children)if(m.isInstancedMesh&&m.geometry.name.startsWith('Steam ')){
+        for(let i=0;i<m.count;i++){
+          const matrix=new T.Matrix4();m.getMatrixAt(i,matrix);
+          const p=new T.Vector3().setFromMatrixPosition(matrix);
+          const material=m.material.map.userData.sourcePath;
+          if(m.geometry.name==='Steam straight')straight.push({p,material});
+          else spans.push({p,material,path:m.geometry.parameters.path});
+        }
+      }
+      assert.equal(spans.length,12);assert.equal(straight.length,72);
+      for(const {p,material,path} of spans){
+        assert(path.getPoint(.5).y>=3,'headroom');
+        for(const t of [0,1]){
+          const end=path.getPoint(t).add(p);
+          const dir=path.getTangent(t).multiplyScalar(t?3:-3);
+          assert(straight.some(a=>a.material===material&&a.p.distanceTo(end.clone().add(dir))<.001),'unmatched pipe end');
+        }
+      }
       assert(!seen.has('2,8')&&!seen.has('-8,-2'),'pipe banks block movement');
       assert(seen.has('1,8')&&seen.has('-8,-1'),'walkway clear');
       for(const r of vm.runInNewContext('steamRoutes',world)){
