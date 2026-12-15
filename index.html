@@ -7551,7 +7551,7 @@ function updateCity(dt){
     cityTell('');
   }
   const held=key=>keys.has(key)||[...city.walkPointers.values()].includes(key)||
-    (annex?.bay?.afloat&&(key==='KeyA'&&deck.held('left')||key==='KeyD'&&deck.held('right')||key==='ShiftLeft'&&deck.held('run')));
+    (!!annex?.bay?.afloat&&(key==='KeyA'&&deck.held('left')||key==='KeyD'&&deck.held('right')||key==='ShiftLeft'&&deck.held('run')));
   if(city.walking){
     const gaitX=city.walkPos.x;
     const gaitZ=city.walkPos.z;
