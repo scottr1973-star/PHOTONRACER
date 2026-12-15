@@ -16,6 +16,20 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
   for(const id of ['A','breach','WC','G','L','B','W']){
     const zone=kit.build(id==='breach'?'A':id,{side:1},{breach:id==='breach'});
     await zone.ready;
+    if(['A','breach','G','L','B'].includes(id)){
+      assert.equal(Object.keys(zone.lifts).length,['A','breach'].includes(id)?1:2);
+      for(const lift of Object.values(zone.lifts)){
+      const blocked=(x,z)=>zone.solids.some(o=>x>=o.minX-.35&&x<=o.maxX+.35&&z>=o.minZ-.35&&z<=o.maxZ+.35);
+      const [x,z,yaw]=lift.exit;
+      assert.equal(blocked(x,z),false);
+      assert(lift.depth({x,z})>.65);
+      for(const t of [0,.6,1,0]){
+        lift.set(t);
+        const path=Array.from({length:34},(_,i)=>blocked(x+Math.sin(yaw)*i/10,z+Math.cos(yaw)*i/10));
+        assert.equal(path.some(Boolean),t!==1,id+' '+lift.key+' door collision');
+      }
+      }
+    }
     const missing=new Set(zone.sites.map(s=>s.key));
     const queue=[[0,0]],seen=new Set(['0,0']);
     for(let head=0;head<queue.length;head++){

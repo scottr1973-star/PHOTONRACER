@@ -1058,6 +1058,8 @@
   #mission:empty{display:none}
   #dialogue{pointer-events:auto;position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(440px,78%);padding:20px;max-height:75%;overflow:auto;background:#071520f7;border:1px solid #557283;border-top:3px solid #61e7ed;box-shadow:0 14px 60px #0009;white-space:pre-line;line-height:1.55}
   #dialogue.cabin:not([hidden]){width:100%;height:100%;max-height:100%;display:grid;place-content:center;text-align:center;background:linear-gradient(90deg,#071420 0 10%,#394753dd 10% 49.8%,#0d1a20 49.8% 50.2%,#394753dd 50.2% 90%,#071420 90%),url('images/01_materials/v05_photoreal/walls/brushed_steel_panel_clean_diffuse_candidate.png') center/cover}
+  #dialogue.inTransit:not([hidden]){top:12%;bottom:auto;transform:translateX(-50%);width:max-content;max-width:86%;border:1px solid #67e8fa;text-align:center;background:#04131eee;color:white}
+  #dialogue.inTransit p{margin:4px 0;color:#96f8ff}
   #dialogue.cabin::after{content:'';height:3px;background:#aefbff;animation:liftbar .85s ease-out}
   @keyframes liftbar{from{transform:scaleX(.02)}to{transform:scaleX(1)}}
   #dialogue strong{color:#9cf9ff;font-size:16px}
@@ -1944,7 +1946,7 @@
   #titleScene:before{content:'';position:absolute;inset:-3%;background:url('images/photon-city-splash.png') center/cover;filter:blur(14px) brightness(.36);z-index:-2}
   #titleScene:after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 85%,#010814c9);z-index:-1}
   #titleScene img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;z-index:-1;pointer-events:none;user-select:none}
-  #launchModes{width:min(92%,1380px);max-width:calc(100% - 2 * max(12px,env(safe-area-inset-left),env(safe-area-inset-right)));display:grid;grid-template-columns:repeat(4,1fr);gap:clamp(5px,1vw,18px);margin-bottom:max(2vh,env(safe-area-inset-bottom))}
+  #launchModes{width:min(92%,1380px);max-width:calc(100% - 2 * max(12px,env(safe-area-inset-left),env(safe-area-inset-right)));display:grid;grid-template-columns:repeat(3,1fr);gap:clamp(5px,1vw,18px);margin-bottom:max(2vh,env(safe-area-inset-bottom))}
   #titleScene button,#backToModes{color:#fff;cursor:pointer;touch-action:manipulation;letter-spacing:.06em;text-transform:uppercase}
   #launchModes button{--glow:#00ecff;--cut:polygon(7% 0,93% 0,100% 50%,93% 100%,7% 100%,0 50%);position:relative;isolation:isolate;min-width:0;height:clamp(36px,9.8vh,78px);background:none;border:none;padding:0 8%;display:flex;align-items:center;justify-content:center;gap:5%;font:italic 900 clamp(11px,min(1.64vw,3.5vh),24px)/1 'Arial Narrow',Arial,sans-serif;text-shadow:0 2px 4px #000;filter:drop-shadow(0 0 3px var(--glow)) drop-shadow(0 3px 4px #000)}
   #launchModes button:nth-child(n+3){--glow:#ff32d5}
@@ -1968,6 +1970,7 @@
     #titleScene img{position:relative;inset:auto;width:112%;height:auto;max-height:55%;object-fit:contain}
     #titleScene:after{background:linear-gradient(#01071480,transparent 24%,transparent 60%,#010714)}
     #launchModes{grid-template-columns:1fr 1fr;gap:14px 6px;margin:0}
+    #launchModes button:first-child{grid-column:1/-1}
     #launchModes button{height:clamp(44px,7vh,72px);font-size:clamp(10px,3.1vw,21px);letter-spacing:.025em}
     #launchModes svg{width:5vw}
     #setupGame{position:static;order:2;min-height:44px}
@@ -7603,7 +7606,7 @@ function resetCity(){
   resetFactoryActors();
   roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
   btnRestart.textContent='Restart Exploration';cityTell('Left stick to drive • Pull back to brake');
-  if(activeMode.story){cascade.reset();shift.reset();if(activeMode.free)citySetWalking(false)}
+  if(activeMode.story){cascade.reset();shift.reset()}
 }
 function updateCity(dt){
   if(!started||paused||activeMode.story&&shift.blocked)return;
@@ -7744,7 +7747,6 @@ const modeRegistry=new Map([
   ['cascade',{title:'Story • Cascade',story:true,worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}],
   ['classic',{title:'Classic Arena',worldId:'classic',drive:'classic',update:updateClassic,radar:drawRadar}],
   ['dynamics',{title:'Dynamics Test Arena',worldId:'classic',layerId:'industrial-test',drive:'hybrid',update:updateClassic,radar:drawRadar}],
-  ['city',{title:'Factory Free Drive',story:true,free:true,worldId:'classic',layerId:'factory',drive:'hybrid',city:true,update:updateCity,radar:drawRadar}]
 ]);
 let activeMode=modeRegistry.get('classic');
 const modeSelect=document.getElementById('modeSelect');
@@ -7754,10 +7756,10 @@ for(const [id,mode] of modeRegistry){
 function syncLaunchDriveInfo(){
   const selected=modeRegistry.get(modeSelect.value),hybrid=selected?.drive==='hybrid';
   const info=document.querySelector('.modeDescription'),controls=document.querySelector('.launchControls');
-  if(info)info.textContent=selected?.city?'FACTORY FREE DRIVE — Drive, park and explore the factory.':hybrid?'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
+  if(info)info.textContent=hybrid?'DYNAMICS TEST ARENA / HYBRID STEERING — Trap the Runner. First to three wins.':'CLASSIC ARENA / CHASE & EVADE — Trap the Runner. First to three wins.';
   if(controls)controls.textContent=selected?.city?'W/S: throttle · A/D: steer · Q/E: snap · F: exit/enter · M: personal map':hybrid?'A/D or arrows: steer · Q/E: snap 90° · SHIFT/BOOST · V: view · T: trail':'A/D or arrows: turn 90° · SHIFT/BOOST · V: view · T: trail';
   btnStart.textContent=selected?.city?'ENTER FACTORY':'START MATCH';
-  if(selected?.story&&!selected.free){
+  if(selected?.story){
     if(info)info.textContent='THE LAST ORDINARY SHIFT  /  Moonskai Labs • Production';
     if(controls)controls.textContent='WASD move · Drag or arrows to look · E interact · M map · F board';
     btnStart.textContent='BEGIN SHIFT';
@@ -7771,7 +7773,6 @@ const setupGame=document.getElementById('setupGame');
 const playerMenu=installPlayers();
 const launchArt={
   cascade:['Cascade','M4 5h16v14H4zM8 2v6m8-6v6M8 13l3 3 5-6'],
-  city:['Free Drive','M2 21h20M4 21V10l5-2v13m0-15 7-3v18m0-10 5 2v8M12 8v2m0 4v2'],
   classic:['Classic Arena','M3 17l5-10 6 10h7M3 21h15M14 4l7 10'],
   dynamics:['Dynamics Test','M3 18a10 10 0 1 1 18 0M12 15l6-7M6 12h1m5-7v2M9 19h6']
 };

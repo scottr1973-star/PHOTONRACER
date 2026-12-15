@@ -1,4 +1,4 @@
-// Profiles are local to this browser. The story and free drive never share a slot.
+// Profiles are local to this browser.
 function installPlayers(){
   const byId=id=>document.getElementById(id);
   const overlay=byId('startOverlay'),card=byId('players'),picker=byId('playerName');
@@ -15,8 +15,7 @@ function installPlayers(){
     if(request!==token)return;
     picker.replaceChildren(...profiles.map(p=>new Option(p.name,p.id)));
     picker.value=profiles.some(p=>p.id===id)?id:profiles[0].id;
-    const free=modeSelect.value==='city';
-    checkpointDB.choose(profiles.find(p=>p.id===picker.value),free);
+    checkpointDB.choose(profiles.find(p=>p.id===picker.value));
     const records=await checkpointDB.read();
     if(request!==token)return;
     const entries=Object.entries(records).filter(([,row])=>row?.story&&row.state?.hp&&row.position?.length===3);
@@ -49,7 +48,7 @@ function installPlayers(){
     if(!modeRegistry.get(modeSelect.value)?.city)return beginGameOnce();
     byId('titleScene').hidden=overlay.querySelector('.launchCard').hidden=true;
     card.hidden=false;
-    byId('playerTitle').textContent=modeSelect.value==='city'?'Factory Free Drive':'Cascade';
+    byId('playerTitle').textContent='Cascade';
     refresh(checkpointDB.selected());
   }
   picker.onchange=()=>refresh(picker.value);
@@ -88,7 +87,7 @@ function installPlayers(){
   function pause(){
     byId('saveNow').hidden=!activeMode.city;
     byId('changePlayer').textContent=activeMode.city?'Save & change player':'Game menu';
-    status.textContent=activeMode.city?checkpointDB.name+'  /  '+(activeMode.free?'Free drive':'Cascade'):'';
+    status.textContent=activeMode.city?checkpointDB.name+'  /  '+'Cascade':'';
   }
   return {open,pause};
 }

@@ -21,7 +21,12 @@ function buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark
   for(let z=-10;z<=10;z+=2)part(0,.003,z,32,.005,.012,bronze);
   for(const s of [-1,1]){
     part(s*16,3.25,0,.28,6.5,24,plaster,true);
-    part(0,3.25,s*12,32,6.5,.24,plaster,true);
+    if(s<0)part(0,3.25,-12,32,6.5,.24,plaster,true);
+    else{
+      part(-14.03,3.25,12,3.94,6.5,.24,plaster,true);
+      part(3.03,3.25,12,25.94,6.5,.24,plaster,true);
+      part(-11,4.65,12,2.12,3.7,.24,plaster);
+    }
     for(const x of [2.6,9,14]){
       part(s*x,6.35,0,.7,.28,24,oak);
       part(s*x,6.19,0,.1,.065,23.6,gold);
@@ -77,7 +82,7 @@ function buildLobby({T,scene,people,part,asset,own,surface,glow,photo,metal,dark
     face(x,2.29,-5.75,1.82,1.17,x<6?glass:glow(0x95ccd8,asset('images/02_facades/industrial/v03_office_wide.png')));
   }
   for(const [x,key,name] of [[-11,'P','Public lift'],[-5,'admin','Administration'],[0,'production','Factory corridor'],[6,'wash','Restrooms'],[12,'exit','Emergency exit']]){
-    panel('doubleDoor',x,1.35,11.78,3.1,pi);
+    if(key!=='P')panel('doubleDoor',x,1.35,11.78,3.1,pi);
     label(name,x,3.09,11.71,3.85,pi);site(key,name,x,11.44);
     if(key==='exit'||key==='wash'||key==='P')panel(key==='wash'?'restroom':key==='P'?'elevator':'exit',x,3.88,11.72,1.45,pi);
   }

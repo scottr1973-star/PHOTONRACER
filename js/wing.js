@@ -168,6 +168,58 @@ const wingKit=(()=>{
     const neon=glow(accent),white=glow(0xfff9e7);
 
     const batches=new Map(),unit=new T.Object3D();
+    // Local coordinates: u runs across the opening, d points into the car.
+    function buildLift(key){
+      const freight=key==='F',side=freight?-1:1;
+      const lobby=id==='A',angle=lobby?Math.PI:-side*Math.PI/2;
+      const at=(u,d)=>lobby?[-11-u,12+d]:[side*(16+d),side*u];
+      function block(u,y,d,w,h,l,mat,solid=false){
+        const [x,z]=at(u,d);
+        part(x,y,z,lobby?w:l,h,lobby?l:w,mat,solid);
+      }
+      block(0,-.05,1.4,3.2,.11,3,metal);
+      block(0,2.86,1.4,3.2,.12,3,dark);
+      block(0,2.78,1.4,1.82,.04,1.14,white);
+      block(0,1.4,2.85,3.2,2.8,.14,metal,true);
+      block(0,1,2.72,2.96,.08,.09,dark);
+      block(0,.018,0,2.2,.03,.32,dark);
+      // Use the supplied closed frames as split sliding leaves, never looping in place.
+      const map=asset(freight?'images/06_props/interiors/freight-lift.gif':'images/06_props/interiors/office-lift.gif');
+      const edge=freight?39/380:21/362;
+      const skin=surface(0xffffff,map,.23),leaves=[];
+      for(const s of [-1,1]){
+        block(s*1.58,1.4,1.4,.15,2.8,2.9,metal,true);
+        block(s*1.51,1,1.42,.09,.08,2.42,dark);
+        block(s*1.34,1.4,.18,.58,2.8,.12,dark,true);
+        block(s*1.1,1.4,-.16,.12,2.8,.12,metal);
+        const geo=own(new T.PlaneGeometry(1.06,2.79)),uv=geo.attributes.uv;
+        for(let i=0;i<4;i++)uv.setXY(i,(s<0?edge:.5)+uv.getX(i)*(.5-edge),.02+uv.getY(i)*(freight?.852:.895));
+        const leaf=new T.Mesh(geo,skin);
+        leaf.rotation.y=angle;scene.add(leaf);leaves.push(leaf);
+        const inside=new T.Mesh(geo,skin);inside.rotation.y=Math.PI;leaf.add(inside);
+      }
+      block(0,2.92,-.16,2.32,.24,.1,dark);
+      block(1.34,1.28,-.15,.22,.55,.11,dark);
+      block(1.34,1.3,-.22,.1,.1,.04,neon);
+      block(.92,1.43,2.72,.43,1.11,.08,dark);
+      for(let j=0;j<4;j++)block(.92,1.17+j*.18,2.66,.12,.09,.05,white);
+      const [x,z]=at(0,-.25);
+      label(titles[id].split(' ')[0],x,2.91,z,.96,angle);
+      const gate={minX:x-(lobby?1.06:.04),maxX:x+(lobby?1.06:.04),minZ:z-(lobby?.04:1.06),maxZ:z+(lobby?.04:1.06)};
+      const depth=p=>lobby?p.z-12:side*p.x-16;
+      const near=p=>Math.abs(lobby?p.x+11:p.z)<1.65&&depth(p)>-2.85;
+      function set(t){
+        const i=solids.indexOf(gate);
+        if(t<1&&i<0)solids.push(gate);
+        if(t===1&&i>=0)solids.splice(i,1);
+        leaves.forEach((m,j)=>{const [x,z]=at((j?1:-1)*(.53+t*1.05),0);m.position.set(x,1.4,z)});
+      }
+      set(0);
+      return {key,depth,near,set,exit:[...at(0,1.48),angle],open:false};
+    }
+    const lifts=Object.hasOwn(titles,id)?{P:buildLift('P')}:{};
+    if(lifts.P&&id!=='A')lifts.F=buildLift('F');
+
     function part(x,y,z,w,h,d,mat,solid=false,geo=cube,rx=0){
       unit.position.set(x,y,z);unit.scale.set(w,h,d);unit.rotation.set(rx,0,0);unit.updateMatrix();
       if(!batches.has(mat))batches.set(mat,new Map());
@@ -256,7 +308,10 @@ const wingKit=(()=>{
     }else{
     part(0,-.09,0,32,.18,24,floor);part(0,4.1,0,32,.2,24,ceiling);
     for(const s of [-1,1]){
-      part(s*16,2,0,.22,4,24,wall,true);part(0,2,s*12,32,4,.22,wall,true);
+      {
+        for(const side of [-1,1])part(s*16,2,side*6.53,.22,4,10.94,wall,true);
+        part(s*16,3.4,0,.22,1.2,2.12,wall);
+      }part(0,2,s*12,32,4,.22,wall,true);
       part(0,.01,s*2.55,31,.015,.08,trim);
       for(const x of [-5,5])part(x,2,s*7.5,.18,4,9,wall,true);
       for(const x of [-13.75,-5,5,13.75]){
@@ -267,11 +322,9 @@ const wingKit=(()=>{
       const freight=s<0,a=-s*Math.PI/2;
       panel('elevator',s*15.63,1.62,2.25,1.04,a);
       for(const side of [-1,1]){
-        part(s*15.83,1.42,side*.71,.1,2.84,1.39,freight?dark:metal);
         part(s*15.69,1.46,side*1.5,.24,2.92,.14,freight?trim:dark);
         part(s*15.54,1.5,side*1.5,.04,2.25,.045,neon);
       }
-      if(typeof registerPane==='function')registerPane(scene,s*15.78,1.42,0,2.8,2.84,a,true);
       label(freight?'F  /  Freight':'P  /  Passenger',s*15.63,3.17,0,3,a);
       site(freight?'F':'P',freight?'Freight lift':'Passenger lift',s*15.4,0);
     }
@@ -320,7 +373,7 @@ const wingKit=(()=>{
     }
     floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
-    return {scene,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
+    return {scene,lifts,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,stepPose,titles,rooms};
 })();

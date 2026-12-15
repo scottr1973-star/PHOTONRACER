@@ -64,7 +64,9 @@ const shiftAudio=(()=>{
       if(walk>=stride){
         walk%=stride;
         const kind=bay?(p.z>235&&p.z<580?'wood_dock':'gravel'):id==='B'?'steel':id==='W'||id==='R01'?'wet_concrete':'concrete';
-        play(kind+'_step_0'+(1+foot++%3),(foot%2?.165:.145),.91+Math.random()*.17);
+        const carpet=id==='G',tile=id==='A'||id==='WC';
+        play(kind+'_step_0'+(1+foot++%3),(foot%2?.116:.101)*(carpet?.52:1),
+          (carpet?.78:tile?1.07:.91)+Math.random()*.13);
       }
     }
   }
