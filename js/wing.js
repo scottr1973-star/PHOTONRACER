@@ -70,15 +70,24 @@ const wingKit=(()=>{
       weight+=((active?1:0)-weight)*blend;
       attention+=((talking?1:0)-attention)*blend;
       stress+=((m.userData.stress||0)-stress)*blend;
+      const shuffle=m.userData.sideStep;
       if(!active&&weight<.001)phase=.28;
       if(active){
         dx=mx/distance;dz=mz/distance;
         run+=(THREE.MathUtils.clamp((distance/Math.max(.01,dt)-1.5)/1.8,0,1)-run)*blend;
-        phase=(phase+distance/(1.26+.32*run))%1;
+        phase=(phase+distance/(shuffle?.54:1.26+.32*run))%1;
       }
       if(Math.hypot(eye.x-px,eye.z-pz)>45)return;
-      const stride=1.26+.32*run;
+      const stride=shuffle?.54:1.26+.32*run;
       const left=stepPose(phase,stride,run),right=stepPose(phase+.5,stride,run);
+      if(shuffle){
+        // Short lateral steps flex forward at the knee, never across the other leg.
+        for(const leg of [left,right]){
+          leg.knee=leg.ankle*.49;
+          leg.kneeY=.4+leg.lift*.25;
+          leg.lift*=.49;
+        }
+      }
       const sin=Math.sin(yaw),cos=Math.cos(yaw);
       const lateral=dx*cos-dz*sin,depth=dx*sin+dz*cos;
       // Load the support hip through mid-stance. Limit lateral motion at speed.
@@ -94,7 +103,8 @@ const wingKit=(()=>{
       for(let j=0;j<2;j++){
         const leg=j?right:left,side=j?1:-1;
         const contact=(phase+j*.5)%1<.56;
-        const shoe=base[(j?16:5)*3];
+        leg.spread=shuffle?side*.063*weight:0;
+        const shoe=base[(j?16:5)*3]+leg.spread;
         const ax=px+dx*leg.ankle*weight+shoe*cos,az=pz+dz*leg.ankle*weight-shoe*sin;
         const lock=locks[j];
         if(!active||!contact||!lock.down||Math.hypot(lock.x-px,lock.z-pz)>.68){
@@ -109,12 +119,12 @@ const wingKit=(()=>{
           const fade=Math.exp(-dt*(active?22:16));
           lock.cx=(lock.cx||0)*fade;lock.cz=(lock.cz||0)*fade;
         }
-        leg.correctX=lock.cx*cos-lock.cz*sin;
+        leg.correctX=lock.cx*cos-lock.cz*sin+leg.spread;
         leg.correctZ=lock.cx*sin+lock.cz*cos;
         const gesture=attention*(.5+.5*Math.sin(time*4+side))*(side>0?1:.34);
         const brace=stress*(side>0?.53:.31)+injured*.27;
         const swing=side*Math.cos((phase-.018)*Math.PI*2)*weight*(.29+.13*run);
-        leg.armX=.31*lateral*Math.sin(swing);
+        leg.armX=(shuffle?.085:.31)*lateral*Math.sin(swing);
         const shoulder=swing*depth+brace*.26+gesture*.14;
         const forearm=shoulder+(.2+.27*run)*weight+gesture*.38+brace*.54
           +side*.055*weight*Math.sin(phase*Math.PI*2);
@@ -144,6 +154,7 @@ const wingKit=(()=>{
           y+lift+torso*breath+hips*(rise-duck)+arm*(leg.elbowY*upper+leg.wristY*lower+leg.palm*palm*.28)
           +neck*(-tilt*x+.009*attention*Math.sin(time*6.6)),
           depth*travel+support*leg.correctZ+chest+neck*(-gaze*x+.046*injured)
+          +(shuffle?.098*weight*shin*(1-thigh)*(1-arm):0)
           +arm*(leg.elbowZ*upper+leg.wristZ*lower+leg.palm*palm)+.09*injured*(1-thigh)*shin);
       }
       pos.needsUpdate=true;

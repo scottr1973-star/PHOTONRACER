@@ -62,5 +62,19 @@ for(let i=1;i<=360;i++){
 }
 for(let i=0;i<120;i++)actor.userData.animate(new THREE.Vector3(0,1.6,4),6+i/60,true);
 assert(Math.abs(attr.getZ(44*22+5))<.00001);
+for(const fps of [24,30,60,90])for(const direction of [-1,1]){
+  const worker=kit.person(new THREE.Group(),0,0,0,new THREE.Texture());
+  worker.userData.sideStep=true;
+  const v=worker.geometry.attributes.position;
+  for(let i=0;i<3*fps;i++){
+    worker.position.x+=direction*.58/fps;
+    worker.userData.animate(new THREE.Vector3(0,1.58,5),(i+1)/fps,true);
+    for(const row of [33,44]){
+      const width=v.getX(row*22+16)-v.getX(row*22+5);
+      assert(width>.105&&width<.79,'lateral knee and foot separation '+width);
+    }
+    count++;
+  }
+}
 console.log(count,'poses, worst planted shoe drift per frame in meters:',worst);
 assert(worst<.00001);

@@ -768,6 +768,7 @@ const shift=(()=>{
       for(const animate of zone.moving)animate(dt);
       for(const m of zone.people){
         const route=m.userData.route,talking=route&&route.key===site?.key;
+        m.userData.sideStep=!!route&&route.span<=1.1&&!(route.key==='shelter'&&state.flags.escort);
         let walking=m===enemy&&moving||m.userData.evacuating;
         if(route?.key==='shelter'&&state.flags.escort){
           walking=crewStep(zone,m,pos(),3.3,dt,clock,clear,1.36);
@@ -785,7 +786,7 @@ const shift=(()=>{
           }
           if(alerted||clock>=(route.rest||0)){
             const delta=target-m.position.x;
-            const desired=Math.min(alerted?1.48:1.18,Math.sqrt(5*Math.abs(delta)));
+            const desired=Math.min(m.userData.sideStep?(alerted?.73:.58):1.18,Math.sqrt(5*Math.abs(delta)));
             route.speed=Math.min(desired,(route.speed||0)+dt*3.6);
             const dx=Math.sign(delta)*Math.min(Math.abs(delta),route.speed*dt);
             m.position.x+=dx;walking=Math.abs(dx)>.00001;
