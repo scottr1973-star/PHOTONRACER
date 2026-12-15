@@ -22,7 +22,6 @@ function equipRooms(api){
   }
   const names={G:['visitor_reception','security',null,'administration',null,null],B:['boiler_room','electrical_room','mechanical_services','maintenance',null,null],L:['research_laboratory','prototype_laboratory','testing_facility','engineering',null,'advanced_computing']};
   const keys={G:['host','guard','records','desk','meeting','aid'],B:['heat','ups','pump','parts','fan','shelter'],L:['scientist','sample','scope','cad','archive','signal']};
-  const ring=own(new T.TorusGeometry(.34,.043,8,32));
   const axis=own(new T.CylinderGeometry(.5,.5,1,16));axis.rotateZ(Math.PI/2);
   function room(i,c,s,a,title){
     const key=keys[id][i],b=id==='B',lab=id==='L';
@@ -32,15 +31,24 @@ function equipRooms(api){
     const post=(x,d,y,h,r,m,solid=false)=>box(x,y,d,r,h,r,m,solid,tube);
     const run=(x,y,d,len,r,m)=>box(x,y,d,len,r,r,m,false,axis);
     const screen=(x,y,d,n=8,w=1.12)=>{
-      box(x,y-.34,d,.075,.63,.12,dark);box(x,y,d,w,.64,.09,black);
-      pic(n,x,y,d-.052,w-.055,.56,n===4?[.22,.14,.78,.53]:n===8?[.1,.32,.65,.6]:undefined);
       const top=key==='host'?1.17:.943;
+      // Mount the neck entirely behind the LCD, clear of its emissive face.
+      box(x,top+.017,d+.055,w*.39,.034,.265,dark);
+      box(x,(top+y)/2,d+.098,.077,y-top,.064,metal);
+      box(x,y,d+.064,.22,.15,.049,dark);
+      box(x,y,d,w,.64,.09,black);
+      box(x+w*.41,y-.3,d-.048,.027,.009,.006,neon);
+      pic(n,x,y,d-.052,w-.055,.56,n===4?[.22,.14,.78,.53]:n===8?[.1,.32,.65,.6]:undefined);
       keyboard(c+x,top,s*(d-.32),a);
     };
     const desk=(x,d,w,mat=oak,l=1.24)=>{
       box(x,.9,d,w,.085,l,mat,true);
       for(const side of [-1,1])box(x+side*(w/2-.17),.445,d,.14,.89,l*.88,dark);
-      box(x,.64,d+.15,w-.28,.38,.07,metal);
+      box(x,.64,d+.15,w-.28,.38,.07,office?.wood||metal);
+      if(office){
+        box(x,.847,d,w-.02,.018,l-.03,metal);
+        seating.shadow(c+x,.013,s*d,w+.51,l+.48);
+      }
     };
     function chair(x,d,side){
       const heading=['cad','archive','desk'].includes(key)?0:-side*Math.PI/2;
@@ -183,11 +191,25 @@ function equipRooms(api){
         prop(0,0,1.96,10.67,4.87,3.58);
         post(0,10.62,1.48,.63,.58,iron,true);part(c,1.5,s*10.43,.24,.46,.24,zinc,false,tube,Math.PI/2);
         const wheel=new T.Group();scene.add(wheel);wheel.position.set(c,1.51,s*10.21);
-        wheel.add(new T.Mesh(ring,red));
-        for(let j=0;j<3;j++){
-          const bar=new T.Mesh(own(new T.BoxGeometry(.66,.044,.052)),red);bar.rotation.z=j*Math.PI/3;wheel.add(bar);
+        wheel.name='Drainage / handwheel';
+        const hand=asset('images/06_props/controls/valve-wheel.png');
+        const enamel=surface(0xffffff,hand,.18);
+        enamel.alphaTest=.5;enamel.side=T.DoubleSide;enamel.roughness=.44;
+        const plate=own(new T.PlaneGeometry(.79,.79));
+        for(const depth of [0,-.045]){
+          const disc=new T.Mesh(plate,enamel);
+          disc.position.z=depth;wheel.add(disc);
         }
-        moving.push(dt=>{if(flags.pump)wheel.rotation.z=Math.min(4.6,wheel.rotation.z+dt*3)});
+        // Use the actual cutout silhouette for the rim and every spoke edge.
+        hand.userData.relief=image=>cutoutEdges(T,own,wheel,image,.79,.045,red);
+        const stop=Math.PI*1.45;
+        wheel.rotation.z=flags.pump?stop:0;
+        moving.push(dt=>{if(flags.pump)wheel.rotation.z=Math.min(stop,wheel.rotation.z+dt*3)});
+        const bypass=surface(0xffffff,asset('images/08_modular_parts/utilities/v04_pipe_valve.png'),.21);
+        bypass.alphaTest=.5;
+        run(-1.83,2.62,10.67,2.21,.18,zinc);
+        face(c-1.83,2.73,s*10.55,.79,.555,bypass,a);
+        post(-.8,10.67,2.07,1.29,.18,zinc);
         box(1.81,1.78,10.44,.6,.78,.24,iron);
         post(1.81,10.44,2.74,1.25,.052,zinc);
         controls.mount('motor',c+1.81,1.78,s*10.3,.74,a,()=>flags.pump);

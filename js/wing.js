@@ -149,6 +149,7 @@ const wingKit=(()=>{
         t.userData.glass=/glass|window|office_warm|office_wide/i.test(path);
         pending.push(loader.loadAsync(path).then(src=>{
           t.image=src.image;t.needsUpdate=true;src.dispose();
+          if(t.image&&t.userData.relief){t.userData.relief(t.image);delete t.userData.relief}
         }));
         t.colorSpace=T.SRGBColorSpace;t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(u,v);
         t.anisotropy=4;textures.set(key,t);

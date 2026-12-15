@@ -134,7 +134,7 @@ function officeKit({T,scene,asset,own,surface,part,solids,face,tube}){
     part(0,.77,11.24,5.79,.053,.67,leather);
     for(const x of [-1.85,-.94,0,.94,1.85])part(x,.39,10.916,.018,.64,.017,leather);
   }
-  return {wall,wood,carpet,chair,accents,boardroom,update};
+  return {wall,wood,carpet,chair,shadow,accents,boardroom,update};
 }
 
 function officeSeating({T,scene,asset,own,part,solids}){

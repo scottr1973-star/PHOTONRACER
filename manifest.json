@@ -8,14 +8,34 @@
   "description": "First-Person Neon Evasion Game",
   "icons": [
     {
-      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiBzdHlsZT0iYmFja2dyb3VuZDojMDYwOTEwIj48cGF0aCBkPSJNMjU2IDMyIEw0NDggMTYwIEw0NDggNDQ4IEw2NCA0NDggTDY0IDE2MCBaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMGYwZmYiIHN0cm9rZS13aWR0aD0iMzIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjY0IiBmaWxsPSIjMDBmMGZmIi8+PHBhdGggZD0iTTI1NiAxNjAgTDI1NiA5NiIgc3Ryb2tlPSIjMDBmMGZmIiBzdHJva2Utd2lkdGg9IjMyIi8+PC9zdmc+",
-      "sizes": "192x192",
-      "type": "image/svg+xml"
+      "src": "images/app-icons/pr-48.png",
+      "sizes": "48x48",
+      "type": "image/png",
+      "purpose": "any"
     },
     {
-      "src": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA1MTIgNTEyIiBzdHlsZT0iYmFja2dyb3VuZDojMDYwOTEwIj48cGF0aCBkPSJNMjU2IDMyIEw0NDggMTYwIEw0NDggNDQ4IEw2NCA0NDggTDY0IDE2MCBaIiBmaWxsPSJub25lIiBzdHJva2U9IiMwMGYwZmYiIHN0cm9rZS13aWR0aD0iMzIiLz48Y2lyY2xlIGN4PSIyNTYiIGN5PSIyNTYiIHI9IjY0IiBmaWxsPSIjMDBmMGZmIi8+PHBhdGggZD0iTTI1NiAxNjAgTDI1NiA5NiIgc3Ryb2tlPSIjMDBmMGZmIiBzdHJva2Utd2lkdGg9IjMyIi8+PC9zdmc+",
+      "src": "images/app-icons/pr-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/app-icons/pr-256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/app-icons/pr-512.png",
       "sizes": "512x512",
-      "type": "image/svg+xml"
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "images/app-icons/pr-1024.png",
+      "sizes": "1024x1024",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

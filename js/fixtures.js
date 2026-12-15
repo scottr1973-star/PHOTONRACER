@@ -1,5 +1,34 @@
 ﻿// Moonskai fixture library. Pixel rectangles refer to the original source sheets.
 // One shared material per sheet. Only visible meshes need their GPU textures.
+// Trace the alpha boundary once at load time, including holes between spokes.
+// Both broad faces retain the original full resolution photograph.
+function cutoutEdges(T,own,group,image,size,depth,material){
+  const n=128,canvas=document.createElement('canvas');
+  canvas.width=canvas.height=n;
+  const ctx=canvas.getContext('2d');
+  ctx.drawImage(image,0,0,n,n);
+  const bytes=ctx.getImageData(0,0,n,n).data,positions=[],uv=[];
+  const solid=(x,y)=>x>=0&&y>=0&&x<n&&y<n&&bytes[4*(y*n+x)+3]>=128;
+  function edge(ax,ay,bx,by){
+    const x=(ax/n-.5)*size,y=(.5-ay/n)*size,u=(bx/n-.5)*size,v=(.5-by/n)*size;
+    positions.push(x,y,0,u,v,0,x,y,-depth,x,y,-depth,u,v,0,u,v,-depth);
+    const a=(ax+ay)/n,b=(bx+by)/n;
+    uv.push(a,0,b,0,a,.12,a,.12,b,0,b,.12);
+  }
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(solid(x,y)){
+    if(!solid(x,y-1))edge(x,y,x+1,y);
+    if(!solid(x+1,y))edge(x+1,y,x+1,y+1);
+    if(!solid(x,y+1))edge(x+1,y+1,x,y+1);
+    if(!solid(x-1,y))edge(x,y+1,x,y);
+  }
+  if(!positions.length)return;
+  const geo=own(new T.BufferGeometry());
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.computeVertexNormals();
+  group.add(new T.Mesh(geo,material));
+}
+
 function createFixtureLibrary(T,root,resolveMap){
   const materials=new Map(),templates=new Map(),views=[];
   const tiles={

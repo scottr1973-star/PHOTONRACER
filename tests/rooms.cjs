@@ -39,6 +39,21 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
       }
       }
     }
+    if(id==='B'){
+      const wheel=zone.scene.getObjectByName('Drainage / handwheel');
+      assert.equal(wheel.rotation.z,0);
+      assert(wheel.children[0].material.map);
+      flags.pump=true;
+      zone.moving.forEach(fn=>fn(.25));
+      const first=wheel.rotation.z;
+      assert(first>0);
+      zone.moving.forEach(fn=>fn(3));
+      assert(wheel.rotation.z>first);
+      const loaded=kit.build('B',{side:1},flags);
+      await loaded.ready;
+      assert.equal(loaded.scene.getObjectByName(wheel.name).rotation.z,wheel.rotation.z);
+      loaded.dispose();
+    }
     if(id==='L'){
       const unit=zone.scene.getObjectByName('Research / recoverable prototype');
       assert(unit.visible);
