@@ -5644,7 +5644,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   if(activeMode.story){
     shift.install(industrialPart,obstacle,sign,signMaterial,s5Black,arsEdge,arsYellow,s5FixtureCool,cargoUnit,arsWorn,wallFace,brand,fixtures);
     cascade.install(environment,industrialPart,obstacle,sign,signMaterial,
-      s5Black,arsEdge,arsYellow,s5FixtureCool,s5FixtureWarm);
+      s5Black,arsEdge,arsYellow,s5FixtureCool,s5FixtureWarm,fixtures,faceMaterial);
   }
   for(const [geo,byMat] of batches)for(const [mat,matrices] of byMat){
     const mesh=new THREE.InstancedMesh(geo,mat,matrices.length);

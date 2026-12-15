@@ -3,9 +3,15 @@
 const cascade=(()=>{
   let walkOff=0,phase,elapsed,priority,lamps,beacon,panel,action,heading,brief,guide,lift;
   const sites={};
+  let relayFaces=[];
   const kit={x:-50,z:-56},relay={x:-55,z:-41};
   const locked=()=>['tools','choice','rover'].includes(phase);
-  function install(group,part,solid,sign,label,dark,edge,yellow,cool,warm){
+  function install(group,part,solid,sign,label,dark,edge,yellow,cool,warm,fixtures,faceMaterial){
+    // Shared factory texture cache. Both cabinet faces use the same state pair.
+    relayFaces=[];
+    const relayArt=['off','on'].map(state=>faceMaterial('images/06_props/controls/motor-'+state+'.png',true));
+    const warning=faceMaterial('images/04_signage/warnings/v03_high_voltage.png',true);
+    const relayGeo=new THREE.PlaneGeometry(.69,.86);
     lamps=[cool,warm];
     beacon=new THREE.PointLight(0xff4015,0,24,2);
     beacon.position.set(-49,3.8,-51);group.add(beacon);
@@ -24,7 +30,18 @@ const cascade=(()=>{
         for(const side of [-1,1])sign(label(name,'MOONSKAI LABS','#ffca56'),x,.64,z+side*.761,.71,.22,side>0?0:Math.PI);
         for(const dz of [-.2,.2])part(x,h+.12,z+dz,.06,.18,.06,dark);
         part(x,h+.21,z,.07,.07,.46,dark);
-      }else for(let j=0;j<3;j++)part(x-.42,.92,z+(j-1)*.27,.07,.18,.12,yellow);
+        for(const side of [-1,1])fixtures.panel('toolChest',x+side*.424,.1,z,1.01,side*Math.PI/2);
+      }else for(const side of [-1,1]){
+        const angle=side*Math.PI/2;
+        const mesh=new THREE.Mesh(relayGeo,relayArt[1]);
+        mesh.position.set(x+side*.45,1.11,z);mesh.rotation.y=angle;
+        mesh.name='Q1 auxiliary switch station';group.add(mesh);relayFaces.push({mesh,relayArt});
+        sign(warning,x+side*.429,.44,z,.41,.19,angle);
+        for(const dz of [-.46,.46]){
+          part(x+side*.427,.93,z+dz,.035,1.34,.044,edge,.012);
+          for(const y of [.44,1.37])part(x+side*.433,y,z+dz,.049,.049,.086,dark,.01);
+        }
+      }
     }
     // The platform and the technician descend together when the cell is fitted.
     solid('service lift',-43,-46,1.6,1.6);
@@ -120,6 +137,7 @@ const cascade=(()=>{
       ?'Technician safe  •  Emergency power only. Explore the factory by ship or on foot.'
       :'Power restored  •  Lift awaiting rescue. Explore the factory by ship or on foot.',[]);
     const outage=phase!=='shift'&&priority!=='relay';
+    for(const {mesh,relayArt} of relayFaces)mesh.material=relayArt[outage?0:1];
     const pulse=.5+.5*Math.sin(elapsed*4);
     renderer.toneMappingExposure=outage ? .55+.055*pulse : 1.06;
     lamps[0].emissiveIntensity=outage ? .04 : 2.1;

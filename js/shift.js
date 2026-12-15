@@ -67,6 +67,7 @@ const shift=(()=>{
       part(118.18,1.5,-55+s*1.74,.25,3,.16,cool);
       part(118.24,1.42,-55+s*.8,.18,2.84,1.55,steel);
     }
+    fixtures.panel('doubleDoor',118.046,1.42,-55,3.16,-Math.PI/2);
     sign(label('MAIN LOBBY  /  00','RECEPTION   •   LIFTS','#89ffed'),118.04,3.38,-55,4,.74,-Math.PI/2);
     // Preserve the original assembly aisles. Use the eastern wall for final inspection.
     for(const [z,title] of [[-82,'01  /  Components'],[-76,'02  /  Robotics'],[-69,'03  /  Vehicle QA']]){
