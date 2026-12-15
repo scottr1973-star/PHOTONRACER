@@ -308,6 +308,7 @@ const shift=(()=>{
         // Saves from the old rear lift would otherwise open behind a solid wall.
         const [x,z]=restore.position;
         if(id==='A'&&z>11.45&&Math.abs(x+11)<2)enter(13,0,-Math.PI/2);
+        else if(id==='A'&&state.flags.breach&&Math.abs(x)<1.75&&z< -11.45&&z> -16.3)enter(2.36,z,restore.position[2]);
         else enter(...restore.position);
         for(const lift of Object.values(zone.lifts))if(lift.near(pos())&&lift.depth(pos())>-.7){lift.set(1);lift.open=true}
       }

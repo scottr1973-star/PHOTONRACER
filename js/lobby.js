@@ -163,17 +163,31 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
   }
   for(const [s,z,key,name] of [[-1,-5,'admin','Administration'],[1,6.4,'wash','Restrooms'],[1,-6.4,'exit','Emergency exit'],[1,0,'P','Public lift']]){
     const a=-s*pi/2;
+    if(key!=='P'){
+      for(const edge of [-1,1])part(s*15.78,1.36,z+edge*1.56,.19,2.72,.087,metal);
+      part(s*15.78,2.75,z,.19,.09,3.2,metal);
+      part(s*15.78,.018,z,.46,.033,3.18,metal);
+    }
     if(key!=='P')panel('doubleDoor',s*15.79,1.35,z,3.1,a);
-    label(name,s*15.71,3.25,z,3.84,a);
+    label(name,s*15.71,3.25,z,3.29,a);
     site(key,name,s*15.44,z);
     if(key==='admin')controls.mount('badge',s*15.74,1.39,z+1.86,.49,a,()=>flags.badge||flags.pass);
     else panel(key==='wash'?'restroom':key==='P'?'elevator':'exit',s*15.72,3.94,z,1.45,a);
   }
   for(const [s,k,title,z] of [[1,'aidCase','First aid',-3.2],[-1,'demo','Autonomous systems',0]]){
     const a=-s*pi/2;
-    part(15.35*s,1.4,z,.85,2.8,s===1?1.82:3.76,dark,true);
-    label(title,14.87*s,3.2,z,s===1?2.22:4,a);
-    panel(s===1?'firstAid':'robot',s*14.86,s===1?1.74:0,z,s===1?1.52:2.28,a);
+    if(s===1){
+      part(15.62,1.45,z,.44,1.28,1.21,metal,true);
+      part(15.38,1.45,z,.066,1.19,1.13,plaster);
+      panel('firstAid',15.336,1.55,z,.91,a);
+      part(15.29,1.29,z+.47,.09,.31,.042,metal);
+      for(const y of [1.11,1.84])part(15.34,y,z-.54,.047,.12,.052,dark);
+      label('First aid',15.33,2.27,z,1.34,a);
+    }else{
+      part(15.35*s,1.4,z,.85,2.8,3.76,dark,true);
+      label(title,14.87*s,3.2,z,4,a);
+      panel('robot',s*14.86,0,z,2.28,a);
+    }
     site(k,title,s*14.7,z);
   }
   const moving=[];
@@ -185,7 +199,6 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
     // Public approach. Keep the footpath open on both sides of the truck.
     const sky=harborSky(T,scene,own,asset,glow);
     const paving=surface(0xb2babd,photo('floors/concrete_clean_fine_aggregate_v05b04',6,2));
-    const road=surface(0x999da1,photo('floors/asphalt_weathered',2,8));
     const stalls=surface(0xb8bcbe,asset('images/01_materials/parking_floor_marked.png',1,4));
     const offices=glow(0xffffff,asset('images/02_facades/industrial/v03_office_three_floor.png'));
     const bay=glow(0xffffff,asset('images/02_facades/industrial/v03_loading_bay.png'));
@@ -194,10 +207,15 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
       mat.alphaTest=.38;mat.side=T.DoubleSide;return mat;
     };
     const tree=cutout('vegetation/conifer_tree/conifer_tree_01');
-    const lamp=cutout('street_equipment/v03_white_streetlight');
+    const zinc=surface(0xc8d4dc,photo('metals/galvanized_zinc_spangle'),.42);
+    const lampMap=asset('images/06_props/street_equipment/v03_white_streetlight.png',.52,.145);
+    lampMap.offset.set(.43,.837);
+    const lamp=glow(0xffffff,lampMap);lamp.alphaTest=.45;
+    const cover=surface(0x91a6b2,asset('images/01_materials/asphalt_wet.png',2,4),.18);
+    cover.roughness=.32;
     const barrier=cutout('concrete_road_barrier');
     part(0,-.11,-16,32,.22,8,paving);
-    part(0,-.1,-41,10,.2,42,road);
+    part(0,-.1,-41,10,.2,42,cover);
     part(0,4.64,-15.14,15,.25,6.5,metal);
     part(0,4.52,-18.36,15,.07,.06,ice);
     label('MOONSKAI LABS    /    PUBLIC ENTRANCE',0,4.65,-18.44,7.8,pi);
@@ -208,8 +226,13 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
     grad.addColorStop(0,'rgba(4,10,16,.8)');grad.addColorStop(.6,'rgba(4,10,16,.44)');grad.addColorStop(1,'rgba(4,10,16,0)');
     ctx.fillStyle=grad;ctx.fillRect(0,0,96,96);
     const shade=own(new T.MeshBasicMaterial({map:own(new T.CanvasTexture(tex)),transparent:true,depthWrite:false}));
-    function shadow(x,z,w,h){
-      const m=new T.Mesh(quad,shade);m.rotation.x=-pi/2;m.scale.set(w,h,1);m.position.set(x,.012,z);scene.add(m);
+    const halo=document.createElement('canvas');halo.width=halo.height=96;
+    const lightCtx=halo.getContext('2d'),fade=lightCtx.createRadialGradient(48,48,0,48,48,48);
+    fade.addColorStop(0,'#ffffff');fade.addColorStop(.46,'#ffffff60');fade.addColorStop(1,'#ffffff00');
+    lightCtx.fillStyle=fade;lightCtx.fillRect(0,0,96,96);
+    const pool=own(new T.MeshBasicMaterial({map:own(new T.CanvasTexture(halo)),blending:T.AdditiveBlending,color:0xd5edff,transparent:true,opacity:.38,depthWrite:false}));
+    function shadow(x,z,w,h,material=shade){
+      const m=new T.Mesh(quad,material);m.rotation.x=-pi/2;m.scale.set(w,h,1);m.position.set(x,.012,z);scene.add(m);
     }
     shadow(0,-13,25,17);
     for(const s of [-1,1]){
@@ -217,18 +240,28 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
       part(s*6.95,2.26,-17.74,.45,4.52,.45,metal,true);
       part(s*4,4.49,-15,.12,.05,5.6,gold);
       part(s*10.5,-.1,-41,11,.2,42,stalls);
-      part(s*16.2,1,-37,.42,2,50,dark,true);
-      for(const z of [-24.5,-49.5])face(s*18,5.35,z,25,10.7,offices,-s*pi/2);
+      part(s*16.2,.21,-37,.42,.42,50,paving,true);
+      part(s*16.95,4.8,-37,1.12,9.6,50,metal);
+      for(let post=-12;post>=-62;post-=6.25)part(s*16.15,5.3,post,.42,10.6,.37,paving);
+      for(const z of [-24.5,-49.5])face(s*16.3,5.35,z,25,10.7,offices,-s*pi/2);
       for(const z of [-19,-35,-51]){
         face(s*14,4,z,6,8,tree,-s*pi/3);
         part(s*14,.45,z,.61,.9,.61,dark,true);
         shadow(s*14,z,9,5);
-        face(s*5.27,2.8,z-2,3.5,5.6,lamp);
-        part(s*5.27,.35,z-2,.19,.7,.19,metal,true);
-        shadow(s*5.27,z-2,2.6,1.5);
+        face(s*14,4,z,5.8,8,tree,s*pi/6);
+        const x=s*5.52;
+        part(x,2.72,z-2,.143,5.44,.143,zinc,true,tube);
+        for(const [y,w,h] of [[.19,.42,.38],[.58,.26,.56],[.87,.3,.09],[5.37,.22,.25]])part(x,y,z-2,w,h,w,metal,false,tube);
+        part(x-s*.67,5.39,z-2,1.34,.109,.12,zinc);
+        part(x-s*1.45,5.38,z-2,1.12,.154,.49,dark);
+        part(x-s*1.45,5.294,z-2,1.02,.022,.41,white);
+        for(const sign of [-1,1])face(x-s*1.45,5.38,z-2+sign*.251,1.16,.33,lamp,sign===1?0:pi);
+        shadow(x,z-2,2.6,1.5);
+        shadow(s*3.67,z-2,9,11,pool);
+        shadow(s*3.67,z-2,1.32,5,pool);
       }
-      face(s*4.8,.58,-18.2,2.94,1.16,barrier);
-      part(s*4.8,.27,-18.2,2.67,.54,.34,dark,true);
+      for(const sign of [-1,1])face(s*4.8,.56,-18.2+sign*.216,2.94,1.16,barrier,sign===1?0:pi);
+      part(s*4.8,.43,-18.2,2.54,.84,.418,paving,true);
       shadow(s*4.8,-18.2,4,1.35);
       face(s*10.5,4,-62,12,8,bay);
       part(s*4.53,2.25,-57,.37,4.5,.37,metal,true);
@@ -250,12 +283,31 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
       const light=.22+.78*Math.max(0,Math.sin(((flags.solar??8)-6)*pi/12));
       sky.material.color.setRGB(light*.96,light,light+.1);
       offices.color.setRGB(light,light,light+.09);
-      road.color.setScalar(.18+light*.48);stalls.color.copy(road.color);
+      cover.color.setScalar(.18+light*.48);stalls.color.copy(cover.color);pool.opacity=.39-.26*light;
     });
     const truck=glow(0xffffff,asset('images/06_props/interiors/delivery-damage.png'));
     truck.alphaTest=.45;
     part(0,1.94,-10.18,2.73,3.23,3.32,dark,true);
     face(0,1.89,-8.47,3.79,3.79,truck);
+    const shutter=asset('images/06_props/interiors/facility-atlas.png',.17,.181);
+    shutter.offset.set(.423,.339);
+    const cargo=surface(0xbcc5cd,shutter,.25);
+    const shell=surface(0xc7cdd2,photo('walls/corrugated_galvanized_wall',2,1),.24);
+    part(0,2.15,-13.79,2.71,2.73,4.04,shell,true);
+    face(0,2.16,-15.826,2.52,2.57,cargo,pi);
+    part(0,.61,-13.7,2.08,.35,4.22,dark);
+    part(0,.49,-15.91,2.76,.17,.24,zinc);
+    const tire=own(new T.CylinderGeometry(.5,.5,1,22).rotateZ(pi/2));
+    for(const s of [-1,1]){
+      part(s*1.31,2.12,-15.86,.116,2.81,.122,metal);
+      part(s*.94,.69,-15.874,.47,.14,.069,red);
+      part(s*1.21,3.46,-15.94,.117,.067,.04,gold);
+      for(const z of [-14.82,-12.44]){
+        part(s*1.13,.436,z,.42,.87,.87,black,false,tire);
+        part(s*1.34,.436,z,.05,.52,.52,metal,false,tire);
+      }
+    }
+    shadow(0,-13,5.85,9.6);
     for(const s of [-1,1]){
       part(s*1.12,.5,-9.43,.54,1,1.58,black);
       const rail=new T.Mesh(own(new T.BoxGeometry(.14,.12,4.11)),metal);
