@@ -182,7 +182,8 @@ const wingKit=(()=>{
       block(0,2.86,1.4,3.2,.12,3,dark);
       block(0,2.78,1.4,1.82,.04,1.14,white);
       block(0,1.4,2.85,3.2,2.8,.14,metal,true);
-      block(0,1,2.72,2.96,.08,.09,dark);
+      block(-.55,1,2.72,1.85,.08,.09,dark);
+      block(1.31,1,2.72,.34,.08,.09,dark);
       block(0,.018,0,2.2,.03,.32,dark);
       // Use the supplied closed frames as split sliding leaves, never looping in place.
       const map=asset(freight?'images/06_props/interiors/freight-lift.gif':'images/06_props/interiors/office-lift.gif');
@@ -202,6 +203,10 @@ const wingKit=(()=>{
       block(0,2.92,-.16,2.32,.24,.1,dark);
       block(1.31,1.36,-.16,.22,.5,.115,dark);
       block(.76,1.52,2.71,.49,.96,.12,dark);
+      for(const delta of [-.077,.077]){
+        block(.76+delta,.49,2.69,.042,.98,.045,metal);
+        for(const y of [.23,.86])block(.76+delta,y,2.68,.06,.05,.064,dark);
+      }
       const panel=controls.lift(at,angle,id,freight);
       const [x,z]=at(0,-.25);
       label(titles[id].split(' ')[0],x,2.91,z,.96,angle);

@@ -6,7 +6,7 @@ Run `python tools/asset_catalog.py --csv assets-local.csv` before adding fixture
 
 1. Record the visual source, the interactive state and the physical footprint. Review the asset at approach distance and at the closest usable camera position.
 2. Run `node tests/rooms.cjs --tracked` and `node tests/bay.cjs --tracked` after selective staging. Check missing textures, reachable sites, both sides of the door threshold and arrival clearance.
-3. In Cascade, inspect daylight and outage states. Check surface scale, roughness, believable mounting, contact shadows, occlusion and trim from both sides. Test the magnified panel at phone size, then repeat with desktop input. A functional test alone does not close a visual review.
+3. In Cascade, inspect daylight and outage states. Check surface scale, roughness, believable mounting, contact shadows, occlusion and trim from both sides. Test the magnified panel at phone size, then repeat with desktop input. With the selector open, evaluate `tools/check-lift-view.js` and call `checkLiftView()` in the browser test harness to catch opaque overlays, clipped labels and touch misalignment. A functional test alone does not close a visual review.
 4. Verify that the HUD and interaction prompts leave the object visible, controls respond once, effects reflect saved state and returning from another floor restores the correct appearance. Check texture and draw-call counts after repeat travel. Record hardware actually used and keep unresolved issues open.
 
 ## Current audit

@@ -1067,12 +1067,12 @@
   #dialogue.liftPanel:not([hidden]){display:flex;align-items:center;justify-content:center;gap:clamp(8px,2vw,24px);width:max-content;max-width:95vw;max-height:96vh;padding:min(2vh,16px);background:linear-gradient(115deg,#273640,#071520 43%,#0e202b);box-shadow:0 14px 45px #000b,inset 0 1px #80cedc88}
   .liftPanel .plate{position:relative;flex:none;filter:drop-shadow(0 5px 5px #0009)}
   .liftPanel canvas{display:block;height:auto;width:auto;max-height:89vh;max-width:37vw;pointer-events:none}
-  #dialogue.liftPanel .plate button{position:absolute;min-width:0;min-height:0;margin:0;padding:0;font-size:0;border:0;background:transparent;box-shadow:none;touch-action:manipulation}
-  #dialogue.liftPanel .plate button:active{background:#62edff33}
+  #host.cityMode #campaign #dialogue.liftPanel .plate button{opacity:0;position:absolute;min-width:0;min-height:0;margin:0;padding:0;font-size:0;border:0;background:transparent;box-shadow:none;touch-action:manipulation}
+  #host.cityMode #campaign #dialogue.liftPanel .plate button:active{opacity:1;background:#62edff22}
   .liftPanel .directory{display:grid;gap:min(1vh,9px);min-width:min(44vw,196px)}
-  #dialogue.liftPanel .directory button{font:600 clamp(11px,3.45vh,16px) system-ui;padding:4px 9px;min-height:min(10vh,48px);margin:0;text-align:left;color:white;border-radius:5px;border:1px solid #527585;background:linear-gradient(#28404e,#101f29)}
-  #dialogue.liftPanel .directory button:disabled{color:#62fafa;border-color:currentColor}
-  #dialogue.liftPanel .directory button:active{background:#127582}
+  #host.cityMode #campaign #dialogue.liftPanel .directory button{font:600 clamp(11px,3.45vh,16px) system-ui;padding:4px 9px;min-height:min(10vh,48px);margin:0;text-align:left;color:white;border-radius:5px;border:1px solid #527585;background:linear-gradient(#28404e,#101f29)}
+  #host.cityMode #campaign #dialogue.liftPanel .directory button:disabled{color:#62fafa;border-color:currentColor}
+  #host.cityMode #campaign #dialogue.liftPanel .directory button:active{background:#127582}
   @media(max-height:520px){#campaign{font-size:11px!important}#shiftTools{top:19%;grid-template-columns:auto auto}#context{bottom:13%}}
   #shift{margin-top:7px;background:rgba(5,15,24,.9);border-left:3px solid #ffc452;padding:10px 12px;color:#edf8ff;font:13px/1.4 system-ui;max-width:222px}
   #shift strong,#shift small{display:block;color:#ffd078;font:bold 11px/1.6 monospace;letter-spacing:.6px}

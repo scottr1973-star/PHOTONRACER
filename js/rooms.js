@@ -158,8 +158,17 @@ function equipRooms(api){
       case 'ups':
         bank(10,.45,10.6,6.36,3.35);
         for(const x of [-3.34,3.34])for(const d of [5.65,8.12])cabinet(x,d);
-        box(0,1.4,9.94,.84,1.34,.51,iron,true);
-        controls.mount('motor',c,1.43,s*9.65,.99,a,()=>flags.power);station(0,9.49,'Restore UPS');break;
+        // The start station backs onto the switchgear. Its two bottom glands
+        // feed separate rigid conduits with collars and a common cable saddle.
+        box(0,1.48,9.96,.88,1.38,.5,metal,true);
+        box(0,1.48,9.69,.81,1.31,.055,zinc);
+        for(const dx of [-.117,.117]){
+          post(dx,9.6,.493,.972,.052,zinc);
+          for(const y of [.21,.74,.94])post(dx,9.6,y,.056,.079,iron);
+        }
+        box(0,.46,9.58,.4,.057,.077,metal);
+        face(c,2.04,s*9.648,.38,.17,glow(0xffffff,asset('images/04_signage/warnings/v03_high_voltage.png')),a);
+        controls.mount('motor',c,1.42,s*9.59,.99,a,()=>flags.power);station(0,9.49,'Restore UPS');break;
       case 'pump':{
         for(const x of [-2.94,2.94]){
           post(x,10.94,1.87,3.74,.36,red,true);
