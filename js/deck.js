@@ -1,0 +1,129 @@
+// Shared controls for Cascade and factory exploration. Arena keeps its own layout.
+function mountDeck(){
+  const el=id=>document.getElementById(id),root=document.createElement('div');
+  root.id='deck';cityHost.append(root);
+  const icons={
+    left:'M12 4L4 12l8 8M21 4l-8 8 8 8',right:'M3 4l8 8-8 8M12 4l8 8-8 8',
+    fire:'M12 1v6m0 10v6M1 12h6m10 0h6M12 3a9 9 0 1 0 .01 0M12 11v2',
+    supplies:'M2 7l10-5 10 5v11l-10 5-10-5zM2 7l10 5 10-5M12 12v11',
+    map:'M2 20L6 6l5 4 7-5 4 14-7 3-6-4zM9 18l2-8m4 12 2-11',
+    run:'M16 4a2 2 0 1 1 .1 0M4 11l5-4 5 1-4 7 6 2-1 5M10 15l-4 4H1M14 8l4 4 4-1',
+    crouch:'M15 5a2 2 0 1 1 .1 0M14 8l-6 6 8 1v6h5M9 14l-4 6H1M13 9l3 3h6',
+    interact:'M7 13V5q1-2 2 0v6-9q2-2 3 0v9-8q2-2 3 0v9-6q2-1 3 0v10l-3 6H9l-7-9q0-3 5 0',
+    view:'M2 5h14v14H2zM16 10l6-4v12l-6-4zM9 9a3 3 0 1 0 .01 0',
+    trail:'M2 13l20-9M2 15l20-2M2 17l20 4',mode:'M4 10a8 8 0 0 1 15-2l2-5v6h-6M20 14a8 8 0 0 1-15 2l-2 5v-6h6',
+    boost:'M14 1L4 14h7l-1 9 10-14h-8z'
+  };
+  function button(key,label,icon=key){
+    return '<button type="button" data-key="'+key+'">'+(icons[icon]?'<svg viewBox="0 0 24 24"><path d="'+icons[icon]+'"/></svg>':'')+'<span>'+label+'</span></button>';
+  }
+  const cluster=(side,items)=>'<div class="cluster '+side+'">'+items.map(a=>button(...a)).join('')+'</div>';
+  const row=list=>list.map(k=>button(k,k)).join('');
+  root.innerHTML='<div class="runner">'+cluster('west',[['left','Strafe L'],['right','Strafe R'],['attack','Punch','fire'],['supplies','Supplies']])+
+    cluster('east',[['crouch','Crouch'],['map','Map'],['interact','Interact'],['run','Run']])+
+    '<div id="pocket">'+button('view','View')+button('device','Device')+button('board','Board')+'</div><output id="vitals"></output></div>'+
+    '<div class="ship"><svg class="trim" viewBox="0 0 1000 540" preserveAspectRatio="none"><path d="M0 40L22 21H145L165 7H834L857 21H974L999 43V125L979 172V374L999 410V470L943 534H57L1 470V410L21 374V172L1 125Z"/><path d="M5 6L29 28H142L166 10H834L861 28H970L995 6M4 479L36 456H964L996 479M49 525H951"/></svg>'+
+    cluster('west',[['left','Strafe L'],['right','Strafe R'],['snapL','90° L','mode'],['snapR','90° R','mode']])+
+    cluster('east',[['view','Camera'],['fire','Fire'],['trail','Trail'],['mode','Mode']])+
+    '<div id="readings"><output id="velocity"></output>'+button('boost','Boost')+'<output id="barrier"></output></div>'+
+    '<div id="console"><div>'+row(['radar','display','tuning'])+'</div><output id="screen"></output><div>'+row(['systems','options','exit'])+'</div></div>'+
+    '<nav>'+row(['vehicle','map','supplies','missions','comms','codex'])+'</nav></div>';
+  const get=sel=>root.querySelector(sel);
+  get('.runner .west').append(el('movePad'));get('.runner .east').append(el('lookPad'));
+  get('.ship .west').append(el('drivePad'));
+  const stick=document.createElement('div');stick.className='analogPad';stick.id='pilotPad';stick.innerHTML='<i></i>';
+  stick.setAttribute('aria-label','Steer and tilt view');get('.ship .east').append(stick);
+  const pointers=new Map(),pilot=analog.bind(stick,'drive');
+  let page='radar',nextFire=0,nextDraw=0;
+  const data=()=>activeMode.story?shift.read():null;
+  const limit=()=>data()?.flags.shipBoost?2.1:1.8;
+  const ready=()=>cityReady()&&!city.mapOpen&&!(activeMode.story&&shift.blocked);
+  const release=()=>{for(const b of pointers.values())b.classList.remove('down');pointers.clear()};
+  const held=k=>Number([...pointers.values()].some(b=>b.dataset.key===k));
+  root.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('button');
+    if(!b||!ready()||!['left','right','boost','run'].includes(b.dataset.key))return;
+    b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b);b.classList.add('down');
+  });
+  for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,e=>{
+    const b=pointers.get(e.pointerId);pointers.delete(e.pointerId);if(b&&!held(b.dataset.key))b.classList.remove('down');
+  });
+  for(const event of ['blur','resize','pagehide'])window.addEventListener(event,release);
+  document.addEventListener('visibilitychange',release);
+  // Ship-only ion burst. A separate recharge timer and factory rover response.
+  function pulse(){
+    const now=performance.now();if(now<nextFire)return;nextFire=now+1600;
+    let target=null,end=player.pos.clone();
+    for(let i=1;i<=32;i++){
+      const p=player.pos.clone().addScaledVector(player.dir,i);
+      if(!cityStaticClear(end,p,.08))break;
+      end=p;target=factoryActors.find(a=>a.kind==='robot'&&Math.hypot(p.x-a.pos.x,p.z-a.pos.z)<a.radius+.35);
+      if(target)break;
+    }
+    if(target)target.wait=Math.max(4,target.wait);
+    const a=player.pos.clone();a.y=end.y=1;
+    const beam=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,end]),new THREE.LineBasicMaterial({color:0x69ffff}));
+    scene.add(beam);setTimeout(()=>{scene.remove(beam);beam.geometry.dispose();beam.material.dispose()},150);
+    cityTell(target?'Rover paused • 4 s':'Ion burst',950);
+  }
+  function select(k){
+    page=page===k?'radar':k;nextDraw=0;
+    cityHost.classList.toggle('deckPage',page!=='radar');
+  }
+  root.addEventListener('click',e=>{
+    const k=e.target.closest('button')?.dataset.key;if(!k||!ready())return;
+    const s=data();
+    if(k==='map')return s&&shift.zone?shift.command('journal'):cityToggleMap();
+    if(k==='exit'||k==='board')return cityAccessShip();
+    if(city.walking){
+      if(k==='crouch'){api.crouch=!api.crouch;get('[data-key=crouch]').classList.toggle('down',api.crouch);return}
+      if(!s)return;
+      if(k==='interact'){if(!shift.use())cascade.use();return}
+      if(k==='attack')return shift.command(s.flags.equipped?'pulse':'strike');
+      if(['view','device','supplies'].includes(k))shift.command(k);
+      return;
+    }
+    switch(k){
+      case 'fire':return pulse();
+      case 'view':return el('btnView').click();
+      case 'snapL':return snapLeft.click();
+      case 'snapR':return snapRight.click();
+      case 'mode':return togglePlayerTrail();
+      case 'trail':return cityToggleTrail();
+      case 'options':return el('btnPause').click();
+      case 'boost':case 'left':case 'right':return;
+      default:select(k);
+    }
+  });
+  function sync(){
+    const now=performance.now(),s=data();
+    if(now<nextDraw)return;nextDraw=now+90;
+    root.classList.toggle('free',!s);
+    if(city.walking){
+      if(!s)return;
+      const f=s.flags,p=s.pin?.floor===s.floor?s.pin:null;
+      const bearing=p?Math.atan2(p.x-city.walkPos.x,p.z-city.walkPos.z)-city.yaw:0;
+      const marker=p?'  '+['↑','↖','←','↙','↓','↘','→','↗'][Math.round(bearing*4/Math.PI)&7]+' '+p.name+' '+Math.round(Math.hypot(p.x-city.walkPos.x,p.z-city.walkPos.z))+' u':'';
+      cityText(el('vitals'),s.hp+' HP  ·  '+(f.equipped?'PHOTON '+s.charge+'/'+s.cells:'FISTS')+(f.armored?'  ·  VEST':'')+(f.ar?'  ·  AR '+Math.round(city.walkPos.x)+' / '+Math.round(city.walkPos.z):'')+marker);
+      cityText(get('[data-key=attack] span'),f.equipped?'Fire':'Punch');
+      return;
+    }
+    const speed=api.speed.toFixed(1)+' u/s',power=player.boost.toFixed(2)+'× / '+limit()+'×';
+    cityText(el('velocity'),speed+'   '+power);
+    el('velocity').style.setProperty('--lit',Math.min(100,api.speed*100/(26*limit()))+'%');
+    cityText(el('barrier'),(player.trailMode==='temporary'?'TEMP':'PERM')+' · TRAIL '+(city.trailEnabled?'ON':'OFF'));
+    get('[data-key=fire]').disabled=now<nextFire;
+    if(page==='radar')return;
+    const pages={vehicle:'DRIVE\n'+speed+'\n'+power,display:'POSITION\n'+Math.round(player.pos.x)+' / '+Math.round(player.pos.z)+'\n'+citySector().id,
+      systems:'ION BURST\n'+(now<nextFire?'Charging':'Ready')+'\nThrottle '+Math.round(city.throttle*100)+'%',
+      tuning:limit()>1.8?'BOOST\n2.1× installed':'BOOST\n1.8× standard\nQ1 service bench',
+      supplies:s?s.med+' kits\n'+s.parts+' parts\n'+s.water+' water\n'+s.credits+' credits':'Free drive',
+      missions:s?(document.querySelector('#shift strong')?.textContent||shift.goal()):'Explore factory',
+      comms:s?.flags.radio?'Radio online':'No radio link',codex:'Left stick • drive\nRight • steer\nStop to exit\nTap page to close'};
+    cityText(el('screen'),pages[page]||'');
+  }
+  const api={sync,limit,pilot,release,held,crouch:false,speed:0,reset(){
+    release();api.speed=0;api.crouch=false;get('[data-key=crouch]').classList.remove('down');select('radar');
+  }};
+  return api;
+}

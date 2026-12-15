@@ -50,8 +50,9 @@ const wingKit=(()=>{
     const ramp=(a,b,v)=>THREE.MathUtils.smoothstep(v,a,b);
     const skin=Array.from({length:pos.count},(_,i)=>{
       const x=base[i*3],y=base[i*3+1],side=i%22<11?-1:1;
-      const arm=ramp(.173,.239,Math.abs(x))*ramp(.69,.83,y)*(1-ramp(1.37,1.53,y));
-      return {x,y,side,arm,shin:THREE.MathUtils.clamp((y-.085)/.4,0,1),
+      const hand=Math.abs(x)>=.20&&y>=.63&&y<=1.01;
+      const arm=hand?1:ramp(.145,.22,Math.abs(x))*ramp(.53,.66,y)*(1-ramp(1.37,1.53,y));
+      return {x,y,side,arm,hand,shin:THREE.MathUtils.clamp((y-.085)/.4,0,1),
         thigh:THREE.MathUtils.clamp((y-.485)/.42,0,1),
         upper:1-ramp(1.18,1.5,y),lower:1-ramp(.92,1.18,y),palm:1-ramp(.78,.93,y),
         hips:ramp(.1,.88,y),torso:ramp(.48,1.58,y),neck:ramp(1.5,1.67,y)};
@@ -79,7 +80,8 @@ const wingKit=(()=>{
       const left=stepPose(phase,stride,run),right=stepPose(phase+.5,stride,run);
       const sin=Math.sin(yaw),cos=Math.cos(yaw);
       const lateral=dx*cos-dz*sin,depth=dx*sin+dz*cos;
-      const sway=.021*Math.cos(phase*2*Math.PI)*weight;
+      const sway=-.017*Math.sin(phase*2*Math.PI)*weight;
+      const rise=.034*weight*Math.sin(phase*2*Math.PI)**2;
       const breath=Math.sin(time*(2.2+stress*2)+col)*(.003+.006*stress);
       const flinch=m.userData.flinch||0,injured=m.userData.injured?1:0;
       const duck=stress*(.036+.004*Math.sin(time*2.4+col))+.145*injured+.09*flinch;
@@ -101,8 +103,8 @@ const wingKit=(()=>{
         leg.correctZ=(lock.x-ax)*sin+(lock.z-az)*cos;
         const gesture=attention*(.5+.5*Math.sin(time*4+side))*(side>0?1:.34);
         const brace=stress*(side>0?.53:.31)+injured*.27;
-        const shoulder=-leg.ankle*weight*.87+brace*.37+gesture*.19;
-        const forearm=shoulder+.14*weight+gesture*.61+brace*.82;
+        const shoulder=side*Math.cos((phase-.04)*Math.PI*2)*weight*(.34+.10*run)+brace*.26+gesture*.14;
+        const forearm=shoulder+.18*weight+gesture*.38+brace*.54;
         leg.elbowZ=.31*Math.sin(shoulder);
         leg.elbowY=.31*(1-Math.cos(shoulder));
         leg.wristZ=.29*Math.sin(forearm);
@@ -112,6 +114,13 @@ const wingKit=(()=>{
       for(let i=0;i<pos.count;i++){
         const {x,y,side,shin,thigh,arm,upper,lower,palm,hips,torso,neck}=skin[i];
         const leg=side<0?left:right;
+        // A common translation preserves the entire palm through the swing.
+        if(skin[i].hand){
+          pos.setXYZ(i,x+sway+flinch*.08+injured*.078-side*(leg.palm+.018),
+            y+rise+breath-duck+leg.elbowY+leg.wristY+leg.palm*.28,
+            leg.elbowZ+leg.wristZ+leg.palm+duck*.84+.064*weight-side*.23*twist);
+          continue;
+        }
         const travel=weight*(1-arm)*(1-thigh)*(leg.ankle*(1-shin)+leg.knee*shin);
         const lift=weight*(1-arm)*(1-thigh)*(leg.lift*(1-shin)+(leg.kneeY-.4)*shin);
         const support=(1-arm)*(1-thigh)*(1-shin);
@@ -119,7 +128,7 @@ const wingKit=(()=>{
         const nod=neck*(y-1.56);
         pos.setXYZ(i,x+lateral*travel+support*leg.correctX+hips*sway+torso*(flinch*.08+injured*.078)
           +nod*tilt+neck*gaze*.055-side*arm*(leg.palm*lower+.018*palm),
-          y+lift+torso*breath-hips*duck+arm*(leg.elbowY*upper+leg.wristY*lower+leg.palm*palm*.28)
+          y+lift+torso*breath+hips*(rise-duck)+arm*(leg.elbowY*upper+leg.wristY*lower+leg.palm*palm*.28)
           +neck*(-tilt*x+.009*attention*Math.sin(time*6.6)),
           depth*travel+support*leg.correctZ+chest+neck*(-gaze*x+.046*injured)
           +arm*(leg.elbowZ*upper+leg.wristZ*lower+leg.palm*palm)+.09*injured*(1-thigh)*shin);

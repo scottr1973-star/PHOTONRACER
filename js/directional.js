@@ -49,8 +49,10 @@ function clinicActor(T,scene,asset,own,flags,moving){
     if(!flags.aided)return;
     elapsed+=dt;
     u.stress=.1;
-    const t=T.MathUtils.clamp((elapsed-1.28)/2.68,0,1);
-    progress=t*t*(3-2*t);place();
+    // Short acceleration at toe-off, constant cadence between contacts.
+    const t=T.MathUtils.clamp((elapsed-1.28)/2.12,0,1),edge=.12;
+    progress=t<edge?t*t/(2*edge*(1-edge)):t>1-edge?1-(1-t)**2/(2*edge*(1-edge)):(t-edge/2)/(1-edge);
+    place();
   });
   u.animate=eye=>{
     const bearing=Math.atan2(eye.x-m.position.x,eye.z-m.position.z);

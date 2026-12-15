@@ -6,11 +6,16 @@ for(const fps of [24,30,60,90])for(const speed of [.86,1.18,2.32,3.3]){
   const p=kit.person(new THREE.Group(),0,0,0,new THREE.Texture());
   const attr=p.geometry.attributes.position;
   const eye=new THREE.Vector3(0,1.65,15);
+  // The outer wrist-to-fingertip rectangle must not shear during a step.
+  const palmPairs=[2,19].flatMap(i=>[[21*22+i,28*22+i],[21*22+i,28*22+i+(i===2?1:-1)]]);
+  const length=([a,b])=>Math.hypot(attr.getX(a)-attr.getX(b),attr.getY(a)-attr.getY(b),attr.getZ(a)-attr.getZ(b));
+  const original=palmPairs.map(length);
   let phase=.28,run=0,last=[null,null];
   for(let i=1;i<=fps*3;i++){
     const dt=1/fps;
     p.position.z+=speed*dt;
     p.userData.animate(eye,i*dt,true);
+    palmPairs.forEach((pair,j)=>assert(Math.abs(length(pair)-original[j])<1e-6,'palm stretch'));
     run+=(THREE.MathUtils.clamp((speed-1.5)/1.8,0,1)-run)*(1-Math.exp(-dt*15));
     phase=(phase+dt*speed/(1.26+.32*run))%1;
     let grounded=0;

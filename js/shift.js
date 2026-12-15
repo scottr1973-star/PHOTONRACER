@@ -158,7 +158,7 @@ const shift=(()=>{
     for(const dist of [2.8,2,1.35]){
       const b=p.clone().set(p.x-s*dist-c*.65,0,p.z-c*dist+s*.65);
       if(!(zone?clear(p,b,.24):cityStaticClear(p,b,.24)))continue;
-      eye.copy(b);eye.y=Math.max(.5,2.06-look.y*dist);
+      eye.copy(b);eye.y=Math.max(.5,(deck.crouch?1.46:2.06)-look.y*dist);
       camera.lookAt(p.clone().setY(1.56).addScaledVector(look,7));
       factoryView.showBody(zone?.scene||scene,eye,p,city.yaw,mgeGait);
       break;
@@ -415,6 +415,10 @@ const shift=(()=>{
       else if(f.emitter)say('Keep moving. I’ll stay by the radio.');
       else offer('Intruders entered the service levels. Take a photon field emitter or keep out of sight.','Accept emitter',()=>{f.equipped=true;sync();mark('emitter','Aim with the crosshair. Click or tap Pulse. R restores charge.')});
     }else if(k==='tech')say(cascade.snapshot().priority==='worker'?'Thanks for getting me down. Prepare a bypass at the workshop bench with the repair kit.':cascade.snapshot().priority==='relay'?'The line has power. My lift still needs a backup cell.':'Morning. Dispatch wants that field kit checked.');
+    else if(k==='bench'&&f.bypass&&!f.shipBoost){
+      if(state.parts<3)say('Ship boost upgrade requires three parts.');
+      else offer('Fit a 2.1× boost module to your ship for three parts?','Install',()=>{state.parts-=3;mark('shipBoost','Boost module fitted.')});
+    }
     else if(k==='bench')f['repair kit']?mark('bypass','Service module prepared. You can bypass the pump fault.'):say('Check the blue lockers for a repair kit.');
     else if(k==='pump'){if(!f.pump)sound('valve_pressure_relief');mark('pump','Drainage restored. The UPS can come back online.')}
     else if(k==='ups'){
@@ -438,6 +442,9 @@ const shift=(()=>{
     else if(k==='signal')f.sample&&f['signal trace']?mark('signal',f['cargo manifest']?'Dispatch linked. The last shipment arrived before the city outage.':'Dispatch linked. The outage began beyond the waterfront. Check bay 04.'):say(objective());
     else if(k==='street')travel('A','door');
     else{
+      if(k==='tools'&&f['repair kit']&&!f.optics){
+        offer('AR glasses in the locker. Equip from your personal device.','Collect glasses',()=>mark('optics','AR glasses collected.'));return;
+      }
       const item=state.loot[k];
       if(!item||f[item])say(f['dispatch log']?'Dispatch reports a regional outage. No further supplies.':'Nothing else here.');
       else offer('Found '+item+'.','Take '+item,()=>{if(item==='medical kit')state.med++;mark(item,item==='cargo manifest'?'Route 04 • Waterfront exchange, last departure 07:15.':item+' collected.')});
@@ -471,6 +478,23 @@ const shift=(()=>{
       note('Strike • No contact');return;
     }
     if(cmd==='view'&&!zone?.bay?.afloat){state.third=!state.third;sync();updateCityCamera();return}
+    if(cmd==='supplies'){talker=null;supplyExchange.show(state,dialog,()=>{sync();save()});return}
+    if(cmd==='device'){
+      talker=null;
+      const actions=[['Journal',()=>command('journal')],['Supplies',()=>command('supplies')],['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',objective())})]];
+      if(f.emitter)actions.push([f.equipped?'Stow':'Equip',()=>command('equip')]);
+      if(f.equipped)actions.push(['Recharge',()=>command('reload')]);
+      if(f.optics)actions.push([f.ar?'Remove AR glasses':'Wear AR glasses',()=>{f.ar=!f.ar;save()}]);
+      if(zone)actions.push(['Local destinations',()=>command('destinations')]);
+      dialog('Personal device',state.hp+' HP   /   '+state.med+' kits   /   '+(f.armored?'Vest equipped':'No vest')+'\n'+objective(),actions);return;
+    }
+    if(cmd==='destinations'&&zone){
+      const choices=zone.sites.filter(site=>site.name&&Number.isFinite(site.x)).map(site=>[site.name+' • '+Math.round(distance(site))+' u',()=>{
+        state.pin={floor:state.floor,x:site.x,z:site.z,name:site.name};save();
+      }]);
+      choices.push(['Clear marker',()=>{delete state.pin;save()}]);
+      dialog('Local destinations','Select a bearing. Follow doorways around walls.',choices);return;
+    }
     if(cmd==='journal'){
       talker=null;
       let last;try{last=JSON.parse(localStorage.getItem(saveKey))}catch{}
@@ -581,9 +605,14 @@ const shift=(()=>{
         else if(route&&!talking){
           const alerted=state.flags.breach&&state.floor==='A';
           const target=alerted?route.x+route.span*(route.key==='watch'?-1:1)*(state.flags.aided?.32:.97):
-            route.x+route.span*Math.sin(clock*.87+route.z);
-          const dx=THREE.MathUtils.clamp(target-m.position.x,-dt*.86,dt*.86);
-          m.position.x+=dx;walking=Math.abs(dx)>dt*.13;
+            route.x+route.span*(route.sign||1);
+          if(!alerted&&Math.abs(target-m.position.x)<.01){
+            route.sign=-(route.sign||1);route.rest=clock+1.6;
+          }
+          if(alerted||clock>=(route.rest||0)){
+            const dx=THREE.MathUtils.clamp(target-m.position.x,-dt*1.22,dt*1.22);
+            m.position.x+=dx;walking=Math.abs(dx)>.00001;
+          }
         }
         if(route&&state.flags.breach&&state.floor==='A'&&state.flags.aided){m.userData.stress=.3;m.userData.relief=.27}
         m.userData.animate(camera.position,clock,walking,!!talking&&m.userData.col>=5);
@@ -602,5 +631,5 @@ const shift=(()=>{
     }
     cityText(status,clock<until?feedback:message);
   }
-  return {contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
+  return {command,read:()=>state,goal:()=>objective(),contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get blocked(){return busy||!!modal&&!modal.hidden}};
 })();

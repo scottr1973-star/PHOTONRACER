@@ -1923,6 +1923,7 @@
 /* ===== END MGE R13.A ===== */
 
 </style>
+<link rel="stylesheet" href="js/deck.css">
 </head>
 <body>
 <div id="host">
@@ -2315,6 +2316,7 @@
 <script src="js/checkpoints.js"></script>
 <script src="js/exchange.js"></script>
 <script src="js/shift.js"></script>
+<script src="js/deck.js"></script>
 <script src="js/cascade.js"></script>
 <script src="js/reflections.js"></script>
 <script src="js/foundry.js"></script>
@@ -6439,7 +6441,7 @@ function setTrailMode(ent,next){
 }
 
 function togglePlayerTrail(){
-  if(!started || paused || (activeMode.city&&city.walking) ||
+  if(!started || paused || (activeMode.city&&(city.walking||city.mapOpen)) ||
      (roundState!=='playing' && roundState!=='pre_round')) return;
   setTrailMode(player,player.trailMode==='permanent'?'temporary':'permanent');
 }
@@ -6461,7 +6463,7 @@ function isHybridDrive(){
 }
 
 function resetDriveInput(){
-  analog.reset();
+  analog.reset();deck.release();
   keys.clear();steeringPointers.clear();boostPointer=null;mobileBoostHeld=false;
   if(started&&activeMode.city){city.walkPointers.clear();city.lookPointer=null;}
 }
@@ -6606,7 +6608,7 @@ function applyHybridSteering(dt){
   const held=[...steeringPointers.values()];
   const left=keys.has('KeyA') || keys.has('ArrowLeft') || held.includes(-1);
   const right=keys.has('KeyD') || keys.has('ArrowRight') || held.includes(1);
-  let turn=THREE.MathUtils.clamp(Number(right)-Number(left)+(activeMode.city?drivePad.x:0),-1,1);
+  let turn=THREE.MathUtils.clamp(Number(right)-Number(left)+(activeMode.city?drivePad.x+deck.pilot.x:0),-1,1);
   if(player._snapFrame){
     player._snapFrame=false;
     turn=0;
@@ -6623,7 +6625,7 @@ function applyHybridSteering(dt){
 }
 
 function updateHybridBoost(boosting,dt){
-  const target=boosting?1.8:1;
+  const target=boosting?(activeMode.city?deck.limit():1.8):1;
   const rate=boosting?2.4:3.2;
   const delta=target-player.boost;
   player.boost+=Math.sign(delta)*Math.min(Math.abs(delta),rate*dt);
@@ -7287,11 +7289,12 @@ const analog=createAnalogInput(role=>cityReady()&&!city.mapOpen&&(!activeMode.st
 const movePad=analog.bind(document.getElementById('movePad'),'move');
 const lookPad=analog.bind(document.getElementById('lookPad'),'look');
 const drivePad=analog.bind(document.getElementById('drivePad'),'drive');
-try{cityHost.classList.toggle('dualStick',localStorage.getItem('photon.dualStick')==='on')}catch{}
+try{cityHost.classList.toggle('dualStick',localStorage.getItem('photon.dualStick')!=='off')}catch{}
 const cityAccess=document.getElementById('cityAccess'),cityDeploy=document.getElementById('cityDeploy'),cityMap=document.getElementById('cityMap');
 const cityNotice=document.getElementById('cityNotice');
 function cityReady(){return started && activeMode.city && !paused;}
 function cityText(el,value){if(el.textContent!==value)el.textContent=value;}
+const deck=mountDeck();
 let cityNoticeUntil=0;
 
 function cityTell(message,durationMs=0){
@@ -7300,6 +7303,7 @@ function cityTell(message,durationMs=0){
 }
 function citySector(){const p=city.walking?city.walkPos:player.pos;return FACTORY_SECTORS[factorySectorIndex(p.x,p.z)];}
 function citySyncHud(){
+  deck.sync();
   cityHost.classList.toggle('cityWalking',city.walking);
   cityHost.classList.toggle('cityMapOpen',city.mapOpen);
   cityHost.classList.toggle('mgeFactoryRadar',!activeMode.story||!shift.zone);
@@ -7399,6 +7403,7 @@ function cityEmitTrail(prev,curr){
   city.trailTip=cityAppendTrail(tip,end)?end:tip;
 }
 function citySetWalking(value){
+  deck.reset();
   mgeResetGait();
   if(!value)factoryView?.hideBody?.();
   city.walking=value;city.mapOpen=false;resetDriveInput();city.throttle=0;player.speed=0;player.boost=1;player.bank=0;
@@ -7496,7 +7501,7 @@ function updateCityCamera(){
   updateShipVisual(player);updateShipVisual(ai);
   if(city.walking){
     city.walkDir.set(Math.sin(city.yaw),0,Math.cos(city.yaw));
-    camera.position.copy(city.walkPos).add(new THREE.Vector3(0,1.65,0));
+    camera.position.copy(city.walkPos).add(new THREE.Vector3(0,deck.crouch?1.05:1.65,0));
     const look=new THREE.Vector3(city.walkDir.x*Math.cos(city.pitch),Math.sin(city.pitch),city.walkDir.z*Math.cos(city.pitch));
     camera.lookAt(camera.position.clone().add(look));
     if(activeMode.story)shift.followCamera(look);
@@ -7505,7 +7510,7 @@ function updateCityCamera(){
   cameraDirector.update();
   if(cameraDirector.mode==='first'){
     camera.position.copy(player.pos).add(new THREE.Vector3(0,1.0,0));
-    camera.lookAt(camera.position.clone().addScaledVector(player.dir,20));return;
+    camera.lookAt(camera.position.clone().addScaledVector(player.dir,20));camera.rotateX(deck.pilot.y*.35);return;
   }
   const target=camera.position.clone(),anchor=player.pos.clone().add(new THREE.Vector3(0,0.6,0));
   if(!cityStaticClear(anchor,target,0.25)){
@@ -7531,7 +7536,10 @@ function resetCity(){
 }
 function updateCity(dt){
   if(!started||paused||activeMode.story&&shift.blocked)return;
-  if(city.mapOpen&&!city.walking)return;
+  if(city.mapOpen&&!city.walking){
+    updateFactoryActors(dt);updateTrailLifetimes();trailClockMs+=dt*1000;
+    return;
+  }
   const annex=activeMode.story&&shift.zone;
   trailClockMs+=dt*1000;
   updateTrailLifetimes();
@@ -7553,10 +7561,10 @@ function updateCity(dt){
       const forward=new THREE.Vector3(Math.sin(city.yaw),0,Math.cos(city.yaw));
       const right=new THREE.Vector3(-forward.z,0,forward.x);
       const move=forward.multiplyScalar(movePad.y+Number(held('KeyW')||held('ArrowUp'))-Number(held('KeyS')||held('ArrowDown')))
-        .addScaledVector(right,movePad.x+Number(held('KeyD'))-Number(held('KeyA')));
+        .addScaledVector(right,movePad.x+deck.held('right')-deck.held('left')+Number(held('KeyD'))-Number(held('KeyA')));
       if(move.lengthSq()>0){
         move.clampLength(0,1).multiplyScalar(
-          (held('ShiftLeft')||held('ShiftRight')?14:7)*dt
+          (deck.crouch?3:deck.held('run')||held('ShiftLeft')||held('ShiftRight')?14:7)*dt
         );
 
         const steps=Math.max(
@@ -7593,13 +7601,16 @@ function updateCity(dt){
     const brake=held('KeyS')||held('ArrowDown');
     const accel=held('KeyW')||held('ArrowUp');
     city.throttle=THREE.MathUtils.clamp(city.throttle+THREE.MathUtils.clamp(Number(accel&&!brake)-Number(brake)+drivePad.y,-1,1)*0.7*dt,0,1);
-    const boosting=!brake&&(held('ShiftLeft')||held('ShiftRight')||mobileBoostHeld);
+    const boosting=!brake&&(held('ShiftLeft')||held('ShiftRight')||mobileBoostHeld||deck.held('boost'));
     updateHybridBoost(boosting,dt);
     const desired=26*city.throttle,delta=desired-player.speed;
     player.speed+=Math.sign(delta)*Math.min(Math.abs(delta),(delta<0?32:16)*dt);
     player.turnCD=Math.max(0,player.turnCD-dt);player._repeatTimer=Math.max(0,player._repeatTimer-dt);
     applyHybridSteering(dt);
     const a=player.pos.clone(),b=a.clone().addScaledVector(player.dir,player.speed*player.boost*dt);
+    const lateral=deck.held('right')-deck.held('left');
+    b.x-=player.dir.z*lateral*6*dt;b.z+=player.dir.x*lateral*6*dt;
+    deck.speed=Math.hypot(player.speed*player.boost,lateral*6);
     let moved=false;
     if(a.distanceToSquared(b)>1e-8){
       if(cityStaticClear(a,b,2.05)&&cityShipClear(a,b,ai,2.05)&&cityTrailClear(a,b,HEAD_RADIUS)&&(!activeMode.story||!shift.contact(a,b,player.speed*player.boost))&&factoryActorClear(a,b,2.05)){
@@ -7632,7 +7643,7 @@ function updateCity(dt){
     cityText(document.getElementById('boostState'),player.speed<0.05?'HOVER':ratio>1?'BOOST':ratio<0.35?'PRECISION':'CRUISE');
     cityText(document.getElementById('mgeBoostReading'),player.boost.toFixed(2)+'×');
 
-    const lit=Math.max(0,Math.min(12,Math.ceil(ratio/1.8*12)));
+    const lit=Math.max(0,Math.min(12,Math.ceil(ratio/deck.limit()*12)));
 
     if(lit!==city.lastBarCount){
       city.lastBarCount=lit;
@@ -7651,7 +7662,7 @@ function updateCity(dt){
       }
     }
   }
-  updateCityCamera();citySyncHud();
+  updateCityCamera();if(!city.walking&&cameraDirector.mode!=='first')camera.rotateX(deck.pilot.y*.35);citySyncHud();
   if(activeMode.story)shift.tick(dt);
 }
 
