@@ -268,14 +268,15 @@ const shift=(()=>{
     finally{if(ticket===generation)busy=false}
   }
   async function travel(id,core,restore=null){
-    if(busy||id!=='R03'&&id!=='R02'&&id!=='WC'&&id!=='R01'&&id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
+    if(busy||id!=='ST'&&id!=='R03'&&id!=='R02'&&id!=='WC'&&id!=='R01'&&id!=='W'&&!Object.hasOwn(wingKit.titles,id)&&id!=='factory')return;
     shiftAudio.stop();talker=null;
     busy=true;const ticket=++generation;
     const target=restore?.state||state;
     prompt.hidden=true;
     if(['return','done'].includes(restore?.story?.phase??cascade.snapshot().phase))target.flags.breach=true;
     storyTime.init(target);
-    const name=id==='R03'?'R03 • Rural outskirts':id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
+    const passage=core?.startsWith('steam')&&steamRoutes.find(r=>r.key===core);
+    const name=id==='ST'?'Steam tunnels':id==='R03'?'R03 • Rural outskirts':id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     const source=zone?.lifts[core];
     const car=source&&source.depth(pos())>.65?source:null;
     if(car){
@@ -283,15 +284,16 @@ const shift=(()=>{
       if(car.open)await slide(car,false,ticket);
       if(ticket!==generation)return;
     }
-    modal.classList.toggle('cabin',core!=='admin'&&core!=='public'&&core!=='door'&&core!=='stairs'&&!car);
-    if(core==='stairs')dialog('Stairs',wingKit.titles[state.floor]+'   →   '+name,[],true);
+    modal.classList.toggle('cabin',!passage&&core!=='admin'&&core!=='public'&&core!=='door'&&core!=='stairs'&&!car);
+    if(passage)dialog('Steam tunnels',(id==='ST'?'Descending from ':'Ascending to ')+passage.name,[],true);
+    else if(core==='stairs')dialog('Stairs',wingKit.titles[state.floor]+'   →   '+name,[],true);
     else dialog(core==='public'?'Public road':core==='country'?'County Road':core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':['admin','door'].includes(core)?'Staff corridor':core==='P'?'Passenger lift':'Freight lift',(core==='country'||core==='public'?'Traveling to ':'Doors closed   /   Preparing ')+name,[],true);
     if(car){
       modal.classList.add('inTransit');
       modal.firstChild.textContent=core==='P'?'Passenger lift':'Freight lift';
       modal.lastChild.textContent=wingKit.titles[state.floor]+'   →   '+wingKit.titles[id];
     }
-    if(core==='stairs')sound('steel_step_01',.13);
+    if(passage||core==='stairs')sound('steel_step_01',.13);
     else if(core==='public')sound('steel_step_01',.12);
     else {cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':['admin','door'].includes(core)?'terminal_power_on':'service_elevator_start')}
     let next,timer;
@@ -312,6 +314,7 @@ const shift=(()=>{
         else enter(...restore.position);
         for(const lift of Object.values(zone.lifts))if(lift.near(pos())&&lift.depth(pos())>-.7){lift.set(1);lift.open=true}
       }
+      else if(passage)enter(...steamLanding(passage,id==='ST'));
       else if(car&&zone.lifts[core]){
         enter(...zone.lifts[core].exit);
         close();cascade.cue(820);
@@ -410,6 +413,11 @@ const shift=(()=>{
   function objective(){
     const f=state.flags;
     if(zone?.bay)return bayGuide(zone,f,pos()).text;
+    if(state.floor==='ST'){
+      const {x,z}=pos();
+      if(Math.max(Math.abs(x),Math.abs(z))<3)return 'West B  /  North garage  /  East A  /  South B1';
+      return steamRoutes.find(r=>r.dx*x+r.dz*z===Math.max(Math.abs(x),Math.abs(z))).name+'  /  '+Math.round(26-Math.max(Math.abs(x),Math.abs(z)))+' m';
+    }
     if(state.floor==='WC')return 'Return through the rear door';
     if(state.floor==='A')return !f.badge&&!f.pass?'Register at reception  /  Left desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  Right desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  East wall';
     if(state.floor==='R03')return ruralGuide(zone,f,pos());
@@ -445,6 +453,10 @@ const shift=(()=>{
     const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;zone?.controls.update();save();note(line)};
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
     if(zone?.bay){bayUse({k,f,state,zone,dialog,say,offer,speak,enter,save,travel,sound});return true}
+    if(k.startsWith('steam')){
+      const route=steamRoutes.find(r=>r.key===k);
+      if(route){travel(state.floor==='ST'?route.level:'ST',k);return true}
+    }
     if(k==='publicRoad'){travel('R01','public');return true}
     if(k==='response'){
       say(f.day<2?'The entrance is damaged. Use the open lane beside the truck.':
@@ -778,7 +790,7 @@ const shift=(()=>{
       }
       renderer.toneMappingExposure=state.floor==='B'&&!state.flags.power?.79:1.14;
       if(zone.bay?.afloat)cityText(el('walkerStatus').querySelector('strong'),'LAUNCH  /  '+Math.round(zone.bay.speed*1.944)+' KT');
-      cityText(el('citySector'),zone.bay?'R02  /  Bay and islands':state.floor==='R03'?'R03  /  County Road':state.floor==='R01'?'R01  /  Industrial park':state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
+      cityText(el('citySector'),state.floor==='ST'?'B1  /  Steam tunnels':zone.bay?'R02  /  Bay and islands':state.floor==='R03'?'R03  /  County Road':state.floor==='R01'?'R01  /  Industrial park':state.floor==='W'?'Waterfront  /  North Quay':wingKit.titles[state.floor]);
       cityText(el('walkerRange'),zone.bay?.afloat?'W/S throttle • A/D steer • I chart':['R01','R03'].includes(state.floor)?'I  /  Map and jobs':state.hp+' HP  •  '+state.med+' KIT');
     }
     let message='';

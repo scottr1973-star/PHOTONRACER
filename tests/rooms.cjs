@@ -10,10 +10,10 @@ const assets=new Set();
 T.TextureLoader.prototype.loadAsync=async path=>{
   assert(fs.existsSync(path),path);assets.add(path);return new T.Texture();
 };
-const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural','wa01-r01','port-missions','port','rooms','controls','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
+const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural','wa01-r01','port-missions','port','rooms','controls','steam','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
 const kit=vm.runInNewContext(source+'\nwingKit',world);
 (async()=>{
-  for(const id of ['A','breach','WC','G','L','B','W']){
+  for(const id of ['A','breach','WC','G','L','B','ST','W']){
     const flags={breach:id==='breach'};
     const zone=kit.build(id==='breach'?'A':id,{side:1},flags);
     await zone.ready;
@@ -72,7 +72,7 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
       for(const site of zone.sites)if(Math.hypot(site.x-x,site.z-z)<2.3)missing.delete(site.key);
       for(const [a,b] of [[x-0.5,z],[x+0.5,z],[x,z-.5],[x,z+.5]]){
         const key=a+','+b;
-        if(seen.has(key)||Math.abs(a)>=32||b>=23||b<=(id==='breach'?-62:-23))continue;
+        if(seen.has(key)||Math.abs(a)>=32||b>=(id==='ST'?28:23)||b<=(id==='breach'?-62:id==='ST'?-28:-23))continue;
         if(zone.solids.some(o=>a>=o.minX-.35&&a<=o.maxX+.35&&b>=o.minZ-.35&&b<=o.maxZ+.35))continue;
         seen.add(key);queue.push([a,b]);
       }
@@ -83,6 +83,14 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
       zone.moving.forEach(fn=>fn(.016));assert(!guard.visible);
       flags.day=2;zone.moving.forEach(fn=>fn(.016));assert(guard.visible);
     }
+    if(id==='ST'){
+      assert.equal(zone.sites.length,4);
+      for(const r of vm.runInNewContext('steamRoutes',world)){
+        assert(seen.has([24*r.dx,24*r.dz].join(',')),r.key);
+        assert(!seen.has([27*r.dx,27*r.dz].join(',')),r.key+' sealed');
+      }
+    }
+    if(id==='B')assert(seen.has('-13,0.5'));
     assert.deepEqual([...missing],[],id+' interaction approach');
     console.log(id,zone.sites.length,'sites',seen.size,'accessible grid points');
     zone.dispose();
@@ -120,6 +128,11 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
   return {grid,tail};
   }
   const width=1281,{grid,tail}=flood(port,rooms,width,961,912*width+240);
+  for(const route of vm.runInNewContext('steamRoutes',world).filter(r=>r.level==='R01')){
+    const {x,z,key}=route;
+    assert(port.sites.some(s=>s.key===key));
+    assert.equal(grid[Math.round(2*(z-2.1))*width+2*x],2,key+' clear arrival');
+  }
   const rural=kit.build('R03',{},{});await rural.ready;
   const country=vm.runInNewContext("ruralPlan",world);
   const areas=country.buildings.flatMap(b=>b.interiors[0].rooms);

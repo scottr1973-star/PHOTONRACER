@@ -319,6 +319,7 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
       if(job)anchor(room.id,job[0],...room.interaction_anchor,job[1]);
     }
   }
+  if(id==='R01')steamDoors(id,{panel,part,metal,dark,label,site});
   if(bay)return buildBay({T,scene,part,own,asset,flags,solids,aims,actors,site,launch,dome,water,ground,glow,surface,metal,dark,white,tube,quad,concrete,hazard,timber,containers,ice,amber,label});
   if(rural){
     aims.county={x:500,z:798,name:'Industrial park'};

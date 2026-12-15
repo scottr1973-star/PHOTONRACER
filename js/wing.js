@@ -149,6 +149,7 @@ const wingKit=(()=>{
       const key=[path,u,v].join('|');
       if(!textures.has(key)){
         const t=own(new T.Texture());
+        t.userData.sourcePath=path;
         t.userData.glass=/glass|window|office_warm|office_wide/i.test(path);
         pending.push(loader.loadAsync(path).then(src=>{
           t.image=src.image;t.needsUpdate=true;src.dispose();
@@ -162,7 +163,16 @@ const wingKit=(()=>{
     const surface=(color,map,metalness=.08)=>own(new T.MeshStandardMaterial({color,map:map||null,metalness,roughness:.54}));
     const glow=(color,map)=>own(new T.MeshBasicMaterial({color,map:map||null,toneMapped:false}));
     const photo=(path,u,v)=>asset('images/01_materials/v05_photoreal/'+path+'_diffuse_candidate.png',u,v);
+    // Keep each data texture linear and share it across all instances of a finish.
+    function finishDetail(mat,kind,strength,u,v){
+      const file='images/01_materials/v10_pbr/'+kind+'/'+kind+'_';
+      mat.normalMap=asset(file+'normal.png',u,v);
+      mat.roughnessMap=asset(file+'roughness.png',u,v);
+      mat.normalMap.colorSpace=mat.roughnessMap.colorSpace=T.NoColorSpace;
+      mat.normalScale.set(strength,strength);
+    }
     const cube=own(new T.BoxGeometry()),quad=own(new T.PlaneGeometry()),tube=own(new T.CylinderGeometry(.5,.5,1,16));
+    const bevels=new Map();
     const office=id==="G"?officeKit({T,scene,asset,own,surface,part,solids,face,tube}):null;
     const wall=office?.wall||surface(basement?0x958e81:0xe4eeee,photo('walls/'+(basement?'concrete_block_wall':'brushed_steel_panel_clean'),3,1));
     const metal=surface(0xb8c2c8,photo('walls/brushed_steel_panel_clean'),.42);
@@ -229,7 +239,35 @@ const wingKit=(()=>{
     const lifts=Object.hasOwn(titles,id)?{P:buildLift('P')}:{};
     if(lifts.P&&id!=='A')lifts.F=buildLift('F');
 
+    // Rounded edge bands catch room lights. Share one geometry for compact
+    // fittings and another for long horizontal/vertical rails.
+    function edgeProfile(axis){
+      if(bevels.has(axis))return bevels.get(axis);
+      const g=own(new T.BoxGeometry(1,1,1,3,3,3));
+      const p=g.attributes.position,n=g.attributes.normal,uv=g.attributes.uv;
+      const vec=new T.Vector3();
+      for(let i=0;i<p.count;i++){
+        vec.fromBufferAttribute(p,i);
+        let edges=0;
+        for(const k of ['x','y','z'])if(Math.abs(vec[k])>.4)edges++;
+        for(const k of ['x','y','z']){
+          const r=axis===k?.007:.055,outer=Math.abs(vec[k])>.4;
+          vec[k]=Math.sign(vec[k])*(.5-r+(outer?r/Math.sqrt(edges):0));
+        }
+        p.setXYZ(i,vec.x,vec.y,vec.z);
+        const a=n.getX(i),b=n.getY(i),c=n.getZ(i);
+        uv.setXY(i,.5+(a?-a*vec.z:vec.x),.5+(b?-b*vec.z:vec.y));
+        vec.set(...['x','y','z'].map(k=>Math.abs(vec[k])>.5-(axis===k?.007:.055)+.001?Math.sign(vec[k]):0)).normalize();
+        n.setXYZ(i,vec.x,vec.y,vec.z);
+      }
+      bevels.set(axis,g);return g;
+    }
     function part(x,y,z,w,h,d,mat,solid=false,geo=cube,rx=0){
+      if(geo===cube&&mat.isMeshStandardMaterial&&Math.min(w,h,d)>.055&&Math.max(w,h,d)<4.5&&
+        (mat===metal||mat===trim||mat===dark||mat===office?.wood||mat===black)){
+        const max=Math.max(w,h,d);
+        geo=edgeProfile(max<2*Math.min(w,h,d)?'':max===w?'x':max===h?'y':'z');
+      }
       unit.position.set(x,y,z);unit.scale.set(w,h,d);unit.rotation.set(rx,0,0);unit.updateMatrix();
       if(!batches.has(mat))batches.set(mat,new Map());
       const batch=batches.get(mat);
@@ -288,7 +326,8 @@ const wingKit=(()=>{
     scene.add(new T.HemisphereLight(0xf8fcff,0x8e989e,office?1.36:basement?1.25:1.85));
     const sun=new T.DirectionalLight(0xfff5dd,office?.76:1.45);sun.position.set(-4,7,3);scene.add(sun);
     let decor;
-    if(id==='WC'){
+    if(id==='ST')decor=buildSteam({T,scene,own,asset,part,surface,photo,metal,dark,glow,site,panel,label,flags,quad});
+    else if(id==='WC'){
       wall.map=asset('images/01_materials/v05_photoreal/walls/ceramic_utility_wall_tiles_basecolor.png',3,1);
       floor.map=photo('floors/epoxy_speckled',4,4);
       const glazed=surface(0xb1c5c2,asset('images/01_materials/v10_pbr/emerald_glazed_tile/emerald_glazed_tile_basecolor.png',4,1));
@@ -380,12 +419,24 @@ const wingKit=(()=>{
       site('street','Main entrance',-15.5,-7);
     }
     }
+    if(basement)steamDoors(id,{panel,part,metal,dark,label,site});
     if(lifts.P){
       // The landing stays on the corridor side of the service door.
       const lobby=id==='A',x=lobby?-15.78:6.7,z=lobby?6.4:2.72,a=lobby?Math.PI/2:Math.PI;
       panel('serviceDoor',x,1.24,z,1.44,a);
       panel('stairs',x,2.88,z,1.73,a);
       site('stairs','Stairwell',x+(lobby?.16:0),z-(lobby?0:.16));
+    }
+    // Only materials actually used in the active zone incur texture uploads.
+    for(const mat of batches.keys()){
+      const path=mat.map?.userData.sourcePath||'';
+      if(!mat.isMeshStandardMaterial||mat.normalMap)continue;
+      if(path.includes('emerald_glazed_tile'))finishDetail(mat,'emerald_glazed_tile',.34,4,1);
+      else if(/brushed_steel|galvanized_zinc/.test(path))finishDetail(mat,'brushed_titanium',.14,2,1);
+      else if(/floors\/(concrete|epoxy|asphalt)|asphalt_wet|poured_concrete|concrete_block/.test(path)){
+        const large=id==='R01'||id==='R03';
+        finishDetail(mat,'weathered_concrete',path.includes('epoxy')?.085:.21,large?48:id==='ST'?2:6,large?48:id==='ST'?3:4);
+      }
     }
     for(const [mat,groups] of batches)for(const [geo,poses] of groups){
       const m=new T.InstancedMesh(geo,mat,poses.length);poses.forEach((p,i)=>m.setMatrixAt(i,p));scene.add(own(m));
@@ -403,6 +454,26 @@ const wingKit=(()=>{
     }
     floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
+    if(people.length&&id!=='R02'){
+      const c=document.createElement('canvas');c.width=c.height=64;
+      const g=c.getContext('2d'),shade=g.createRadialGradient(32,32,0,32,32,32);
+      shade.addColorStop(0,'#02060bc9');shade.addColorStop(.45,'#02060b62');shade.addColorStop(1,'#02060b00');
+      g.fillStyle=shade;g.fillRect(0,0,64,64);
+      const mat=own(new T.MeshBasicMaterial({map:own(new T.CanvasTexture(c)),transparent:true,depthWrite:false}));
+      const shadows=own(new T.InstancedMesh(quad,mat,people.length));shadows.frustumCulled=false;
+      scene.add(shadows);
+      const update=()=>{
+        let count=0;
+        for(const m of people){
+          if(!m.visible)continue;
+          unit.position.set(m.position.x,id==='R01'||id==='R03'?.065:.027,m.position.z);
+          unit.rotation.set(-Math.PI/2,0,m.rotation.y);unit.scale.set(1.17,.69,1);unit.updateMatrix();
+          shadows.setMatrixAt(count++,unit.matrix);
+        }
+        shadows.count=count;shadows.instanceMatrix.needsUpdate=true;
+      };
+      decor.moving.push(update);update();
+    }
     return {scene,controls,lifts,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,stepPose,titles,rooms};

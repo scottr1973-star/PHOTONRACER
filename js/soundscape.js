@@ -52,7 +52,7 @@ const shiftAudio=(()=>{
   function tick(id,bay,p){
     if(!available()){if(loops.size)stop();return}
     const afloat=bay?.afloat;
-    const bed={factory:'factory_room_tone',R01:'waterfront_wind',R02:'water_lapping',W:'water_lapping',B:'underground_drainage',L:'transformer_hum'}[id];
+    const bed={factory:'factory_room_tone',R01:'waterfront_wind',R02:'water_lapping',W:'water_lapping',ST:'boiler_room',B:'underground_drainage',L:'transformer_hum'}[id];
     loop('room',bed,.14);
     const speed=Math.abs(bay?.speed||0)/34;
     loop('motor',afloat?'marine_electric_motor':null,.09+speed*.27,.74+speed*.65);
@@ -63,7 +63,7 @@ const shiftAudio=(()=>{
       const stride=(typeof mgeGait==='undefined'?0:mgeGait.run)*.94+3.46;
       if(walk>=stride){
         walk%=stride;
-        const kind=bay?(p.z>235&&p.z<580?'wood_dock':'gravel'):id==='B'?'steel':id==='W'||id==='R01'?'wet_concrete':'concrete';
+        const kind=bay?(p.z>235&&p.z<580?'wood_dock':'gravel'):(id==='B'||id==='ST')?'steel':id==='W'||id==='R01'?'wet_concrete':'concrete';
         const carpet=id==='G',tile=id==='A'||id==='WC';
         play(kind+'_step_0'+(1+foot++%3),(foot%2?.116:.101)*(carpet?.52:1),
           (carpet?.78:tile?1.07:.91)+Math.random()*.13);
