@@ -20,8 +20,8 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
     if(['A','breach','G','L','B'].includes(id)){
       const landing=zone.sites.find(site=>site.key==='stairs');
       assert(landing);
-      assert(!zone.solids.some(o=>landing.x>=o.minX-.35&&landing.x<=o.maxX+.35&&
-        landing.z-1.14>=o.minZ-.35&&landing.z-1.14<=o.maxZ+.35),'stair arrival clear');
+      assert(!zone.solids.some(o=>landing.x+(id==='A'||id==='breach'?1.14:0)>=o.minX-.35&&landing.x+(id==='A'||id==='breach'?1.14:0)<=o.maxX+.35&&
+        landing.z-(flags.breach||id==='A'?0:1.14)>=o.minZ-.35&&landing.z-(flags.breach||id==='A'?0:1.14)<=o.maxZ+.35),'stair arrival clear');
       assert.equal(Object.keys(zone.lifts).length,['A','breach'].includes(id)?1:2);
       for(const lift of Object.values(zone.lifts)){
       assert.deepEqual([...lift.panel.stops],lift.key==='F'?['L','G','B']:['L','G','A','B']);
@@ -72,10 +72,16 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
       for(const site of zone.sites)if(Math.hypot(site.x-x,site.z-z)<2.3)missing.delete(site.key);
       for(const [a,b] of [[x-0.5,z],[x+0.5,z],[x,z-.5],[x,z+.5]]){
         const key=a+','+b;
-        if(seen.has(key)||Math.abs(a)>=32||Math.abs(b)>=23)continue;
+        if(seen.has(key)||Math.abs(a)>=32||b>=23||b<=(id==='breach'?-62:-23))continue;
         if(zone.solids.some(o=>a>=o.minX-.35&&a<=o.maxX+.35&&b>=o.minZ-.35&&b<=o.maxZ+.35))continue;
         seen.add(key);queue.push([a,b]);
       }
+    }
+    if(id==='breach'){
+      assert(seen.has('0,-53')&&seen.has('-2.5,-12')&&seen.has('2.5,-12'));
+      const guard=zone.scene.getObjectByName('Entrance response');
+      zone.moving.forEach(fn=>fn(.016));assert(!guard.visible);
+      flags.day=2;zone.moving.forEach(fn=>fn(.016));assert(guard.visible);
     }
     assert.deepEqual([...missing],[],id+' interaction approach');
     console.log(id,zone.sites.length,'sites',seen.size,'accessible grid points');

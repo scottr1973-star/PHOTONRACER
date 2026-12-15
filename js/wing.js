@@ -12,8 +12,9 @@ const wingKit=(()=>{
   function stepPose(cycle,stride,run){
     const u=cycle%1,stance=.56,span=stride*stance;
     const t=Math.max(0,(u-stance)/(1-stance));
-    const ankle=u<stance?span*.5-u*stride:span*(t*t*(3-2*t)-.5);
-    const lift=(.113+.058*run)*Math.sin(Math.PI*t)**2;
+    const ankle=u<stance?span*.5-u*stride:span*(t*t*(3-2*t)-.5)
+      -stride*(1-stance)*t*(1-t)*(1-2*t); // match ground velocity at lift and contact
+    const lift=(.113+.058*run)*Math.sin(Math.PI*t)**2*(1.15-.30*t);
     const hip=Math.sqrt(.83**2-(span*.5)**2)+.028*Math.sin(2*Math.PI*u)**2;
     const rise=hip-lift,d=Math.hypot(ankle,rise);
     const bend=Math.sqrt(Math.max(0,.42**2-d*d/4))/d;
@@ -103,7 +104,9 @@ const wingKit=(()=>{
         leg.correctZ=(lock.x-ax)*sin+(lock.z-az)*cos;
         const gesture=attention*(.5+.5*Math.sin(time*4+side))*(side>0?1:.34);
         const brace=stress*(side>0?.53:.31)+injured*.27;
-        const shoulder=side*Math.cos((phase-.04)*Math.PI*2)*weight*(.34+.10*run)+brace*.26+gesture*.14;
+        const swing=side*Math.cos((phase-.04)*Math.PI*2)*weight*(.34+.10*run);
+        leg.armX=.31*lateral*Math.sin(swing);
+        const shoulder=swing*depth+brace*.26+gesture*.14;
         const forearm=shoulder+.18*weight+gesture*.38+brace*.54;
         leg.elbowZ=.31*Math.sin(shoulder);
         leg.elbowY=.31*(1-Math.cos(shoulder));
@@ -116,7 +119,7 @@ const wingKit=(()=>{
         const leg=side<0?left:right;
         // A common translation preserves the entire palm through the swing.
         if(skin[i].hand){
-          pos.setXYZ(i,x+sway+flinch*.08+injured*.078-side*(leg.palm+.018),
+          pos.setXYZ(i,x+leg.armX+sway+flinch*.08+injured*.078-side*(leg.palm+.018),
             y+rise+breath-duck+leg.elbowY+leg.wristY+leg.palm*.28,
             leg.elbowZ+leg.wristZ+leg.palm+duck*.84+.064*weight-side*.23*twist);
           continue;
@@ -127,7 +130,7 @@ const wingKit=(()=>{
         const chest=torso*(duck*.84+.064*weight-x*twist);
         const nod=neck*(y-1.56);
         pos.setXYZ(i,x+lateral*travel+support*leg.correctX+hips*sway+torso*(flinch*.08+injured*.078)
-          +nod*tilt+neck*gaze*.055-side*arm*(leg.palm*lower+.018*palm),
+          +arm*leg.armX*(upper+lower)*.5+nod*tilt+neck*gaze*.055-side*arm*(leg.palm*lower+.018*palm),
           y+lift+torso*breath+hips*(rise-duck)+arm*(leg.elbowY*upper+leg.wristY*lower+leg.palm*palm*.28)
           +neck*(-tilt*x+.009*attention*Math.sin(time*6.6)),
           depth*travel+support*leg.correctZ+chest+neck*(-gaze*x+.046*injured)
@@ -173,11 +176,11 @@ const wingKit=(()=>{
     // Local coordinates: u runs across the opening, d points into the car.
     function buildLift(key){
       const freight=key==='F',side=freight?-1:1;
-      const lobby=id==='A',angle=lobby?Math.PI:-side*Math.PI/2;
-      const at=(u,d)=>lobby?[-11-u,12+d]:[side*(16+d),side*u];
+      const angle=-side*Math.PI/2;
+      const at=(u,d)=>[side*(16+d),side*u];
       function block(u,y,d,w,h,l,mat,solid=false){
         const [x,z]=at(u,d);
-        part(x,y,z,lobby?w:l,h,lobby?l:w,mat,solid);
+        part(x,y,z,l,h,w,mat,solid);
       }
       block(0,-.05,1.4,3.2,.11,3,metal);
       block(0,2.86,1.4,3.2,.12,3,dark);
@@ -211,9 +214,9 @@ const wingKit=(()=>{
       const panel=controls.lift(at,angle,id,freight);
       const [x,z]=at(0,-.25);
       label(titles[id].split(' ')[0],x,2.91,z,.96,angle);
-      const gate={minX:x-(lobby?1.06:.04),maxX:x+(lobby?1.06:.04),minZ:z-(lobby?.04:1.06),maxZ:z+(lobby?.04:1.06)};
-      const depth=p=>lobby?p.z-12:side*p.x-16;
-      const near=p=>Math.abs(lobby?p.x+11:p.z)<1.65&&depth(p)>-2.85;
+      const gate={minX:x-.04,maxX:x+.04,minZ:z-1.06,maxZ:z+1.06};
+      const depth=p=>side*p.x-16;
+      const near=p=>Math.abs(p.z)<1.65&&depth(p)>-2.85;
       function set(t){
         const i=solids.indexOf(gate);
         if(t<1&&i<0)solids.push(gate);
@@ -379,10 +382,10 @@ const wingKit=(()=>{
     }
     if(lifts.P){
       // The landing stays on the corridor side of the service door.
-      const lobby=id==='A',x=lobby?-7.9:6.7,z=lobby?11.63:2.72;
-      panel('serviceDoor',x,1.24,z,1.44,Math.PI);
-      panel('stairs',x,2.88,z-.02,1.73,Math.PI);
-      site('stairs','Stairwell',x,z-.16);
+      const lobby=id==='A',x=lobby?-15.78:6.7,z=lobby?6.4:2.72,a=lobby?Math.PI/2:Math.PI;
+      panel('serviceDoor',x,1.24,z,1.44,a);
+      panel('stairs',x,2.88,z,1.73,a);
+      site('stairs','Stairwell',x+(lobby?.16:0),z-(lobby?0:.16));
     }
     for(const [mat,groups] of batches)for(const [geo,poses] of groups){
       const m=new T.InstancedMesh(geo,mat,poses.length);poses.forEach((p,i)=>m.setMatrixAt(i,p));scene.add(own(m));

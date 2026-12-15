@@ -1066,6 +1066,19 @@
   @keyframes liftbar{from{transform:scaleX(.02)}to{transform:scaleX(1)}}
   #dialogue strong{color:#9cf9ff;font-size:16px}
   #dialogue button{margin:3px}
+  #host #storyWatch{position:absolute;right:calc(max(12px,env(safe-area-inset-right)) + clamp(102px,13vw,156px));top:max(10px,env(safe-area-inset-top));z-index:98;border:1px solid #58cddd88;border-radius:6px;padding:7px 10px;background:#051723e8;color:#bff9ff;font:700 clamp(10px,1.35vw,14px) system-ui;font-variant-numeric:tabular-nums;white-space:pre;box-shadow:inset 0 1px 7px #10e9ff24;touch-action:manipulation}
+  #host:not(.cityMode) #storyWatch,#host:is(.shiftDialog,.cityMapOpen) #storyWatch{display:none}
+  #host.cityMode.shiftDialog #campaign{display:block;position:absolute;inset:0;pointer-events:none;z-index:96;color:white;font:600 13px system-ui}
+  #host.cityMode #dialogue.storyCalendar{width:min(500px,90vw);max-height:91vh;padding:12px;box-sizing:border-box}
+  #dialogue.storyCalendar nav{display:flex;gap:6px;align-items:center;margin:7px 0}
+  #dialogue.storyCalendar nav button:last-child{margin-left:auto}
+  #dialogue.storyCalendar>div{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}
+  #host.cityMode #dialogue.storyCalendar button{min-width:0;min-height:31px;padding:5px 7px;margin:0;font:650 13px system-ui;color:#d4faff;cursor:pointer}
+  #host.cityMode #dialogue.storyCalendar button[disabled]{opacity:.42;cursor:default}
+  #host.cityMode #dialogue.storyCalendar button[aria-current]{outline:2px solid #ffc354}
+  #host.cityMode #dialogue.storyCalendar button[aria-pressed=true]{background:#87f8ff;color:#041622}
+  #dialogue.storyCalendar p{margin:10px 0 0;line-height:1.4}
+  @media(max-width:560px){#dialogue.storyCalendar>div{grid-template-columns:repeat(6,1fr)}#host #storyWatch{top:53px;right:12px}}
   #dialogue.liftPanel:not([hidden]){display:flex;align-items:center;justify-content:center;gap:clamp(8px,2vw,24px);width:max-content;max-width:95vw;max-height:96vh;padding:min(2vh,16px);background:linear-gradient(115deg,#273640,#071520 43%,#0e202b);box-shadow:0 14px 45px #000b,inset 0 1px #80cedc88}
   .liftPanel .plate{position:relative;flex:none;filter:drop-shadow(0 5px 5px #0009)}
   .liftPanel canvas{display:block;height:auto;width:auto;max-height:89vh;max-width:37vw;pointer-events:none}
@@ -2399,6 +2412,7 @@
 <script src="js/checkpoints.js"></script>
 <script src="js/players.js"></script>
 <script src="js/exchange.js"></script>
+<script src="js/story-time.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/deck.js"></script>
 <script src="js/cascade.js"></script>
@@ -2444,9 +2458,10 @@ const mgeRenderOptions=new URLSearchParams(location.search);
 const mgeFilterLimit=mgeRenderOptions.get('mgefilter')==='16'?16:8;
 
 // MGE-R04.B: Simulation-owned humanoid gait.
-const mgeGait={phase:0,weight:0,run:0};
+const mgeGait={vx:0,vz:0,phase:0,weight:0,run:0};
 
 function mgeResetGait(){
+  mgeGait.vx=mgeGait.vz=0;
   mgeGait.phase=0;mgeGait.strike=0;
   mgeGait.weight=0;
   mgeGait.run=0;
@@ -7651,8 +7666,12 @@ function updateCity(dt){
         .addScaledVector(right,movePad.x+deck.held('right')-deck.held('left')+Number(held('KeyD'))-Number(held('KeyA')));
       if(move.lengthSq()>0){
         move.clampLength(0,1).multiplyScalar(
-          (deck.crouch?3:deck.held('run')||held('ShiftLeft')||held('ShiftRight')?14:7)*dt
+          deck.crouch?3:deck.held('run')||held('ShiftLeft')||held('ShiftRight')?14:7
         );
+        const blend=1-Math.exp(-18*dt);
+        mgeGait.vx+=(move.x-mgeGait.vx)*blend;
+        mgeGait.vz+=(move.z-mgeGait.vz)*blend;
+        move.set(mgeGait.vx*dt,0,mgeGait.vz*dt);
 
         const steps=Math.max(
           1,Math.ceil(move.length()/0.18)
@@ -7680,6 +7699,7 @@ function updateCity(dt){
       }
     }
     }
+    if(gaitX===city.walkPos.x&&gaitZ===city.walkPos.z)mgeGait.vx=mgeGait.vz=0;
     mgeAdvanceGait(Math.hypot(
       city.walkPos.x-gaitX,
       city.walkPos.z-gaitZ
@@ -8229,7 +8249,8 @@ const hcpsViews=[
   ['left_side_nose_left',false,3.35],['front_three_quarter',false,3.05]
 ];
 const hcpsTextures=new Map(),hcpsLoader=new THREE.TextureLoader();
-let hcpsSprite=null,hcpsSector=null,hcpsPreloaded=false;
+let hcpsSprite=null,hcpsRival=null;
+const hcpsSectors=new WeakMap();
 function hcpsLoadImage(path){
   if(hcpsTextures.has(path))return hcpsTextures.get(path);
   let finish;
@@ -8259,19 +8280,21 @@ function hcpsLoadImage(path){
   return entry;
 }
 hcpsLoadImage(hcpsChasePath);
+for(const [view] of hcpsViews)hcpsLoadImage(hcpsShipRoot+view+'.png');
 function hcpsSelectView(dx,dz,dir){
+  const hcpsSector=hcpsSectors.get(dir)??null;
   const angle=Math.atan2(-dx*dir.z+dz*dir.x,dx*dir.x+dz*dir.z),step=Math.PI/4;
   let sector=Math.round(angle/step);
   if(hcpsSector!==null&&Math.abs(Math.atan2(Math.sin(angle-hcpsSector*step),Math.cos(angle-hcpsSector*step)))<step*.62)sector=hcpsSector;
-  hcpsSector=sector;return hcpsViews[(sector+8)%8];
+  hcpsSectors.set(dir,sector);return hcpsViews[(sector+8)%8];
 }
 function hcpsPreparePlayer(restore){
   if(!started||!player.ship.visible)return;
   const walking=activeMode.city&&city.walking;
-  if(!walking){hcpsSector=null;if(cameraDirector.mode!=='third')return;}
+  if(!walking){hcpsSectors.delete(player.dir);if(cameraDirector.mode!=='third')return;}
   const dx=camera.position.x-player.pos.x,dz=camera.position.z-player.pos.z;
   const distance=Math.hypot(dx,dz),dy=camera.position.y-player.pos.y-.6;
-  if(walking&&!hcpsPreloaded){hcpsPreloaded=true;for(const [view] of hcpsViews)hcpsLoadImage(hcpsShipRoot+view+'.png');}
+
   if(distance<(walking?2.35:3)||Math.abs(Math.atan2(dy,distance))>(walking?.65:.85))return;
   let path=hcpsChasePath,flip=false,width=2.44;
   if(walking){const [view,mirror,w]=hcpsSelectView(dx,dz,player.dir);path=hcpsShipRoot+view+'.png';flip=mirror;width=w;}
@@ -8286,6 +8309,38 @@ function hcpsPreparePlayer(restore){
   hcpsSprite.material.rotation=walking?0:(player.bank||0);
   const exhausts=player.ship.userData.exhausts||[];
   for(const child of player.ship.children){restore.push([child,child.visible]);child.visible=child===hcpsSprite||(!walking&&exhausts.includes(child)&&child.visible);}
+}
+// Both hulls share the same six photographic textures and mirrored UVs.
+// Shift only cyan illumination, leaving neutral bodywork and specular whites intact.
+function hcpsPrepareRival(restore){
+  if(!started||!ai.ship.visible||!ai.alive)return;
+  const dx=camera.position.x-ai.pos.x,dz=camera.position.z-ai.pos.z;
+  const range=Math.hypot(dx,dz);
+  if(range<1.5||Math.abs(camera.position.y-ai.pos.y-.6)>range*.92)return;
+  const [view,flip,width]=hcpsSelectView(dx,dz,ai.dir);
+  const image=hcpsLoadImage(hcpsShipRoot+view+'.png');
+  if(!image.ready)return;
+  const map=flip?image.mirror:image.texture;
+  if(!hcpsRival){
+    const mat=new THREE.SpriteMaterial({map,alphaTest:.32,depthWrite:true,toneMapped:false});
+    mat.onBeforeCompile=shader=>{
+      shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+        #include <map_fragment>
+        vec3 rgb=diffuseColor.rgb;
+        float accent=max(0.0,min(rgb.b,rgb.g)-rgb.r);
+        diffuseColor.rgb=vec3(rgb.r+accent,rgb.g-.94*accent,rgb.b-.17*accent);
+      `);
+    };
+    hcpsRival=new THREE.Sprite(mat);hcpsRival.name='HCPS / magenta vehicle image';
+    hcpsRival.center.set(.5,.18);hcpsRival.position.y=.14;hcpsRival.visible=false;
+    ai.ship.add(hcpsRival);
+  }
+  hcpsRival.material.map=map;hcpsRival.material.rotation=ai.bank||0;
+  hcpsRival.scale.set(width,width/image.aspect,1);
+  for(const child of ai.ship.children){
+    restore.push([child,child.visible]);
+    child.visible=child===hcpsRival||(child.visible&&ai.ship.userData.exhausts.includes(child));
+  }
 }
 function hcpsRenderWorld(){
   if(started&&activeMode.story&&!paused&&shift.blocked)shift.converse();
@@ -8303,6 +8358,7 @@ function hcpsRenderWorld(){
       if(city.walking)factoryView.renderMirrors();else factoryView.hideSurfaces();
     }
     hcpsPreparePlayer(restore);
+    hcpsPrepareRival(restore);
     if(started&&activeMode.city)factoryView.prepare(camera,performance.now()/1000);
     if(started&&activeMode.city&&factoryView.optics)factoryView.optics(scene,camera);
     else renderer.render(scene,camera);
@@ -8322,6 +8378,7 @@ requestAnimationFrame(function tick(now){
   last=now;
 
   const updateStart=performance.now();
+  if(started&&activeMode.story)shift.advanceTime(now);
   activeMode.update(dt);
 
   const renderStart=performance.now();

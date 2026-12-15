@@ -44,7 +44,7 @@ function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,sa
     case 'welcome':{
       const line=f.breach?(f.aided?'They got him out of the glass. Thank you. Mara’s in Administration.':'I was talking to him and then… glass everywhere. He’s by the security desk. Please, go check on him. Mara’s in Administration.'):'Welcome to Moonskai Labs. We have a prototype demonstration today. Your shift starts in Q1.';
       speak('Reception',line);
-      if(!f.badge)offer(line,'Collect employee badge',()=>mark('badge','Administration is through the rear doors, beside the public lift.'));
+      if(!f.badge)offer(line,'Collect employee badge',()=>mark('badge','Administration is on the west wall, across from the emergency exit.'));
       else say(line);break;
     }
     case 'watch':

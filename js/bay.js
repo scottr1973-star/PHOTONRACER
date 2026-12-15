@@ -169,6 +169,7 @@ function buildBay({T,scene,part,own,asset,flags:f,solids,aims,actors,site,launch
   function update(dt){
     time+=dt;
     water.map.offset.x+=dt*.013;water.map.offset.y+=dt*.004;
+    scene.fog.density=f.day>=18&&f.day<=f.fogThrough?.0036:.00088;
     dome.position.copy(camera.position);
     pickup.x=600+Math.sin(time*.063)*28;pickup.z=530+Math.cos(time*.09)*10;
     cargo.visible=!f.salvage;cargo.position.set(pickup.x,-1+.13*Math.sin(time*1.6),pickup.z);cargo.rotation.z=Math.cos(time)*.062;

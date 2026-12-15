@@ -403,6 +403,8 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
       k=>cells.get(k)?.some(o=>segmentHitsObstacle(a,b,o,pad)));
   }
   const moving=[dt=>{
+    const light=.21+.79*Math.max(0,Math.sin(((flags.solar??9)-6)*Math.PI/12));
+    dome.material.color.setRGB(light,light,light+.13);
     if(rural){
       clinicLight.color.setHex(flags.clinicPower?0x56ffd4:0xff8151);
       fridgeFinish.color.setHex(flags.clinicPower?0xffffff:0x736963);

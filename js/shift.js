@@ -120,6 +120,9 @@ const shift=(()=>{
     ui.innerHTML='<img id="fieldEmitter" src="images/06_props/interiors/field-emitter.png" alt=""><img id="workGlove" alt="" src="images/06_props/interiors/extended-glove.png"><div id="shiftTools"><button data-act="strike">Strike · J</button><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
     cityHost.append(ui);modal=el('dialogue');prompt=el('context');status=el('mission');tools=el('shiftTools');
     prompt.onclick=use;
+    watch=document.createElement('button');watch.id='storyWatch';watch.type='button';
+    watch.title='Calendar and regional reports';watch.onclick=openCalendar;cityHost.append(watch);
+    document.addEventListener('visibilitychange',()=>{lastFrame=null});
     tools.onclick=e=>command(e.target.dataset.act);
     window.addEventListener('keydown',e=>{
       if(!current()||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
@@ -128,11 +131,40 @@ const shift=(()=>{
     },true);
     canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0&&current())command(state.flags.equipped?'pulse':'strike')});
   }
+  let watch,lastFrame=null,minute=-1;
+  function openCalendar(){
+    if(!started||paused||busy||!modal.hidden||!state.hp)return;
+    talker=null;storyTime.open(state,modal,dialog,close);
+  }
+  function advanceTime(now){
+    const elapsed=lastFrame===null?0:(now-lastFrame)/1000;
+    lastFrame=null;
+    if(!state||paused||busy||city.mapOpen||document.hidden||!modal.hidden||!state.hp)return;
+    lastFrame=now;
+    const changed=storyTime.advance(state,elapsed);
+    const next=Math.floor(state.calendar.seconds/60);
+    if(minute!==next){
+      minute=next;watch.textContent=storyTime.label(state);
+      state.flags.hour=Math.floor(next/60)%24;
+      state.flags.solar=(next%1440)/60;
+
+    }
+    if(!state.flags.breach&&state.calendar.seconds>=7.25*3600){
+      state.flags.breach=true;storyTime.breach(state);sound('vehicle_collision_metal');sound('glass_panel_break');
+      if(state.floor==='A'){
+        const p=pos();
+        const safe=Math.abs(p.x)<2.3&&p.z< -7.5?[0,-5,Math.PI]:[p.x,p.z,city.yaw];
+        travel('A','door',{state,position:safe,story:cascade.snapshot()});
+      }else{note('Emergency at the public entrance. Check the lobby.');save()}
+    }
+    if(changed){note(watch.textContent+' · New day');save()}
+  }
   function reset(){
     quiet();shiftAudio.stop();talker=null;
     generation++;busy=false;zone?.dispose();zone=null;clock=until=0;
     shiftImpacts.mount(scene);
     state=campaign(crypto.getRandomValues(new Uint32Array(1))[0]);
+    storyTime.init(state);lastFrame=null;minute=-1;watch.textContent=storyTime.label(state);
     window.speechSynthesis?.cancel();window.speechSynthesis?.getVoices();
     modal.classList.remove('cabin');worker=factoryActors.find(a=>a.kind==='human').mesh;
     factoryView.hideBody();supplyExchange.init(state);close();sync();
@@ -189,7 +221,7 @@ const shift=(()=>{
     dialog('Checkpoints • '+checkpointDB.name,'Saved on this device. Loading replaces this player’s autosave.',choices);
   }
   function note(text){feedback=text;until=clock+3}
-  function close(){modal.classList.remove('inTransit','liftPanel');cityHost.classList.remove('shiftDialog');modal.hidden=true;modal.replaceChildren();resetDriveInput()}
+  function close(){modal.classList.remove('inTransit','liftPanel','storyCalendar');cityHost.classList.remove('shiftDialog');modal.hidden=true;modal.replaceChildren();resetDriveInput()}
   function dialog(title,line,choices=[],lock=false){
     close();cityHost.classList.add('shiftDialog');prompt.hidden=true;modal.hidden=false;
     const h=document.createElement('strong'),p=document.createElement('p');h.textContent=title;p.textContent=line;modal.append(h,p);
@@ -242,6 +274,7 @@ const shift=(()=>{
     const target=restore?.state||state;
     prompt.hidden=true;
     if(['return','done'].includes(restore?.story?.phase??cascade.snapshot().phase))target.flags.breach=true;
+    storyTime.init(target);
     const name=id==='R03'?'R03 • Rural outskirts':id==='R02'?'R02 • Bay and islands':id==='WC'?'Visitor washroom':id==='R01'?'R01 • Waterfront Industrial Park':id==='W'?'Waterfront • North Quay':wingKit.titles[id]||'01  •  Factory';
     const source=zone?.lifts[core];
     const car=source&&source.depth(pos())>.65?source:null;
@@ -250,28 +283,32 @@ const shift=(()=>{
       if(car.open)await slide(car,false,ticket);
       if(ticket!==generation)return;
     }
-    modal.classList.toggle('cabin',core!=='door'&&core!=='stairs'&&!car);
+    modal.classList.toggle('cabin',core!=='admin'&&core!=='public'&&core!=='door'&&core!=='stairs'&&!car);
     if(core==='stairs')dialog('Stairs',wingKit.titles[state.floor]+'   →   '+name,[],true);
-    else dialog(core==='country'?'County Road':core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':core==='door'?'Staff corridor':core==='P'?'Passenger lift':'Freight lift',(core==='country'?'Traveling to ':'Doors closed   /   Preparing ')+name,[],true);
+    else dialog(core==='public'?'Public road':core==='country'?'County Road':core==='boat'?'Boarding harbor launch':core==='north'?'Gate 01':['admin','door'].includes(core)?'Staff corridor':core==='P'?'Passenger lift':'Freight lift',(core==='country'||core==='public'?'Traveling to ':'Doors closed   /   Preparing ')+name,[],true);
     if(car){
       modal.classList.add('inTransit');
       modal.firstChild.textContent=core==='P'?'Passenger lift':'Freight lift';
       modal.lastChild.textContent=wingKit.titles[state.floor]+'   →   '+wingKit.titles[id];
     }
     if(core==='stairs')sound('steel_step_01',.13);
-    else {cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':core==='door'?'terminal_power_on':'service_elevator_start')}
+    else if(core==='public')sound('steel_step_01',.12);
+    else {cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':['admin','door'].includes(core)?'terminal_power_on':'service_elevator_start')}
     let next,timer;
     try{
       if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{},target.flags);
       await Promise.race([Promise.all([next?.ready,new Promise(r=>setTimeout(r,car?2200:850))]),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Floor load timed out')),18000))]);
       if(ticket!==generation){next?.dispose();return}
-      if(restore){cascade.restore(restore.story);state=target;state.cool=0;supplyExchange.init(state);if(restore.ship){player.pos.fromArray(restore.ship.position);player.dir.fromArray(restore.ship.dir);player.speed=city.throttle=0}}
+      if(restore){cascade.restore(restore.story);state=target;minute=-1;lastFrame=null;watch.textContent=storyTime.label(state);state.cool=0;supplyExchange.init(state);if(restore.ship){player.pos.fromArray(restore.ship.position);player.dir.fromArray(restore.ship.dir);player.speed=city.throttle=0}}
       if(target.encounters[id])target.encounters[id].next=0;
       zone?.dispose();zone=next||null;state.floor=id;
       shiftImpacts.mount(zone?.scene||scene,state.damage?.[id]);
       if(!zone){const p=restore?.position||(core==='north'?[60,-115,0]:[116,-55,-Math.PI/2]);enter(...p)}
       else if(restore?.position){
-        enter(...restore.position);
+        // Saves from the old rear lift would otherwise open behind a solid wall.
+        const [x,z]=restore.position;
+        if(id==='A'&&z>11.45&&Math.abs(x+11)<2)enter(13,0,-Math.PI/2);
+        else enter(...restore.position);
         for(const lift of Object.values(zone.lifts))if(lift.near(pos())&&lift.depth(pos())>-.7){lift.set(1);lift.open=true}
       }
       else if(car&&zone.lifts[core]){
@@ -282,11 +319,14 @@ const shift=(()=>{
       }
       else if(core==='stairs'){
         const landing=zone.sites.find(site=>site.key==='stairs');
-        enter(landing.x,landing.z-1.14,Math.PI);
+        if(id==='A')enter(landing.x+1.14,landing.z,Math.PI/2);
+        else enter(landing.x,landing.z-1.14,Math.PI);
         sound('steel_step_02',.13);
       }
       else if(id==='WC')enter(0,1.9,Math.PI);
-      else if(id==='A')enter(...(core==='wash'?[6,9,Math.PI]:core==='P'?[-11,9,Math.PI]:[0,8.7,Math.PI]));
+      else if(id==='A'&&core==='admin')enter(-13,-5,Math.PI/2);
+      else if(id==='A'&&core==='public')enter(0,-53,0);
+      else if(id==='A')enter(...(core==='wash'?[13,6.4,-Math.PI/2]:core==='P'?[13,0,-Math.PI/2]:[0,8.7,Math.PI]));
       else if(id==='R02'){state.flags.island=0;enter(185,400,Math.atan2(305,-125))}
       else if(core==='boat'&&id==='W')enter(12,-15,Math.PI);
       else if(core==='boat'&&id==='R01')enter(532,240,Math.PI/2);
@@ -370,7 +410,7 @@ const shift=(()=>{
     const f=state.flags;
     if(zone?.bay)return bayGuide(zone,f,pos()).text;
     if(state.floor==='WC')return 'Return through the rear door';
-    if(state.floor==='A')return !f.badge&&!f.pass?'Register at reception  /  Left desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  Right desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  Rear left';
+    if(state.floor==='A')return !f.badge&&!f.pass?'Register at reception  /  Left desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  Right desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  East wall';
     if(state.floor==='R03')return ruralGuide(zone,f,pos());
     if(state.floor==='R01')return portObjective(zone,f,pos()).text;
     if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
@@ -404,6 +444,12 @@ const shift=(()=>{
     const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;zone?.controls.update();save();note(line)};
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
     if(zone?.bay){bayUse({k,f,state,zone,dialog,say,offer,speak,enter,save,travel,sound});return true}
+    if(k==='publicRoad'){travel('R01','public');return true}
+    if(k==='response'){
+      say(f.day<2?'The entrance is damaged. Use the open lane beside the truck.':
+        f.aided?'The injured employee received help. Security is checking the entrance.':'Security needs a welfare check inside the foyer.');
+      return true;
+    }
     if(lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}))return true;
     if(state.floor==='R03'){
       ruralUse(k,state,dialog,save,travel,()=>supplyExchange.show(state,dialog,()=>{sync();save()}),enter,speak);
@@ -411,7 +457,11 @@ const shift=(()=>{
     }
     if(state.floor==='R01'){
       if(k==='G02'){travel('R03','country');return true}
-      if(k==='G01'){travel('factory','north');return true}
+      if(k==='G01'){
+        if(f.breach)dialog('Gate 01','Return to Moonskai Labs.',[['Public entrance',()=>travel('A','public')],['North gate',()=>travel('factory','north')]]);
+        else travel('factory','north');
+        return true;
+      }
       if(k==='G04'){
         if(f.pilot||f['I-M2']===3)dialog('Harbor launch','Take the helm or use the local crossing.',[['Pilot the bay',()=>travel('R02','boat')],['Board for North Quay',()=>travel('W','boat')]]);
         else say('Launch suspended. Complete Clear the dock in the Journal to open this crossing.');
@@ -456,7 +506,7 @@ const shift=(()=>{
       if(f.pilot||(!f.delivered&&f['I-M2']===3))dialog('Harbor launch','Choose a route.',[['Pilot the bay',()=>travel('R02','boat')],['Board for Industrial park',()=>travel('R01','boat')]]);
       else if(f.delivered)mark('pilot',f.signal?'We received your network signal. Relief cargo secured. Speak to me again to board.':'Cargo secured. Speak to me again to board the harbor launch.');
       else say('Dispatch needs the relief cargo first. Check in with the supervisor at Gate 01.');
-    }else if(k==='wing'||k==='back'){travel('A','door');return true}
+    }else if(k==='wing'||k==='back'){travel('A',state.floor==='G'?'admin':'door');return true}
     else if(k==='stairs'){
       const order=['B','A','G','L'],i=order.indexOf(state.floor);
       const choices=[1,-1].filter(step=>order[i+step]).map(step=>{
@@ -574,7 +624,7 @@ const shift=(()=>{
       talker=null;
       const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',objective())})]];
       actions.push(['Health & equipment',()=>dialog('Health & equipment',state.hp+' HP • '+state.med+' kits • '+(f.armored?'Vest equipped':'No vest')+'\n'+(f.equipped?'Photon '+state.charge+' / '+state.cells:'Unarmed')+(f.optics?f.ar?' • AR active':' • AR available':''))],
-        ['Missions',()=>dialog('Current mission',task)],['Journal',()=>command('journal')],
+        ['Calendar',openCalendar],['Missions',()=>dialog('Current mission',task)],['Journal',()=>command('journal')],
         ['Communications',()=>dialog('Communications',state.lastMessage||(f.radio?'Radio online':'No incoming transmissions'))]);
       if(!zone)actions.push(['Board ship',cityAccessShip]);
       if(f.emitter)actions.push([f.equipped?'Stow':'Equip',()=>command('equip')]);
@@ -666,7 +716,7 @@ const shift=(()=>{
     if(site)cityText(prompt,'E  /  '+site.name);
     if(!zone){
       if(!state.flags.breach&&['return','done'].includes(cascade.snapshot().phase)){
-        state.flags.breach=true;save();cascade.cue(214);sound('vehicle_collision_metal');sound('glass_panel_break');
+        state.flags.breach=true;storyTime.breach(state);save();cascade.cue(214);sound('vehicle_collision_metal');sound('glass_panel_break');
         speak('Security','A truck hit the public entrance. We have injured staff. Get to the Q2 lobby.');
       }
       worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);
@@ -712,15 +762,18 @@ const shift=(()=>{
           const target=alerted?route.x+route.span*(route.key==='watch'?-1:1)*(state.flags.aided?.32:.97):
             route.x+route.span*(route.sign||1);
           if(!alerted&&Math.abs(target-m.position.x)<.01){
-            route.sign=-(route.sign||1);route.rest=clock+1.6;
+            route.sign=-(route.sign||1);route.rest=clock+1.25+Math.abs(route.x%1)*1.6;route.speed=0;
           }
           if(alerted||clock>=(route.rest||0)){
-            const dx=THREE.MathUtils.clamp(target-m.position.x,-dt*1.22,dt*1.22);
+            const delta=target-m.position.x;
+            const desired=Math.min(alerted?1.48:1.18,Math.sqrt(5*Math.abs(delta)));
+            route.speed=Math.min(desired,(route.speed||0)+dt*3.6);
+            const dx=Math.sign(delta)*Math.min(Math.abs(delta),route.speed*dt);
             m.position.x+=dx;walking=Math.abs(dx)>.00001;
           }
         }
         if(route&&state.flags.breach&&state.floor==='A'&&state.flags.aided){m.userData.stress=.3;m.userData.relief=.27}
-        m.userData.animate(camera.position,clock,walking,!!talking&&m.userData.col>=5);
+        m.userData.animate(camera.position,clock,walking,!!talking);
       }
       renderer.toneMappingExposure=state.floor==='B'&&!state.flags.power?.79:1.14;
       if(zone.bay?.afloat)cityText(el('walkerStatus').querySelector('strong'),'LAUNCH  /  '+Math.round(zone.bay.speed*1.944)+' KT');
@@ -736,5 +789,5 @@ const shift=(()=>{
     }
     cityText(status,clock<until?feedback:message);
   }
-  return {command,read:()=>state,goal:()=>objective(),contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get loading(){return busy},get blocked(){return busy||!!modal&&!modal.hidden}};
+  return {advanceTime,command,read:()=>state,goal:()=>objective(),contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get loading(){return busy},get blocked(){return busy||!!modal&&!modal.hidden}};
 })();

@@ -23,6 +23,7 @@ function equipRooms(api){
   const names={G:['visitor_reception','security',null,'administration',null,null],B:['boiler_room','electrical_room','mechanical_services','maintenance',null,null],L:['research_laboratory','prototype_laboratory','testing_facility','engineering',null,'advanced_computing']};
   const keys={G:['host','guard','records','desk','meeting','aid'],B:['heat','ups','pump','parts','fan','shelter'],L:['scientist','sample','scope','cad','archive','signal']};
   const axis=own(new T.CylinderGeometry(.5,.5,1,16));axis.rotateZ(Math.PI/2);
+  let lounge;
   function room(i,c,s,a,title){
     const key=keys[id][i],b=id==='B',lab=id==='L';
     const box=(x,y,d,w,h,l,m,solid=false,g)=>part(c+x,y,s*d,w,h,l,m,solid,g);
@@ -55,9 +56,8 @@ function equipRooms(api){
       seating.chair(c+x,s*d,heading);
     }
     function plant(x,d){
-      post(x,d,.27,.54,.53,metal,true);
-      const leaves=prop(7,x,.95,d-.06,1.32,1.08,[.04,.16,.96,.8]);
-      moving.push(()=>{leaves.rotation.y=Math.atan2(camera.position.x-leaves.position.x,camera.position.z-leaves.position.z)});
+      lounge??=loungeKit(api);
+      lounge.planter(c+x,s*d,1.25);
     }
     function bank(n,x,d,w,h=2.8,l=.76){
       box(x,h/2,d,w,h,l,dark,true);

@@ -5,9 +5,19 @@ const supplyExchange=(()=>{
     s.credits??=65;s.parts??=0;s.water??=1;
     s.locker??={med:0,cells:0,water:0,parts:0};
   }
+  function quote(s,id){
+    const item=goods[id];
+    if(!item||s.floor!=='R03')return item;
+    const day=s.flags.day||1;
+    let cost=item[1];
+    if(day>=8&&day<34&&['med','water'].includes(id))cost+=id==='med'?4:2;
+    if(day>=34&&['parts','water'].includes(id))cost-=id==='parts'?2:1;
+    if(day>=76&&id==='med'&&s.flags.clinicSigned)cost-=3;
+    return [item[0],cost,item[2]];
+  }
   function change(s,id,op){
     init(s);
-    const item=goods[id];if(!item)return false;
+    const item=quote(s,id);if(!item)return false;
     if(op==='buy'&&s.credits>=item[1]){s.credits-=item[1];s[id]++}
     else if(op==='sell'&&s[id]>0){s.credits+=item[2];s[id]--}
     else if(op==='store'&&s[id]>0){s.locker[id]++;s[id]--}
@@ -31,7 +41,7 @@ const supplyExchange=(()=>{
       dialog('Supply exchange   •   '+balance,'Carried / Locker   •   Select a supply to use, store, buy, sell or trade.\n'+s.hp+' HP   •   '+s.charge+' / 3 emitter charge',options);
       return;
     }
-    const id=selected,[name,buy,sell]=goods[id];
+    const id=selected,[name,buy,sell]=quote(s,id);
     const offer=(label,op)=>{
       const preview={...s,flags:{...s.flags},locker:{...s.locker}};
       if(change(preview,id,op))options.push([label,()=>{
