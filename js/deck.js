@@ -36,7 +36,7 @@ function mountDeck(){
   root.innerHTML='<div class="runner">'+cluster('west',[['left','Strafe Left'],['right','Strafe Right'],['attack','Fire','fire'],['supplies','Supplies']])+
     cluster('east',[['crouch','Crouch'],['map','Map'],['interact','Interact'],['run','Run']])+
     '<div id="pocket">'+button('view','View')+'</div><output id="vitals"></output></div>'+
-    '<div class="ship"><svg class="trim" viewBox="0 0 1000 540" preserveAspectRatio="none"><path d="M0 40L22 21H145L165 7H834L857 21H974L999 43V125L979 172V374L999 410V470L943 534H57L1 470V410L21 374V172L1 125Z"/><path d="M5 6L29 28H142L166 10H834L861 28H970L995 6M4 479L36 456H964L996 479M49 525H951"/><path d="M5 80V124L26 172V374L5 410V468L45 508M995 80V124L974 172V374L995 410V468L955 508M126 24L157 4H298M874 24L843 4H702M175 530H825"/></svg>'+
+    '<div class="ship"><svg class="trim" viewBox="0 0 1000 540" preserveAspectRatio="none"><path d="M0 40L22 21H145L165 7H834L857 21H974L999 43V125L979 172V374L999 410V470L943 534H57L1 470V410L21 374V172L1 125Z"/><path d="M5 6L29 28H142L166 10H834L861 28H970L995 6M4 496L36 485H964L996 496M49 525H951"/><path d="M5 80V124L26 172V374L5 410V468L45 508M995 80V124L974 172V374L995 410V468L955 508M126 24L157 4H298M874 24L843 4H702M175 530H825"/></svg>'+
     cluster('west',[['mode','Trail Perm'],['trail','Trail Off'],['snapL','90° Left'],['snapR','90° Right']])+
     cluster('east',[['view','View'],['fire','Fire'],['exit','Exit Ship'],['boost','Boost']])+
     '<div id="readings"><output id="trailType"><span>Trail <b>Perm</b></span><i></i></output><output id="barrier"><span>Trail <b>Off</b></span><i></i></output></div><output id="velocity"></output>'+
