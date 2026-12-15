@@ -6,7 +6,7 @@
 #host.cityMode.deckPage:not(.cityMapOpen) #radarWrap,
 #host:is(.cityMapOpen,.shiftDialog) #deck,#host.cityWalking #deck .ship,#host:not(.cityWalking) #deck .runner,
 #host.inWing #deck [data-key=board],#host.atHelm #deck :is([data-key=attack],[data-key=crouch],[data-key=view]),
-#deck.free .runner :is([data-key=attack],[data-key=device],[data-key=interact],[data-key=view],[data-key=supplies],#vitals){display:none!important}
+#deck.free .runner :is([data-key=attack],[data-key=device],[data-key=view],[data-key=supplies],#vitals){display:none!important}
 #host.cityMode.cityMapOpen #cityMap{display:block!important}
 #host.cityWalking #walkerHud::before{display:none}
 #host.cityMode:not(.cityWalking) .identity{display:none}
@@ -70,7 +70,16 @@
 #deck #console button span{font-size:clamp(7px,1.0vw,14px);letter-spacing:-.035em}
 #deck nav button{font-size:clamp(9px,1.3vw,17px)}
 #deck #readings{filter:drop-shadow(0 0 4px magenta)}
-#deck .trim path:first-child{stroke:#ff4bec;stroke-width:3.5}
+#deck .trim path:first-child{stroke:#acffff;stroke-width:3.4;filter:drop-shadow(0 0 2px #00eaff) drop-shadow(0 0 6px #00c8ff)}
+#deck .ship .trim{filter:drop-shadow(0 0 2px #00cfff)}
+#deck .ship .trim path:nth-child(3){stroke:#ff5be5;stroke-width:1.7;filter:drop-shadow(0 0 3px #ff00c8)}
+#deck .ship .trim path:nth-child(2){stroke:#edffff;filter:drop-shadow(0 0 3px cyan) drop-shadow(0 0 7px #00aaff)}
+#deck .ship #console{filter:drop-shadow(0 0 4px cyan) drop-shadow(0 2px 4px #0064aa)}
+#deck .ship #readings{filter:drop-shadow(0 0 3px #00d5ff)}
+#deck .ship #readings output b{color:#75ffff;text-shadow:0 0 6px #02d9ff}
+#deck .ship .cluster button{filter:drop-shadow(0 0 1px #fff) drop-shadow(0 0 3px #00edff) drop-shadow(0 0 6px #008ec9)}
+#deck .ship nav button:after{background:linear-gradient(180deg,#2594b1,#102a3d 15%,#020d15 49%,#010911 79%,#075274 94%,cyan)}
+#deck .ship nav svg{stroke:#90ffff}
 #deck .trim path+path{stroke-width:2.7}
 #host.cityMode #deck #console button{gap:1px}
 #deck .ship .cluster{bottom:calc(var(--foot) + var(--bar) + 4.4vh)}
@@ -81,7 +90,27 @@
 #deck .trim path:first-child{stroke:#ffd7ff;filter:drop-shadow(0 0 4px #ff00fc)}
 #deck .trim path+path{stroke:#afffff;filter:drop-shadow(0 0 4px cyan)}
 #deck nav{bottom:var(--foot);width:86%;height:var(--bar)}
-#deck #readings{top:max(5vh,env(safe-area-inset-top));width:53%;height:var(--bar)}
+#deck #readings{top:max(6vh,env(safe-area-inset-top));width:52%;height:clamp(25px,6vh,58px);gap:4px}
+#deck #readings::before{content:'';position:absolute;left:15%;right:15%;top:-2.1vh;height:3px;background:linear-gradient(90deg,transparent,#69faff,white,#69faff,transparent);box-shadow:0 0 9px cyan,0 0 15px #08bfff}
+#deck #readings output{gap:5%}
+#deck #readings output span{color:#f5ffff}
+#deck #readings output b{color:#66ff6b}
+#deck #readings output i{display:block;width:33%;height:42%;transform:skewX(-24deg);background:repeating-linear-gradient(90deg,#05efff 0 11%,transparent 11% 14.2857%);filter:drop-shadow(0 0 3px #00cdec)}
+#deck #readings #barrier:not(.live) i{background:repeating-linear-gradient(90deg,#49ddee 0 2%,transparent 2% 12%,#49ddee 12% 14%);border-block:1px solid cyan}
+#deck #velocity{position:absolute;bottom:calc(var(--foot) + var(--bar) + 3vh + var(--d) + 8px);left:50%;transform:translateX(-50%);width:max(21vw,132px);height:clamp(18px,4.6vh,35px);font-size:clamp(8px,1.2vw,15px)}
+#deck #console [data-key=diagnostics] span{font-size:clamp(7px,min(.98vw,1.8vh),13px);transform:scaleX(.82);white-space:nowrap}
+#deck #console button span,#deck nav button span{font-family:'Arial Narrow',Arial,sans-serif;font-stretch:condensed;white-space:nowrap}
+#deck .cluster button:is([data-key=mode],[data-key=trail],[data-key=exit]) span{max-width:4.4em;text-wrap:balance}
+#deck #pocket button{--shape:polygon(7% 0,93% 0,100% 50%,93% 100%,7% 100%,0 50%);gap:1%;font-size:clamp(10px,1.8vw,21px)}
+#deck #pocket button span::before{content:'▲';margin-right:2.2em}
+#deck #pocket button span::after{content:'▼';margin-left:2.2em}
+#deck #pocket button svg{display:none}
+#host.cityMode:not(.cityWalking) #shift{display:none}
+#host.cityMode:not(.cityWalking) #cityActions{max-width:19vw}
+#host.cityMode:not(.cityWalking) #cityNotice{max-width:19vw}
+#deck #screen{white-space:pre-line;overflow-wrap:anywhere;align-items:safe center}
+#deck #screen:not(:empty){font-size:clamp(8px,min(1.1vw,2.2vh),14px)}
+#deck #console div button{--shape:polygon(12% 0,88% 0,100% 30%,100% 70%,88% 100%,12% 100%,0 70%,0 30%)}
 #deck #readings output{width:50%;white-space:pre;font-size:clamp(9px,1.36vw,18px)}
 
 #deck #velocity:after{background:linear-gradient(90deg,#00eaff,#26fe8a 55%,#ffcc20 82%,#ff336e) center 93% / var(--lit,0%) 12% no-repeat,#02131f}
@@ -101,8 +130,15 @@
  #deck .cluster button span{font-size:clamp(7px,1.9vw,14px)}
  #deck #console button svg{height:36%}
  #deck{--d:22vw;--foot:max(12px,env(safe-area-inset-bottom));--bar:38px}
- #deck #pocket{width:76%}#deck nav{width:98%}#deck nav button{font-size:clamp(8px,2vw,13px)}
- #deck #readings{top:64px;width:94%}
+ #deck #pocket{width:46%}#deck nav{width:98%}#deck nav button{font-size:clamp(8px,2vw,13px)}
+ #deck #readings{top:64px;width:94%;height:32px}
+ #deck #velocity{bottom:calc(var(--foot) + 44vw + 11vh + 45px);width:44%}
+ #deck #console [data-key=diagnostics] span{font-size:clamp(7px,1.8vw,11px)}
+ #deck #console div button span{font-size:clamp(7px,1.95vw,11px)}
+ #deck nav button{flex-direction:column}
+ #deck nav button svg{height:40%;width:38%!important}
+ #deck #pocket button span::before{margin-right:1.2em}
+ #deck #pocket button span::after{margin-left:1.2em}
  #deck #console{width:59%;bottom:calc(var(--foot) + var(--d) + 11vh + 38px)}
  #host.cityMode:not(.cityWalking):not(.cityMapOpen) #radarWrap{bottom:calc(max(12px,env(safe-area-inset-bottom)) + 22vw + 11vh + 38px)!important;width:22vw!important}
  #deck #vitals{top:58px;max-width:56%}

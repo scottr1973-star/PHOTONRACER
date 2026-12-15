@@ -6610,7 +6610,7 @@ function applyHybridSteering(dt){
   const held=[...steeringPointers.values()];
   const left=keys.has('KeyA') || keys.has('ArrowLeft') || held.includes(-1);
   const right=keys.has('KeyD') || keys.has('ArrowRight') || held.includes(1);
-  let turn=THREE.MathUtils.clamp(Number(right)-Number(left)+(activeMode.city?drivePad.x+deck.pilot.x:0),-1,1);
+  let turn=THREE.MathUtils.clamp(Number(right)-Number(left)+(activeMode.city?drivePad.x:0),-1,1);
   if(player._snapFrame){
     player._snapFrame=false;
     turn=0;
@@ -7512,7 +7512,7 @@ function updateCityCamera(){
   cameraDirector.update();
   if(cameraDirector.mode==='first'){
     camera.position.copy(player.pos).add(new THREE.Vector3(0,1.0,0));
-    camera.lookAt(camera.position.clone().addScaledVector(player.dir,20));camera.rotateX(deck.pilot.y*.35);return;
+    camera.lookAt(camera.position.clone().addScaledVector(player.dir,20));deck.look(camera);return;
   }
   const target=camera.position.clone(),anchor=player.pos.clone().add(new THREE.Vector3(0,0.6,0));
   if(!cityStaticClear(anchor,target,0.25)){
@@ -7524,6 +7524,7 @@ function updateCityCamera(){
     camera.position.copy(anchor.clone().lerp(target,low*0.92));
     camera.lookAt(anchor.clone().addScaledVector(player.dir,3));
   }
+  deck.look(camera);
 }
 function resetCity(){
   mgeResetGait();
@@ -7533,7 +7534,7 @@ function resetCity(){
   ai.pos.set(-60,ARENA.y,-72);ai.dir.set(1,0,0);ai.speed=0;ai.boost=1;ai.bank=0;ai.alive=true;
   resetFactoryActors();
   roundState='playing';cityHost.classList.add('cityMode');syncTrailButton();citySetWalking(false);
-  btnRestart.textContent='Restart Exploration';cityTell('Left stick for speed • Brake to stop');
+  btnRestart.textContent='Restart Exploration';cityTell('Left stick to drive • Pull back to brake');
   if(activeMode.story){cascade.reset();shift.reset()}
 }
 function updateCity(dt){
@@ -7601,9 +7602,11 @@ function updateCity(dt){
       city.walkPos.z-gaitZ
     ),dt);
   }else{
-    const brake=held('KeyS')||held('ArrowDown')||deck.held('brake');
+    deck.pan(dt);
+    const brake=held('KeyS')||held('ArrowDown')||drivePad.y<0;
     const accel=held('KeyW')||held('ArrowUp');
-    city.throttle=deck.held('brake')?0:THREE.MathUtils.clamp(city.throttle+THREE.MathUtils.clamp(Number(accel&&!brake)-Number(brake)+drivePad.y,-1,1)*0.7*dt,0,1);
+    const input=brake?Math.min(drivePad.y,held('KeyS')||held('ArrowDown')?-1:0):Math.max(Number(accel),drivePad.y);
+    city.throttle=THREE.MathUtils.clamp(city.throttle+input*(brake?1.5:.7)*dt,0,1);
     const boosting=!brake&&(held('ShiftLeft')||held('ShiftRight')||mobileBoostHeld||deck.held('boost'));
     updateHybridBoost(boosting,dt);
     const desired=26*city.throttle,delta=desired-player.speed;
@@ -7664,7 +7667,7 @@ function updateCity(dt){
       }
     }
   }
-  updateCityCamera();if(!city.walking&&cameraDirector.mode!=='first')camera.rotateX(deck.pilot.y*.35);citySyncHud();
+  updateCityCamera();citySyncHud();
   if(activeMode.story)shift.tick(dt);
 }
 

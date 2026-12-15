@@ -34,6 +34,7 @@ const shift=(()=>{
     }
   }
   function speak(who,line){
+    if(state)state.lastMessage=who+' • '+line;
     note(who+'  /  '+line);until=clock+5;
     if(!voiced||document.hidden)return;
     quiet();spokenAt=performance.now()*.001;
@@ -474,14 +475,24 @@ const shift=(()=>{
     }
     if(cmd==='view'&&!zone?.bay?.afloat){state.third=!state.third;sync();updateCityCamera();return}
     if(cmd==='supplies'){talker=null;supplyExchange.show(state,dialog,()=>{sync();save()});return}
-    if(cmd==='device'){
+    if(cmd==='deviceMap'||cmd==='deviceSupplies'){
+      const heading=cmd==='deviceMap'?'Map':'Supplies';
+      const task=zone?objective():el('shift').querySelector('div').textContent;
+      const mapAction=()=>zone?command(['R01','R02','R03'].includes(state.floor)?'journal':'destinations'):cityToggleMap();
+      const primary=[['Map',mapAction],['Supplies & locker',()=>command('supplies')]];
+      if(cmd==='deviceSupplies')primary.reverse();
       talker=null;
-      const actions=[['Journal',()=>command('journal')],['Supplies',()=>command('supplies')],['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',objective())})]];
+      const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',objective())})]];
+      actions.push(['Health & equipment',()=>dialog('Health & equipment',state.hp+' HP • '+state.med+' kits • '+(f.armored?'Vest equipped':'No vest')+'\n'+(f.equipped?'Photon '+state.charge+' / '+state.cells:'Unarmed')+(f.optics?f.ar?' • AR active':' • AR available':''))],
+        ['Missions',()=>dialog('Current mission',task)],['Journal',()=>command('journal')],
+        ['Communications',()=>dialog('Communications',state.lastMessage||(f.radio?'Radio online':'No incoming transmissions'))]);
+      if(!zone)actions.push(['Board ship',cityAccessShip]);
       if(f.emitter)actions.push([f.equipped?'Stow':'Equip',()=>command('equip')]);
       if(f.equipped)actions.push(['Recharge',()=>command('reload')]);
       if(f.optics)actions.push([f.ar?'Remove AR glasses':'Wear AR glasses',()=>{f.ar=!f.ar;save()}]);
       if(zone)actions.push(['Local destinations',()=>command('destinations')]);
-      dialog('Personal device',state.hp+' HP   /   '+state.med+' kits   /   '+(f.armored?'Vest equipped':'No vest')+'\n'+objective(),actions);return;
+      const detail=cmd==='deviceMap'?task:state.parts+' parts • '+state.water+' water • '+state.credits+' credits';
+      dialog('Personal device  /  '+heading,state.hp+' HP   /   '+state.med+' kits   /   '+(f.armored?'Vest equipped':'No vest')+'\n'+detail,actions);return;
     }
     if(cmd==='destinations'&&zone){
       const choices=zone.sites.filter(site=>site.name&&Number.isFinite(site.x)).map(site=>[site.name+' • '+Math.round(distance(site))+' u',()=>{
