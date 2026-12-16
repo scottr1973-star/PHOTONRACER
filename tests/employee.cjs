@@ -37,6 +37,8 @@ let changes=0;
 employeeKit.open({state,dialog,save,sync(){changes++}});
 choose('Photon emitter');assert(save().flags.equipped);
 choose('Fists');assert(!save().flags.equipped);assert.equal(changes,2);
+choose('Cyan');assert.equal(save().emitterStyle,'cyan');assert(f.equipped);
+choose('Fists');assert(!f.equipped);
 visit('calibrate');assert.equal(buttons.length,0);
 f['repair kit']=true;visit('calibrate');choose('Install');
 visit('calibrate');assert.equal(buttons.length,0);assert.equal(state.med,1);

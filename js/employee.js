@@ -1,3 +1,45 @@
+// Sample the supplied white-backed first-person sheets once on demand.
+// Keep the original photos intact. Only edge-connected white is transparent.
+const fieldArt=(()=>{
+  const cache=new Map();
+  function texture(key){
+    if(!cache.has(key)){
+      const source=new Image();
+      source.src='images/06_props/field/'+key+'.jpg';
+      cache.set(key,source.decode().then(()=>{
+        const c=document.createElement('canvas'),w=c.width=680,h=c.height=396;
+        const g=c.getContext('2d');
+        g.drawImage(source,source.width*.31,source.height*.39,source.width*.69,source.height*.61,0,0,w,h);
+        const pixels=g.getImageData(0,0,w,h),p=pixels.data;
+        const q=new Uint32Array(w*h);
+        let a=0,b=0;
+        function visit(i){
+          const n=i*4;
+          if(!p[n+3]||Math.min(p[n],p[n+1],p[n+2])<219)return;
+          p[n+3]=0;q[b++]=i;
+        }
+        for(let x=0;x<w;x++)visit(x);
+        while(a<b){
+          const i=q[a++];
+          if(i%w)visit(i-1);
+          if(i%w<w-1)visit(i+1);
+          if(i>=w)visit(i-w);
+          if(i<w*(h-1))visit(i+w);
+        }
+        g.putImageData(pixels,0,0);
+        return c.toDataURL('image/png');
+      }));
+    }
+    return cache.get(key);
+  }
+  function apply(img,key){
+    if(img.dataset.field===key)return;
+    img.dataset.field=key;
+    if(!key){img.src='images/06_props/interiors/field-emitter.png';return}
+    texture(key).then(url=>{if(img.dataset.field===key)img.src=url}).catch(()=>{cache.delete(key);delete img.dataset.field});
+  }
+  return {apply};
+})();
 // Stable item identifiers are stored in the same save as the campaign.
 const employeeKit=(()=>{
   const catalog={
@@ -17,14 +59,17 @@ const employeeKit=(()=>{
   function open({state,dialog,save,report,sync=()=>{}}){
     const f=state.flags;
     const actions=[];
-    function loadout(label,equipped,image){
-      const active=!!f.equipped===equipped;
+    function loadout(label,equipped,image,style=""){
+      const active=!!f.equipped===equipped&&(!equipped||(state.emitterStyle||"")===style);
       actions.push([label+(active?' • active':''),()=>{
-        f.equipped=equipped;sync();save();
+        f.equipped=equipped;if(equipped)state.emitterStyle=style;sync();save();
       },image]);
     }
-    loadout('Fists',false,'interiors/work-glove.png');
+    loadout('Fists',false,'field/glove.jpg');
     if(f.emitter)loadout('Photon emitter  '+state.charge+' / '+state.cells,true,'interiors/field-emitter.png');
+    if(f.emitter)for(const style of ['cyan','violet','amber']){
+      loadout(style[0].toUpperCase()+style.slice(1)+'  /  Photon',true,'field/'+style+'.jpg',style);
+    }
     if(f.optics)actions.push([f.ar?'Remove AR glasses':'Wear AR glasses',()=>{f.ar=!f.ar;sync();save()}]);
     for(const [id,[title,detail]] of Object.entries(catalog)){
       if(id!=='cutter'&&(id==='med'?!state.med:!f[id]))continue;
@@ -36,7 +81,7 @@ const employeeKit=(()=>{
         if(id==='med'&&state.hp<100)change('Treat injuries',()=>{state.med--;state.hp=Math.min(100,state.hp+55)});
         options.push(['Inventory',show]);dialog(title,detail,options);
       };
-      actions.push([title+(id==='med'?' × '+state.med:id==='vest'&&f.armored?' • worn':''),inspect]);
+      actions.push([title+(id==='med'?' × '+state.med:id==='vest'&&f.armored?' • worn':''),inspect,id==='cutter'?'field/carton.jpg':null]);
     }
     function show(){open({state,dialog,save,report,sync})}
     dialog('Equipment   /   '+state.hp+' HP',(f.equipped?'Fire • Photon pulse':'Fire • Unarmed strike')+'\nSelect gear to equip or inspect. Use Interact at sealed cartons.',actions);

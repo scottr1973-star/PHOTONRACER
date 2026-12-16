@@ -188,6 +188,7 @@ const shift=(()=>{
     document.querySelector('[data-walk="ShiftLeft"]').textContent=afloat?'FAST':'RUN';
     cityHost.classList.toggle('inWing',away);
     el('shift').hidden=away;prompt.hidden=true;
+    if(state.flags.equipped)fieldArt.apply(el('fieldEmitter'),state.emitterStyle||'');
     cityHost.classList.toggle('showEmitter',!!state.flags.equipped&&!state.third&&!afloat&&!zone?.fleet?.active);
     for(const b of tools.children){
       const action=b.dataset.act;
@@ -252,7 +253,9 @@ const shift=(()=>{
     for(const [text,fn,art] of choices){
       const b=document.createElement('button');b.textContent=text;
       if(art){
-        const img=document.createElement('img');img.src='images/06_props/'+art;img.alt='';
+        const img=document.createElement('img');if(art.startsWith('field/'))fieldArt.apply(img,art.slice(6,-4));
+        else img.src='images/06_props/'+art;
+        img.alt='';
         b.prepend(img);b.classList.add('packItem','loadout');b.setAttribute('aria-pressed',String(text.endsWith('• active')));
       }
       if(text==='Back')b.title='Back (B)';
