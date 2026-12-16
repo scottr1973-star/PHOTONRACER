@@ -14,14 +14,23 @@ const employeeKit=(()=>{
     'signal trace':['Signal trace','Recovered records for the communications terminal.'],
     med:['First aid','One kit restores up to 55 HP or helps an injured coworker.']
   };
-  function open({state,dialog,save,report}){
+  function open({state,dialog,save,report,sync=()=>{}}){
     const f=state.flags;
     const actions=[];
+    function loadout(label,equipped,image){
+      const active=!!f.equipped===equipped;
+      actions.push([label+(active?' • active':''),()=>{
+        f.equipped=equipped;sync();save();
+      },image]);
+    }
+    loadout('Fists',false,'interiors/work-glove.png');
+    if(f.emitter)loadout('Photon emitter  '+state.charge+' / '+state.cells,true,'interiors/field-emitter.png');
+    if(f.optics)actions.push([f.ar?'Remove AR glasses':'Wear AR glasses',()=>{f.ar=!f.ar;sync();save()}]);
     for(const [id,[title,detail]] of Object.entries(catalog)){
       if(id!=='cutter'&&(id==='med'?!state.med:!f[id]))continue;
       const inspect=()=>{
         const options=[];
-        function change(label,apply){options.push([label,()=>{apply();save();show()}])}
+        function change(label,apply){options.push([label,()=>{apply();sync();save();show()}])}
         if(id==='vest')change(f.armored?'Remove vest':'Wear vest',()=>f.armored=!f.armored);
         if(id==='radio')options.push(['Receive report',report]);
         if(id==='med'&&state.hp<100)change('Treat injuries',()=>{state.med--;state.hp=Math.min(100,state.hp+55)});
@@ -29,8 +38,8 @@ const employeeKit=(()=>{
       };
       actions.push([title+(id==='med'?' × '+state.med:id==='vest'&&f.armored?' • worn':''),inspect]);
     }
-    function show(){open({state,dialog,save,report})}
-    dialog('Equipment   /   '+state.hp+' HP',actions.length?'Select an item to inspect it.':'No supplies yet. Visit reception or the Q1 parts locker.',actions);
+    function show(){open({state,dialog,save,report,sync})}
+    dialog('Equipment   /   '+state.hp+' HP',(f.equipped?'Fire • Photon pulse':'Fire • Unarmed strike')+'\nSelect gear to equip or inspect. Use Interact at sealed cartons.',actions);
   }
   return {open};
 })();

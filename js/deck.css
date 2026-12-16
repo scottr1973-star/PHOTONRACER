@@ -185,5 +185,8 @@
 #campaign #dialogue .med::first-letter{color:#ff866b}
 #campaign #dialogue .cells::first-letter{color:#ffdb85}
 #campaign #dialogue .packItem:hover{border-color:#82f5ff}
+#campaign #dialogue button.loadout{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;line-height:1.25}
+#campaign #dialogue button.loadout img{width:34%;height:48px;object-fit:contain;filter:drop-shadow(0 3px 2px #000)}
+#campaign #dialogue button.loadout[aria-pressed=true]{border-color:#74f6ff;box-shadow:inset 0 0 16px #07869899;color:#a3fbff}
 #host.yardCab #deck :is([data-key=crouch],[data-key=view]),#host.yardCab:not(.liftCab) #deck [data-key=attack]{display:none!important}
 #host.yardCab #deck #vitals{border-color:#f7bb4a;color:#ffe0a0}

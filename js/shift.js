@@ -249,8 +249,12 @@ const shift=(()=>{
       modal.prepend(face);
     }
     if(!lock)choices.push(['Back',close]);
-    for(const [text,fn] of choices){
+    for(const [text,fn,art] of choices){
       const b=document.createElement('button');b.textContent=text;
+      if(art){
+        const img=document.createElement('img');img.src='images/06_props/'+art;img.alt='';
+        b.prepend(img);b.classList.add('packItem','loadout');b.setAttribute('aria-pressed',String(text.endsWith('• active')));
+      }
       if(text==='Back')b.title='Back (B)';
       b.onclick=()=>{close();fn()};modal.append(b);
     }
@@ -752,7 +756,7 @@ const shift=(()=>{
       const primary=[['Local map',mapAction],['Photon City region',()=>command('regionMap')],['Supplies & locker',()=>command('supplies')]];
       if(cmd==='deviceSupplies')primary.reverse();
       talker=null;
-      const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',objective())})]];
+      const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,sync,report:()=>speak('Dispatch',objective())})]];
       actions.push(['Health & equipment',()=>dialog('Health & equipment',state.hp+' HP • '+state.med+' kits • '+(f.armored?'Vest equipped':'No vest')+'\n'+(f.equipped?'Photon '+state.charge+' / '+state.cells:'Unarmed')+(f.optics?f.ar?' • AR active':' • AR available':''))],
         ['Calendar',openCalendar],['Missions',()=>dialog('Current mission',task)],['Journal',()=>command('journal')],
         ['Communications',()=>dialog('Communications',state.lastMessage||(f.radio?'Radio online':'No incoming transmissions'))]);
@@ -792,7 +796,7 @@ const shift=(()=>{
       choices.push(['Music & area radios',()=>facilityRadio.menu(state,dialog,save)],['Photon City region',()=>command('regionMap')]);
       choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
       choices.unshift(['Supplies & locker',()=>supplyExchange.show(state,dialog,()=>{sync();save()})],['Save slots',slots]);
-      choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
+      choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,sync,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
 
       if(state.med&&state.hp<100)choices.push(['Use medical kit',()=>{state.hp=Math.min(100,state.hp+55);state.med--;save()}]);
       if(zone?.bay){
