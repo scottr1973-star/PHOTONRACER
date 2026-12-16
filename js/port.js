@@ -10,7 +10,7 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   const street=surface(0x788690,wet,.085);street.roughness=.62;
   const water=!rural&&harborSurface(T,surface,asset,bay?135:18,bay?135:86);
   const glass=glow(0xb9cbde,asset('images/02_facades/industrial/v03_office_warm.png'));
-  const shutter=surface(0xd7e2ef,asset('images/02_facades/industrial/v03_loading_bay.png'));
+  const shutter=id==='R01'&&typeof cityFinish==='function'?cityFinish(T,asset,surface,'21',1,1):surface(0xd7e2ef,asset('images/02_facades/industrial/v03_loading_bay.png'));
   const finish=(n,u=1,v=1)=>asset('images/01_materials/cascade/'+n+'.jpg',u,v);
   const gritty=id==='R01'?finish(21,3,1):asset('images/01_materials/corrugated_steel_rust.png',2,1);
   const containers=[0xba522d,0x307e84,0x475b91,0xe79e43].map((c,i)=>id==='R01'?
@@ -85,9 +85,20 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   if(!rural){
   ground(240,240,480,480,pavement);
   ground(600,240,240,1150,water,-.68);
-  for(const s of [0,480]){
-    box(240,s,480,.6,1.28,concrete);
-    if(!s)box(0,240,.5,480,1.12,concrete);
+  // Gate 01, the highway and the rural link need clear pavement under their signs.
+  for(const [z,x] of [[0,360],[480,120]]){
+    box((x-6)/2,z,x-6,.6,1.28,concrete);
+    box((486+x)/2,z,474-x,.6,1.28,concrete);
+    ground(x,z?494:-14,12,28,street,.016);
+    edge(x,z,12.1,.2);
+  }
+  box(0,37,.5,74,1.12,concrete);box(0,283,.5,394,1.12,concrete);
+  ground(-14,80,28,12,street,.016);edge(0,80,.2,12.1);
+  if(typeof campaignScreens==='function'){
+    const step=campaignScreens({T,part,face,label,asset,glow,own,dark},
+      [[130,4.9,470,Math.PI,true],[110,4.9,470,Math.PI,false]],'editor');
+    if(step)holds.push(step);
+    for(const x of [110,130])box(x,470,.48,.48,3,metal);
   }
   // Keep all three pier approaches open by constructing
   // only the four sections between piers below.

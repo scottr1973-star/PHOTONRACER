@@ -1,3 +1,39 @@
+// Share one decoder across panels. Keep a branded still if playback is unavailable.
+function campaignScreens({T,part,face,label,asset,glow,own,dark},panels,clip){
+  const poster=asset('images/08_posters/screens/editor.jpg');
+  const editor=glow(0xffffff,poster);
+  const music=glow(0xffffff,asset('images/08_posters/moonskai_labs/pronome/pronome_campaign_clean.png'));
+  for(const [x,y,z,yaw,wide] of panels){
+    const nx=Math.sin(yaw),nz=Math.cos(yaw),w=wide?6.4:2.4;
+    part(x,y,z,Math.abs(nz)*w+.22,4.24,Math.abs(nx)*w+.22,dark);
+    face(x+nx*.13,y+.19,z+nz*.13,w,3.6,wide?editor:music,yaw);
+    label('moonskailabs.com',x+nx*.15,y-1.84,z+nz*.15,w,yaw);
+  }
+  if(!T.VideoTexture||typeof document==='undefined')return;
+  const video=document.createElement('video');
+  if(!video.play)return;
+  video.muted=true;video.playsInline=true;video.loop=true;video.preload='none';
+  video.src='images/08_posters/screens/'+clip+'.mp4';
+  const texture=own(new T.VideoTexture(video));texture.colorSpace=T.SRGBColorSpace;
+  video.onplaying=()=>{editor.map=texture;editor.needsUpdate=true};
+  video.onerror=()=>{editor.map=poster;editor.needsUpdate=true};
+  own({dispose(){video.onplaying=video.onerror=null;video.pause();video.removeAttribute('src');video.load()}});
+  let active=false;
+  return ()=>{
+    const next=!document.hidden&&panels.some(([x,y,z,yaw,wide])=>wide&&Math.hypot(city.walkPos.x-x,city.walkPos.z-z)<34);
+    if(next===active)return;
+    active=next;
+    if(active)video.play().catch(()=>{});else video.pause();
+  };
+}
+function cityFinish(T,asset,surface,id,u,v){
+  const tile=kind=>asset('images/01_materials/city/'+id+'_'+kind+'.jpg',u,v);
+  const mat=surface(0xffffff,tile('albedo'),id==='08'?.04:.33);
+  mat.normalMap=tile('normal');mat.roughnessMap=tile('roughness');
+  mat.normalMap.colorSpace=mat.roughnessMap.colorSpace=T.NoColorSpace;
+  mat.normalScale.set(.42,.42);mat.roughness=.94;
+  return mat;
+}
 // One shared photographic atlas, with independent UV bounds per component.
 function finishGeometry(g,x,y,r,b){
   const uv=g.attributes.uv;

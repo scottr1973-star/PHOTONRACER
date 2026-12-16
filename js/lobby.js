@@ -266,8 +266,10 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     const lampMap=asset('images/06_props/street_equipment/v03_white_streetlight.png',.52,.145);
     lampMap.offset.set(.43,.837);
     const lamp=glow(0xffffff,lampMap);lamp.alphaTest=.45;
-    const cover=streetFinish(41,3,12);
-    cover.roughness=.32;
+    const cover=cityFinish(T,asset,surface,'08',1,5);
+    const screens=campaignScreens({T,part,face,label,asset,glow,own,dark},
+      [[-15.9,4.8,-29,pi/2,true],[15.9,4.8,-29,-pi/2,false]],'studio');
+    if(screens)moving.push(screens);
     const barrier=cutout('concrete_road_barrier');
     part(0,-.11,-16,32,.22,8,paving);
     part(0,-.1,-41,10,.2,42,cover);
@@ -321,18 +323,21 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       face(s*10.5,4,-62,12,8,bay);
       part(s*4.53,2.25,-57,.37,4.5,.37,metal,true);
     }
-    // The frontage road crosses the truck approach and continues along the complex.
-    const frontage=streetFinish(76,1,3);
-    frontage.map.center.set(.5,.5);frontage.map.rotation=pi/2;
-    part(0,-.085,-43,32,.2,9,frontage);
+    // The north gate feeds the entrance directly. Parking bays flank the lanes.
+    part(0,-.1,-74,10,.2,24,cover);
+    for(const s of [-1,1]){
+      part(s*5.22,.29,-74,.44,.58,24,paving);
+      part(s*5.73,2.4,-74,.58,4.8,24,metal);
+      for(let z=-23;z>-61;z-=5)part(s*10.6,.009,z,9.4,.016,.08,white);
+    }
     for(const x of [-4.62,4.62])for(const z of [-25,-36,-51])
       part(x,.008,z,.68,.014,.72,streetFinish(10));
     part(2.34,.012,-31,1.16,.022,1.16,streetFinish(5));
-    for(let z=-25;z>=-59;z-=6)if(Math.abs(z+43)>6)part(0,.007,z,.105,.009,2.8,white);
+
     part(0,4.5,-57,9.4,.7,.49,dark);
     label('MOONSKAI LABS   /   moonskailabs.com',0,5.26,-56.72,6.7);
     label('GATE 01    /    INDUSTRIAL PARK',0,4.5,-56.72,7.6);
-    part(0,.31,-62,32,.62,.42,metal,true);
+    for(const s of [-1,1])part(s*10.6,.31,-62,10.8,.62,.42,metal,true);
     site('publicRoad','Walk to Gate 01',0,-56);
     const responder=actor(4,3.55,-15.3);
     responder.name='Entrance response';responder.visible=false;
@@ -390,9 +395,26 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     body(0,2.14,-11.87,2.6,2.66,.1,dark);
     const hatch=body(0,2.16,-15.89,2.52,2.57,1,cargo,false,quad);
     hatch.rotation.y=pi;
-    const tool=glow(0xffffff,asset('images/06_props/interiors/field-emitter.png'));tool.alphaTest=.4;
+    const tool=cityFinish(T,asset,surface,'04',1,1);
     body(0,1.07,-15.25,1.65,.36,.84,black);
-    const pickup=body(0,1.55,-15.55,1.03,.64,1,tool,false,quad);pickup.rotation.y=pi;
+    // A separate equipment cradle keeps the first-person gloves out of the truck.
+    const pickup=new T.Group();vehicle.add(pickup);
+    const ring=own(new T.CylinderGeometry(.5,.5,1,24).rotateZ(pi/2));
+    const drum=(x,w,r,mat)=>pickup.add(body(x,1.435,-15.44,w,r,r,mat,false,ring));
+    drum(0,1.34,.25,ice);
+    for(const s of [-1,1]){
+      drum(s*.46,.39,.32,tool);
+      drum(s*.666,.045,.34,zinc);
+      drum(s*.275,.05,.36,black);
+      for(let i=0;i<5;i++)drum(s*(.39+i*.045),.014,.329,zinc);
+      pickup.add(body(s*.49,1.265,-15.44,.11,.16,.39,dark));
+      for(const y of [1.06,1.17])body(s*.57,y,-15.68,.3,.027,.035,zinc);
+      body(s*.74,1.07,-15.68,.052,.34,.038,tool);
+    }
+    for(let i=-2;i<=2;i++)drum(i*.085,.025,.28,metal);
+    for(const y of [1.32,1.55])pickup.add(body(0,y,-15.55,.55,.038,.047,zinc));
+    body(0,3.42,-15.28,1.14,.047,.15,white);
+    const cargoLight=new T.PointLight(0xd1edff,6,3.6);cargoLight.position.set(0,2.49,-15.7);vehicle.add(cargoLight);
     const tail=site('truckCargo','Open truck shutter',0,-16.47);
     let raised=flags.truckOpen?1:0;
     moving.push(dt=>{
