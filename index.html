@@ -2415,6 +2415,7 @@
 <script src="js/players.js"></script>
 <script src="js/exchange.js"></script>
 <script src="js/story-time.js"></script>
+<script src="js/device.js"></script>
 <script src="js/shift.js"></script>
 <script src="js/beam.js"></script>
 <script src="js/deck.js"></script>
@@ -8392,6 +8393,7 @@ requestAnimationFrame(function tick(now){
 
   const updateStart=performance.now();
   if(started&&activeMode.story)shift.advanceTime(now);
+  facilityRadio.tick(shift.read(),city.walkPos);
   activeMode.update(dt);
 
   const renderStart=performance.now();

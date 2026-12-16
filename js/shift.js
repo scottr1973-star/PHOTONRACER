@@ -241,7 +241,9 @@ const shift=(()=>{
     }
     if(!lock)choices.push(['Back',close]);
     for(const [text,fn] of choices){
-      const b=document.createElement('button');b.textContent=text;b.onclick=()=>{close();fn()};modal.append(b);
+      const b=document.createElement('button');b.textContent=text;
+      if(text==='Back')b.title='Back (B)';
+      b.onclick=()=>{close();fn()};modal.append(b);
     }
   }
   function enter(x,z,yaw){
@@ -666,7 +668,7 @@ const shift=(()=>{
   function command(cmd){
     if(!current()||busy)return;
     if(!state.hp)return;
-    if(cmd==='close'||cmd==='journal'&&!modal.hidden){close();return}
+    if(cmd==='close'||cmd==='journal'&&!modal.hidden){if(state.hp)close();return}
     if(!modal.hidden)return;
     const f=state.flags;
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
@@ -690,8 +692,8 @@ const shift=(()=>{
     if(cmd==='deviceMap'||cmd==='deviceSupplies'){
       const heading=cmd==='deviceMap'?'Map':'Supplies';
       const task=zone?objective():el('shift').querySelector('div').textContent;
-      const mapAction=()=>zone?command(['R01','R02','R03'].includes(state.floor)?'journal':'destinations'):cityToggleMap();
-      const primary=[['Map',mapAction],['Supplies & locker',()=>command('supplies')]];
+      const mapAction=()=>command('localMap');
+      const primary=[['Local map',mapAction],['Photon City region',()=>command('regionMap')],['Supplies & locker',()=>command('supplies')]];
       if(cmd==='deviceSupplies')primary.reverse();
       talker=null;
       const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',objective())})]];
@@ -704,10 +706,20 @@ const shift=(()=>{
       if(f.optics)actions.push([f.ar?'Remove AR glasses':'Wear AR glasses',()=>{f.ar=!f.ar;save()}]);
       if(zone)actions.push(['Local destinations',()=>command('destinations')]);
       const detail=cmd==='deviceMap'?task:state.parts+' parts • '+state.water+' water • '+state.credits+' credits';
+      actions.push(['Music & area radios',()=>facilityRadio.menu(state,dialog,save)]);
       dialog('Personal device  /  '+heading,state.hp+' HP   /   '+state.med+' kits   /   '+(f.armored?'Vest equipped':'No vest')+'\n'+detail,actions);return;
     }
+    if(cmd==='localMap'||cmd==='regionMap'){
+      const regional=cmd==='regionMap';
+      if(!regional&&!zone){cityToggleMap();return}
+      const choices=[[regional?'Local map':'Photon City region',()=>command(regional?'localMap':'regionMap')]];
+      if(!regional&&zone)choices.push(['Set destination',()=>command('destinations')]);
+      dialog(regional?'Photon City  /  Regional links':'Local map  /  '+state.floor,
+        regional?'Cyan marks your area. Routes are schematic.':'Cyan marks your position.',choices);
+      modal.insertBefore(runnerChart(zone,state,pos(),regional),modal.children[2]);return;
+    }
     if(cmd==='destinations'&&zone){
-      const choices=zone.sites.filter(site=>site.name&&Number.isFinite(site.x)).map(site=>[site.name+' • '+Math.round(distance(site))+' u',()=>{
+      const choices=zone.sites.filter(site=>site.name&&Number.isFinite(site.x)).map(site=>[(zone.sites.indexOf(site)+1)+'   '+site.name+' • '+Math.round(distance(site))+' u',()=>{
         state.pin={floor:state.floor,x:site.x,z:site.z,name:site.name};save();
       }]);
       choices.push(['Clear marker',()=>{delete state.pin;save()}]);
@@ -721,6 +733,7 @@ const shift=(()=>{
         dialog('Right joystick','Applies on foot and in the ship.',[.65,1,1.4].map((v,i)=>
           [['Precision','Balanced','Fast'][i]+' • '+Math.round(v*100)+'%',()=>analog.tune(v)]));
       }]);
+      choices.push(['Music & area radios',()=>facilityRadio.menu(state,dialog,save)],['Photon City region',()=>command('regionMap')]);
       choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
       choices.unshift(['Supplies & locker',()=>supplyExchange.show(state,dialog,()=>{sync();save()})],['Save slots',slots]);
       choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
@@ -747,7 +760,7 @@ const shift=(()=>{
       }
       dialog('Shift '+state.seed+'   /   '+state.hp+' HP',objective()+'\nLobby 118, −55  •  Q2 robotics 117, −76\nQ1 workshop −94, −90  •  Q4 bay 04 at 108, 104\nNorth Exit at 60, −118 leads to the waterfront.\n'+Object.keys(f).join(' · ')+'\nMedical kits '+state.med,choices);
     }else if(f.emitter&&!zone?.bay?.afloat){
-      if(cmd==='equip'){f.equipped=!f.equipped;sync()}
+      if(cmd==='equip'){f.equipped=!f.equipped;sync();save()}
       if(!f.equipped)return;
       if(cmd==='reload'){
         const count=Math.min(3-state.charge,state.cells);

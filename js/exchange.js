@@ -37,8 +37,17 @@ const supplyExchange=(()=>{
     init(s);
     const options=[],balance=s.credits+' credits';
     if(!selected){
-      for(const [id,[name]] of Object.entries(goods))options.push([name+'   '+s[id]+' / '+s.locker[id],()=>show(s,dialog,commit,id)]);
-      dialog('Supply exchange   •   '+balance,'Carried / Locker   •   Select a supply to use, store, buy, sell or trade.\n'+s.hp+' HP   •   '+s.charge+' / 3 emitter charge',options);
+      const order=s.packOrder??'type',items=Object.keys(goods);
+      if(order==='name')items.sort((a,b)=>goods[a][0].localeCompare(goods[b][0]));
+      if(order==='quantity')items.sort((a,b)=>s[b]-s[a]);
+      const icons={water:'\u{1F4A7}',parts:'\u2699',med:'\u271A',cells:'\u03DF'};
+      for(const id of items)options.push([icons[id]+'  '+goods[id][0]+'   \u00d7'+s[id]+'   /   '+s.locker[id],()=>show(s,dialog,commit,id)]);
+      options.push(['Sort / '+order,()=>{s.packOrder={type:'quantity',quantity:'name',name:'type'}[order];commit();show(s,dialog,commit)}]);
+      dialog('Field case   /   '+balance,'Carried / Locker   /   '+s.hp+' HP   /   '+s.charge+' / 3 charge',options);
+      if(typeof document!=='undefined'){
+        const buttons=document.querySelectorAll('#dialogue button');
+        items.forEach((id,i)=>{if(buttons[i])buttons[i].classList.add('packItem',id)});
+      }
       return;
     }
     const id=selected,[name,buy,sell]=quote(s,id);
