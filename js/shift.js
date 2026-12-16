@@ -307,7 +307,7 @@ const shift=(()=>{
     try{
       if(id==='A'&&target.flags.breach){
         const age=Math.max(0,(target.calendar.seconds-(target.flags.impactTime??-10000))/storyTime.rate);
-        const event=target.encounters.A??={elapsed:Math.min(9,age),team:[{hp:2},{hp:2}]};
+        const event=target.encounters.A??={elapsed:Math.min(9,age),team:[{hp:2},{hp:2},{hp:2}]};
         event.elapsed=Math.max(event.elapsed,Math.min(9,age));
         for(const e of event.team)e.next=0;
       }
@@ -739,6 +739,7 @@ const shift=(()=>{
         state.cells-=count;state.charge+=count;sync();note(count?'Charged':'No transfer');save();
       }
       if(cmd==='pulse'&&clock>=(state.cool||0)){
+        if(!state.charge&&state.cells>0){state.charge=Math.min(3,state.cells);state.cells-=state.charge}
         if(!state.charge){note('Charge • R');return}
         el('fieldEmitter').animate?.([{transform:'translateY(0)'},{transform:'translateY(-4%)'},{transform:'translateY(0)'}],170);
         state.charge--;state.cool=clock+.23;sync();cascade.cue(1040);
@@ -795,10 +796,10 @@ const shift=(()=>{
         if(state.floor==='A'){e.x=enemy.position.x;e.z=enemy.position.z}
         enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
         if(chase.visible){
-          if(!e.next){e.next=clock+4.5+(incident&&e===incident.team[1]?1.3:0);sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Strike at close range or retreat')}
+          if(!e.next){e.next=clock+4.5+(incident&&e===incident.team[1]?1.3:0);sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Hold Fire for continuous pulse':'Intruder • Strike at close range or retreat')}
           enemy.material.color.lerp(new THREE.Color(0xffffff),Math.min(1,dt*5));
           if(clock>=e.next){
-            e.next=clock+2.6;state.hp=Math.max(0,state.hp-Math.round((state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
+            enemy.userData.strain=1;e.next=clock+2.6;state.hp=Math.max(0,state.hp-Math.round((state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
             if(!state.hp)dialog('Knocked out • 0 HP','The intruder caught you. Recover at the passenger lift with full health and keep your progress. '+(state.flags.emitter?'Use Pulse or move out of sight.':'Get a photon emitter from Security on 01.'),[['Recover',()=>{state.hp=100;state.charge=3;travel(state.floor,'P')}]],true);
           }else if(clock>=until)note('Intruder  /  Move behind cover');
         }else e.next=0;

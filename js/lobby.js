@@ -343,7 +343,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     const impact=()=>vehicle.position.z=-3.46*Math.pow(Math.max(0,1-elapsed()/.48),2);
     impact();moving.push(impact);
     for(const [i,e] of (state.team||[]).entries()){
-      const side=i?1:-1,enemy=actor(3,e.x??side*1.34,e.z??-10);
+      const flank=i===2,side=i?1:-1,enemy=actor(3,e.x??(flank?-15.4:side*1.34),e.z??(flank?-5:-10));
       threats.push({enemy,e});
       const exit=()=>{
         if(e.x!=null||!e.hp){
@@ -351,10 +351,11 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
           if(!e.hp)enemy.userData.pursuing=false;
           enemy.visible=!!e.hp||enemy.userData.fall>0;return;
         }
-        const t=elapsed()-.54-i*.82;
+        const t=elapsed()-(flank?4.8:.54+i*.82);
         enemy.visible=t>=0;enemy.userData.exiting=t<2.42;
         enemy.userData.pursuing=t>=0;
         enemy.position.set(side*(1.34+Math.min(1.04,Math.max(0,t)*2.2)),Math.max(0,.44-t),-10+Math.max(0,t-.45)*2.5);
+        if(flank)enemy.position.set(-15.4+Math.max(0,t)*2,0,-5);
         if(!enemy.userData.exiting){e.x=enemy.position.x;e.z=enemy.position.z}
       };
       exit();moving.push(exit);

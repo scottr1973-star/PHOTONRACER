@@ -49,7 +49,15 @@ function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
       speak('Intruder','Hey! You there!');u.quietUntil=clock+15;
     }
     u.tracking=true;u.seen={x:eye.x,z:eye.z};u.until=clock+6;
-    goal=eye;pace=2.32;stop=2;
+    goal=eye;pace=range>5?3.45:2.48;stop=1.55;
+    // Close from different sides. Break off the approach briefly after a hit.
+    if(u.flinch>.35)return {visible,walking:false};
+    if(range<4.5&&range>1.3){
+      const side=Math.sin(clock*1.8+(u.rig?.length||0))>0?1:-1;
+      const x=(p.x-eye.x)/range,z=(p.z-eye.z)/range;
+      const offset={x:eye.x+1.51*x+side*z,z:eye.z+1.51*z-side*x};
+      if(clear(p,offset,.3)){goal=offset;stop=.22;pace=1.89}
+    }
   }else if(clock<u.until){
     goal=u.seen;pace=1.88;
     if(u.tracking&&Math.hypot(p.x-goal.x,p.z-goal.z)<.55){

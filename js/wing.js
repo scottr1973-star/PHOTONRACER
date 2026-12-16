@@ -486,6 +486,17 @@ const wingKit=(()=>{
     }
     floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
+    if(typeof wingRoster==='function'&&people.length){
+      const mount=wingRoster(T,own,pending,asset);
+      if(enemy)mount(enemy,lab?'kira':'dante');
+      for(const [i,{enemy:m}] of (decor.threats||[]).entries())mount(m,['jax','sable','dante'][i]);
+      for(const m of people){
+        const key=m.userData.route?.key||m.userData.key;
+        if(key==='watch'||key==='guard')mount(m,'marcus');
+        if(key==='evacWest'||key==='scope')mount(m,'maya');
+        if(key==='evacEast')mount(m,'victor');
+      }
+    }
     if(people.length&&id!=='R02'){
       const c=document.createElement('canvas');c.width=c.height=64;
       const g=c.getContext('2d'),shade=g.createRadialGradient(32,32,0,32,32,32);
