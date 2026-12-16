@@ -51,7 +51,7 @@ function mountDeck(){
   get('.ship .west').append(el('drivePad'));
   const stick=document.createElement('div');stick.className='analogPad';stick.id='pilotPad';stick.innerHTML='<i></i>';
   stick.setAttribute('aria-label','Look horizontally and vertically');get('.ship .east').append(stick);
-  const pointers=new Map(),pilot=analog.bind(stick,'drive');
+  const pointers=new Map(),pilot=analog.bind(stick,'pilot');
   let page='radar',nextFire=0,nextDraw=0;
   const data=()=>activeMode.story?shift.read():null;
   const limit=()=>data()?.flags.shipBoost?2.1:1.8;
@@ -169,7 +169,7 @@ function mountDeck(){
   }
   let yaw=0,pitch=0;
   const api={sync,limit,pilot,release,held,crouch:false,speed:0,
-    pan(dt){yaw=(yaw-pilot.x*dt*2.65)%(2*Math.PI);pitch=Math.max(-1.1,Math.min(1.1,pitch+pilot.y*dt*1.9))},
+    pan(dt){yaw=(yaw-pilot.x*dt*1.9)%(2*Math.PI);pitch=Math.max(-1.1,Math.min(1.1,pitch+pilot.y*dt*1.29))},
     look(camera){camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP,yaw);camera.rotateX(pitch)},
     reset(){
     yaw=pitch=0;

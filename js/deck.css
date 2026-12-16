@@ -23,7 +23,7 @@
   background:#021426 url('../images/runner-controls.png') 13.93% 77.9% / 1247.76% auto;
   box-shadow:0 1px 5px #000,0 0 5px #2deaff,inset 0 -3px 5px #007aff}
 #host.cityMode #deck .analogPad::before,#host.cityMode #deck .analogPad::after{display:none}
-#host.cityMode:not(.dualStick) #deck #lookPad,#host.cityMode.atHelm #deck #lookPad{display:none!important}
+#host.cityMode.atHelm #deck #lookPad{display:none!important}
 #deck button,#deck output,#host.cityMode #topRight .hudAction{
   font:italic 900 clamp(9px,min(1.35vw,2.35vh),18px)/1.08 'Arial Narrow',Arial,sans-serif;text-transform:uppercase;color:white;text-shadow:0 2px 2px #000;
   text-align:center;display:flex;align-items:center;justify-content:center;position:relative;isolation:isolate;

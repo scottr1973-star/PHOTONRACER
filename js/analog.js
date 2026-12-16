@@ -7,6 +7,12 @@ function stickAxes(dx,dy,radius,dead=.11){
 }
 function createAnalogInput(allowed){
   const sticks=[];
+  let sensitivity=1;
+  function tune(value){
+    if([.65,1,1.4].includes(value))sensitivity=value;
+    try{localStorage.setItem('photon.lookGain',String(sensitivity))}catch{}
+  }
+  try{tune(Number(localStorage.getItem('photon.lookGain')))}catch{}
   function bind(node,role){
     const thumb=node.firstElementChild;
     const state={x:0,y:0,pointer:null};
@@ -21,7 +27,9 @@ function createAnalogInput(allowed){
       if(e.pointerId!==state.pointer)return;
       if(!allowed(role))return reset();
       const dx=e.clientX-cx,dy=e.clientY-cy,a=stickAxes(dx,dy,max);
-      state.x=a.x;state.y=a.y;
+      // Preserve the physical thumb travel while softening small camera movements.
+      const gain=(role==='look'||role==='pilot')?sensitivity*(.36+.64*Math.hypot(a.x,a.y)):1;
+      state.x=a.x*gain;state.y=a.y*gain;
       thumb.style.transform='translate('+dx*a.offset+'px,'+dy*a.offset+'px)';
     }
     node.addEventListener('pointerdown',e=>{
@@ -40,5 +48,5 @@ function createAnalogInput(allowed){
   const reset=()=>sticks.forEach(f=>f());
   for(const name of ['blur','resize','pagehide'])window.addEventListener(name,reset);
   document.addEventListener('visibilitychange',reset);
-  return {bind,reset};
+  return {bind,reset,tune,get sensitivity(){return sensitivity}};
 }

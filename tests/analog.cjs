@@ -22,7 +22,10 @@ for(let i=0;i<360;i++){
 const pad=surface(),camera=surface(),io=createAnalogInput(()=>true);
 const move=io.bind(pad,'move'),look=io.bind(camera,'look');
 pad.fire('pointerdown',5,50,10);camera.fire('pointerdown',6,68,50);
-assert.equal(move.y,1);assert(look.x>0&&look.x<1);
+assert.equal(move.y,1);assert(look.x>0&&look.x<.5);
+const base=look.x;
+io.tune(.65);camera.fire('pointermove',6,68,50);assert(Math.abs(look.x-.65*base)<1e-6);
+io.tune(1);camera.fire('pointermove',6,90,50);assert.equal(look.x,1);
 pad.fire('pointercancel',6);assert.equal(move.y,1);
 pad.fire('pointerup',5);assert.equal(move.y,0);assert(look.x>0);
 camera.fire('lostpointercapture',6);assert.equal(look.x,0);

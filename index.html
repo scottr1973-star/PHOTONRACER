@@ -1114,7 +1114,7 @@
   .analogPad i{width:46%;aspect-ratio:1;border-radius:50%;pointer-events:none;border:1px solid #bfe5f8a6;background:radial-gradient(circle at 40% 18%,#618399da,#233a4cde 65%,#0c2437);box-shadow:0 5px 10px #0008}
   .analogPad.engaged i{border-color:#8bffff;box-shadow:0 0 13px #1cd6eb77}
   #lookPad{position:absolute;bottom:0;right:0}
-  #host:not(.dualStick) #lookPad,#host.atHelm #lookPad,#host.shiftDialog #walkerControls{display:none}
+  #host.atHelm #lookPad,#host.shiftDialog #walkerControls{display:none}
   #host.dualStick:not(.atHelm) #walkerStatus{right:50%;transform:translateX(50%);max-width:35%;padding:4px 8px;font-size:9px}
   #host.dualStick:not(.atHelm) #walkerStatus>div:not(#walkerRange){display:none}
   #walkerControls .btn{position:absolute;bottom:0;left:calc(clamp(90px,min(29vw,29vh),130px) + 6px);pointer-events:auto;width:56px;min-height:43px;padding:3px;font-size:11px;touch-action:none}
@@ -7394,11 +7394,11 @@ const walkerHud=document.createElement('div');walkerHud.id='walkerHud';
 walkerHud.innerHTML='<div id="walkerCrosshair" aria-hidden="true">+</div><div id="walkerControls"><div id="movePad" class="analogPad" aria-label="Move"><i></i></div><div id="lookPad" class="analogPad" aria-label="Look"><i></i></div><button class="btn" data-walk="ShiftLeft">RUN</button></div><div id="walkerStatus" class="instrument"><div class="instrumentLabel">PERSONAL SYSTEMS</div><strong>ON FOOT / UNARMED</strong><div id="walkerRange"></div><div>Drag view to look</div></div>';
 cityHost.appendChild(walkerHud);
 document.getElementById('mobileControls').insertAdjacentHTML('beforeend','<div class="analogPad" id="drivePad" aria-label="Ship steering and throttle"><i></i></div>');
-const analog=createAnalogInput(role=>cityReady()&&!city.mapOpen&&(!activeMode.story||!shift.blocked)&&(role==='drive'?!city.walking:city.walking));
+const analog=createAnalogInput(role=>cityReady()&&!city.mapOpen&&(!activeMode.story||!shift.blocked)&&(role==='drive'||role==='pilot'?!city.walking:city.walking));
 const movePad=analog.bind(document.getElementById('movePad'),'move');
 const lookPad=analog.bind(document.getElementById('lookPad'),'look');
 const drivePad=analog.bind(document.getElementById('drivePad'),'drive');
-try{cityHost.classList.toggle('dualStick',localStorage.getItem('photon.dualStick')!=='off')}catch{}
+cityHost.classList.add('dualStick');
 const cityAccess=document.getElementById('cityAccess'),cityDeploy=document.getElementById('cityDeploy'),cityMap=document.getElementById('cityMap');
 const cityNotice=document.getElementById('cityNotice');
 function cityReady(){return started && activeMode.city && !paused;}
@@ -7666,8 +7666,8 @@ function updateCity(dt){
     if(!city.mapOpen){
       if(annex?.bay?.afloat)annex.bay.drive(dt,held,movePad);
       else {
-      city.yaw-=lookPad.x*dt*2.65;
-      city.pitch=THREE.MathUtils.clamp(city.pitch+lookPad.y*dt*1.9,-1.2,1.2);
+      city.yaw-=lookPad.x*dt*1.9;
+      city.pitch=THREE.MathUtils.clamp(city.pitch+lookPad.y*dt*1.29,-1.2,1.2);
       city.yaw+=(Number(held('ArrowLeft'))-Number(held('ArrowRight')))*1.7*dt;
       const forward=new THREE.Vector3(Math.sin(city.yaw),0,Math.cos(city.yaw));
       const right=new THREE.Vector3(-forward.z,0,forward.x);

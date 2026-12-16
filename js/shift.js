@@ -126,6 +126,11 @@ const shift=(()=>{
     tools.onclick=e=>command(e.target.dataset.act);
     window.addEventListener('keydown',e=>{
       if(!current()||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return;
+      if(e.code==='KeyB'&&!modal.hidden&&!e.target?.matches?.('input,textarea,[contenteditable]')){
+        const back=[...modal.querySelectorAll('button')].find(b=>b.textContent==='Back');
+        if(back){e.preventDefault();e.stopImmediatePropagation();back.click()}
+        return;
+      }
       const cmd={KeyJ:"strike",KeyV:"view",KeyI:'journal',KeyH:'equip',KeyR:'reload',Space:'pulse',Escape:'close'}[e.code];
       if(cmd){e.preventDefault();e.stopImmediatePropagation();command(cmd)}
     },true);
@@ -697,9 +702,9 @@ const shift=(()=>{
       talker=null;
 
       const choices=[[voiced?'Mute voices':'Enable voices',()=>{voiced=!voiced;if(!voiced)quiet();else speak('Luis','Radio check.')}],['Save checkpoint',async()=>{const result=await save();if(result)note('Saved • '+result)}]];
-      choices.push([cityHost.classList.contains('dualStick')?'Drag look only':'Add look stick',()=>{
-        const enabled=cityHost.classList.toggle('dualStick');
-        try{localStorage.setItem('photon.dualStick',enabled?'on':'off')}catch{}
+      choices.push(['Look sensitivity • '+Math.round(analog.sensitivity*100)+'%',()=>{
+        dialog('Right joystick','Applies on foot and in the ship.',[.65,1,1.4].map((v,i)=>
+          [['Precision','Balanced','Fast'][i]+' • '+Math.round(v*100)+'%',()=>analog.tune(v)]));
       }]);
       choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
       choices.unshift(['Supplies & locker',()=>supplyExchange.show(state,dialog,()=>{sync();save()})],['Save slots',slots]);
