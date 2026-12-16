@@ -627,6 +627,7 @@ function createFoundry(T,root,renderer,scene){
       mirrorRig.userData.pose(gait,city.yaw,deck.crouch);
       mirrorRig.visible=guard.visible;
     }
+    let headY;
     if(body.visible){
       const col=Math.abs(body.userData.key||0);
       const bounds=portraitBounds(body)[col];
@@ -637,10 +638,14 @@ function createFoundry(T,root,renderer,scene){
       body.position.y=mirror.floorY-feet*body.scale.y;
       posePortrait(body,bounds,gait);
 
+      headY=body.position.y+head*body.scale.y;
+    }else if(mirrorRig?.visible){
+      headY=mirror.floorY+mirrorRig.geometry.boundingBox.max.y-(deck.crouch?.39:0);
+    }
+    if(headY!==undefined){
       if(!mirror.physical&&new URLSearchParams(location.search).get('mirror')!=='physical'){
         const distance=Math.max(.08,camera.position.x-mirror.x);
-        const coverage=T.MathUtils.clamp(.58+2/distance,.82,2.25);
-        const headY=body.position.y+head*body.scale.y;
+        const coverage=T.MathUtils.clamp(.52+1.62/distance,.82,2.85);
         const height=(headY-mirror.floorY)*.5/coverage;
         const width=height*mirror.width/mirror.height;
         const cy=(headY+camera.position.y)*.5-height*.44;

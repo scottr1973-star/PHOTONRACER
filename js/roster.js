@@ -56,21 +56,59 @@ function rosterBody(T,{doc,data},map,own){
 // Use bind-space coordinates so expression morphs and head turns carry
 // the supplied front portrait with the skin. Fade through the temples.
 function projectPortrait(T,body,id,height,map){
-  const [x,y]=({jax:[81,93],sable:[242,106],dante:[431,85],kira:[560,93],maya:[742,94],marcus:[916,85],victor:[1040,91]})[id];
-  const pos=body.geometry.attributes.position;
+  // Eye midpoint, chin, half face width (1120px atlas), jaw lift and taper.
+  const [x,y,chin,width,lift,taper]=({
+    jax:[81,93,142,28,.011,.05],sable:[242,107,154,27,.019,.16],
+    dante:[431,85,144,31,.006,0],kira:[561,93,139,27,.017,.14],
+    maya:[742,94,142,29,.016,.12],marcus:[916,86,137,29,.012,.06],
+    victor:[1040,91,140,29,.009,.04]
+  })[id];
+  // Loaded packs can be mounted more than once. Keep the source buffers immutable.
+  const g=body.geometry,uv=g.attributes.uv.clone();
+  g.setAttribute('uv',uv);
+  const pos=g.attributes.position.clone(),normals=g.attributes.normal.clone();
+  g.setAttribute('position',pos);g.setAttribute('normal',normals);
   const a=new T.BufferAttribute(new Float32Array(pos.count*3),3);
+  const smooth=T.MathUtils.smoothstep;
   for(let i=0;i<pos.count;i++){
     const u=pos.getX(i)/height,v=1-pos.getY(i)/height,z=pos.getZ(i)/height;
-    const radius=Math.hypot(u/.043,(v-.083)/.064);
-    const alpha=(1-T.MathUtils.smoothstep(radius,.64,1))*T.MathUtils.smoothstep(z,.022,.046);
-    // The reduced head has abrupt normal changes across the cheek rings.
-    if(v<.14&&z>.015){
-      const normals=body.geometry.attributes.normal;
-      const soft=new T.Vector3(u,(.071-v)*.7,z-.011).normalize();
-      const n=new T.Vector3().fromBufferAttribute(normals,i).lerp(soft,alpha*.86).normalize();
-      normals.setXYZ(i,n.x,n.y,n.z);
+    const s=uv.getX(i),t=uv.getY(i);
+    // The front trouser photograph still has hands resting at its edges.
+    if(s>.5&&s<.626&&t>.32&&t<.5)uv.setX(i,.564+(s-.564)*.61);
+    const joint=g.attributes.skinIndex.getX(i);
+    if(joint===6||joint===24){
+      const cap=smooth(1-v,.73,.81);
+      pos.setXYZ(i,(u-Math.sign(u)*.012*cap)*height,(1-v+.019*cap)*height,z*height*(1+.14*cap));
     }
-    a.setXYZ(i,(x+u*721)/1120,1-(y+(v-.069)*730)/210,alpha);
+    // The shirt tile includes a strip of the original jaw above the collar.
+    if(s>.5&&s<.75&&t<.017&&Math.abs(u)<.035&&v<.15){
+      uv.setY(i,.018);
+    }
+    if(s>.75&&t>.375&&t<.5&&v<.16){
+      a.setXYZ(i,(x+u*435)/1120,1-(chin+6+smooth(v,.11,.16)*12)/210,1);
+      continue;
+    }
+    if(s>.5||t>.5||v>.15)continue;
+    // Retain ears and sideburns, skipping the duplicate eye near each temple.
+    if(s<.25&&v>.035){
+      const edge=Math.min(s,.25-s);
+      const strip=.002+edge*.39;
+      const blend=smooth(v,.035,.06)*(1-smooth(v,.085,.11));
+      uv.setX(i,s+((s<.125?strip:.25-strip)-s)*blend);
+    }
+    const jaw=smooth(v,.09,.143),front=smooth(z,-.025,.025);
+    const cheek=smooth(Math.abs(u),.005,.025);
+    const px=u*(1-taper*jaw-.055*smooth(Math.abs(u),.03,.049)),py=v-lift*jaw;
+    // Limit the nose ridge to the bridge and bring the chin forward of the throat.
+    const pz=z-front*cheek*.014*Math.exp(-(((v-.083)/.014)**2))+front*jaw*.006;
+    pos.setXYZ(i,px*height,(1-py)*height,pz*height);
+    const alpha=Math.max(smooth(z,.023,.054),jaw*smooth(z,.01,.022)*(1-smooth(Math.abs(u),.014,.03)))*smooth(v,.012,.041);
+    const soft=new T.Vector3(px,(.071-py)*.85,pz-.006).normalize();
+    const n=new T.Vector3().fromBufferAttribute(normals,i).lerp(soft,alpha*.82).normalize();
+    normals.setXYZ(i,n.x,n.y,n.z);
+    const limit=width*(.94-.42*jaw);
+    const tx=T.MathUtils.clamp(u*(730-145*smooth(Math.abs(u),.029,.049)),-limit,limit);
+    a.setXYZ(i,(x+tx)/1120,1-(y+(v-.067)*(chin-y)/.073)/210,alpha);
   }
   body.geometry.setAttribute('portrait',a);
   body.material.onBeforeCompile=shader=>{
@@ -81,11 +119,24 @@ function projectPortrait(T,body,id,height,map){
       .replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb, texture2D(facePage,vPortrait.xy).rgb, vPortrait.z);');
   };
 }
+// Derive shoulder motion from the sampled stride so it follows clip crossfades.
+function settleStride(chest,left,right,elbowL,elbowR,weight){
+  const swing=(left.rotation.x-right.rotation.x)*.5*weight;
+  chest.rotateY(-swing*.16);
+  for(const arm of [left,right]){
+    arm.rotateY(-swing*.12);
+    arm.rotateZ((arm===left?1:-1)*Math.abs(swing)*.11);
+  }
+  elbowL.rotateX(-Math.max(0,-swing)*.23);
+  elbowR.rotateX(-Math.max(0,swing)*.23);
+}
 // AnimationMixer skips unchanged tracks. Remove last frame's additive pose
 // before sampling, even when standing still or between two clips.
 function rosterLayer(body,mix){
   const bones=['Chest','Head','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm'].map(n=>body.getObjectByName(n));
   const base=bones.map(b=>b.quaternion.clone());
+  const fingers=body.skeleton.bones.filter(b=>/Finger/.test(b.name));
+  const rest=fingers.map(b=>b.quaternion.clone());
   let guard=0,brace=0;
   return (dt,u,shock)=>{
     bones.forEach((b,i)=>b.quaternion.copy(base[i]));
@@ -94,6 +145,13 @@ function rosterLayer(body,mix){
     const blend=1-Math.exp(-dt*15);
     guard+=(Number(!!u.tracking)-guard)*blend;
     brace+=(Math.min(1,shock*5)-brace)*blend;
+    if(!u.fall)settleStride(bones[0],bones[2],bones[3],bones[4],bones[5],1-guard);
+    // The source clips leave fingers straight. Curl both joints from rest.
+    fingers.forEach((b,i)=>{
+      const tip=b.name.endsWith('_2');
+      b.quaternion.copy(rest[i]);
+      b.rotateX(-(tip?.24:.16)-guard*(tip?.96:1.03));
+    });
     const a=u.attack,t=a?.phase||0,kind=a?.move.kind;
     const ease=x=>x*x*(3-2*x);
     const wind=Math.sin(Math.PI*Math.min(1,t/.65));
@@ -111,10 +169,13 @@ function rosterLayer(body,mix){
       // Match the angle at contact, then let the elbow bend on return.
       const raise=guard*(.49+i*.09+.04*Math.sin((u.poseTime||0)*3+i))+(1-guard)*brace*.36;
       const bend=guard*1.53+(1-guard)*brace*.76;
-      bones[2+i].rotateX(-raise+(raise-1.49)*reach+.17*tuck);
+      // Fade out the clip's elbow flexion as the guard takes over.
+      const arm=bones[2+i],elbow=bones[4+i];
+      arm.rotation.z*=1-reach;
+      arm.rotation.x=(arm.rotation.x*(1-.74*guard)-raise)*(1-reach)-1.49*reach+.17*tuck;
       bones[2+i].rotateY(-side*(.13*guard+(kind==='push'?.09:.32)*reach));
       bones[2+i].rotateZ(side*(.08*guard+.11*tuck));
-      bones[4+i].rotateX(-bend+(bend-.16)*reach-.16*tuck);
+      elbow.rotation.x=(elbow.rotation.x*(1-guard)-bend)*(1-reach)-.16*reach-.16*tuck;
       bones[4+i].rotateY(-side*.31*guard*(1-reach));
     }
   };
@@ -135,6 +196,7 @@ async function loadShiftPlayer(T){
     const actions=Object.entries(clips).map(([key,clip])=>[key,mixer.clipAction(clip).play(),clip.duration]);
     const joints=['Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm'].map(n=>body.getObjectByName(n));
     const base=joints.map(b=>b.quaternion.clone());
+    body.geometry.computeBoundingBox();
     body.userData.avatar=true;
     body.visible=false;
     body.userData.pose=(gait,yaw,crouch)=>{
@@ -152,6 +214,7 @@ async function loadShiftPlayer(T){
       mixer.update(0);
       joints.forEach((b,i)=>base[i].copy(b.quaternion));
       const hit=Math.sin(Math.PI*(gait.strike||0)),left=gait.hand==='left';
+      settleStride(...joints,move*(1-hit));
       joints[0].rotateY((left?-1:1)*hit*.34);
       joints[left?1:2].rotateX(-1.51*hit);
       joints[left?3:4].rotateX(-.22*hit);

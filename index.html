@@ -4878,7 +4878,8 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       group.rotation.y=Math.PI/2;
       parent.add(group);
 
-      const target=new THREE.WebGLRenderTarget(512,256,{
+      const pixels=renderer.capabilities.maxTextureSize>=2048&&devicePixelRatio>1?1536:1024;
+      const target=new THREE.WebGLRenderTarget(pixels,pixels/2,{
         minFilter:THREE.LinearFilter,
         magFilter:THREE.LinearFilter,
         depthBuffer:true,
@@ -7315,6 +7316,10 @@ function buildFactoryActors(environment,steel){
     const m=new THREE.Mesh(geo,material);m.position.set(x,y,z);m.scale.set(w,h,d);parent.add(m);return m;
   }
   const worker=wingKit.person(environment,0,-43,-46);
+  const portraits=new THREE.TextureLoader().load('images/players/rig/portraits.png');
+  portraits.colorSpace=THREE.SRGBColorSpace;
+  const mountCrew=wingRoster(THREE,v=>v,[],()=>portraits);
+  mountCrew(worker,'victor');
   worker.name='NPC / Luis, maintenance';
   factoryActors.push({id:'maintenance-01',kind:'human',mesh:worker,pos:worker.position,radius:0.48});
   const rover=new THREE.Group();rover.name='NPC / security patrol rover';
@@ -7339,6 +7344,7 @@ function buildFactoryActors(environment,steel){
   factoryActors.push({id:'security-01',kind:'robot',mesh:rover,pos:rover.position,radius:1.35,turret,route,next:1,wait:0,phase:0});
   for(const [x,z,col] of [[-50,-10,0],[35,-55,2],[55,55,0],[-10,-55,1]]){
     const mesh=wingKit.person(environment,col,x,z,worker.material.map);
+    mountCrew(mesh,({'-50':'jax',35:'marcus',55:'dante','-10':'maya'})[x]);
     factoryActors.push({id:'crew-'+x,kind:'crew',mesh,pos:mesh.position,radius:.4,x,z});
   }
   resetFactoryActors();
