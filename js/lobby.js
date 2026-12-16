@@ -33,12 +33,14 @@ function loungeKit({T,part,own,asset,surface,metal,black,tube}){
       box(x+s*.932,.496,z,.214,.649,.91,.059,side);
       box(x+s*.409,.425,z-.063,.812,.21,.77,.076,top);
       box(x+s*.409,.428,z-.063,.814,.018,.774,.008,seam);
+      box(x+s*.932,.806,z,.221,.043,.898,.019,[62,222,201,247]);
       box(x+s*.409,.761,z+.223,.813,.501,.222,.083,s<0?[61,130,204,211]:[212,130,349,211],.105);
     }
   }
   const vessel=own(crop(new T.BoxGeometry(),[891,287,1210,382]));
   const bark=own(crop(new T.CylinderGeometry(.38,.5,1,9),[967,225,977,268]));
   const crown=own(crop(new T.SphereGeometry(.5,14,9),[871,43,1047,186]));
+  const sunLeaf=own(leaf.clone());sunLeaf.color.setHex(0xf4f7cb);
   const sprig=own(crop(new T.PlaneGeometry(),[849,16,1047,211]));
   function planter(x,z,w){
     const h=.31*w;
@@ -47,11 +49,12 @@ function loungeKit({T,part,own,asset,surface,metal,black,tube}){
     for(const s of [-1,1]){
       const cx=x+s*w*.236;
       part(cx,w*.463,z,w*.056,w*.35,w*.056,hide,false,bark);
+      for(const tilt of [-.48,.48])part(cx,w*.55,z,w*.027,w*.27,w*.027,hide,false,bark,tilt);
       part(cx,w*.78,z,w*.51,w*.5,w*.48,leaf,false,crown);
       for(let j=0;j<7;j++){
         const a=j*2.4+s;
         part(cx+w*.144*Math.cos(a),w*(.76+.047*(j%3)),z+w*.143*Math.sin(a),
-          w*.32,w*.33,w*.29,leaf,false,crown);
+          w*(.29+.025*(j%3)),w*.33,w*.29,j%2?leaf:sunLeaf,false,crown);
       }
       // Project the photographed outer leaves through the solid canopy.
       for(let j=0;j<3;j++){
@@ -64,9 +67,17 @@ function loungeKit({T,part,own,asset,surface,metal,black,tube}){
   return {sofa,planter};
 }
 // The same entrance hall is rebuilt from the saved shift on each visit.
-function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad}){
+function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad}){
   const lounge=loungeKit({T,part,own,asset,surface,metal,black,tube});
   const breach=flags.breach,pi=Math.PI;
+  const finish=asset('images/06_props/interiors/finish-kit.png');
+  const granite=surface(0xffffff,finish,.13);
+  const screens=['public_terminal','district_map','security_live_feed'].map(name=>
+    glow(0xffffff,asset('images/04_signage/terminals/v03_'+name+'.png')));
+  granite.roughness=.24;
+  const slab=finishGeometry(own(new T.BoxGeometry()),4,4,623,175);
+  const veneer=finishGeometry(own(new T.BoxGeometry()),634,8,1247,620);
+
   const gold=glow(0xffda98),ice=glow(0x97fcf2),red=glow(0xff5534);
   const paint=asset('images/01_materials/office-surfaces.png',.486,.486);
   paint.offset.set(.007,.007);
@@ -118,20 +129,25 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
     // Public approach is from -Z. Keep the middle clear from the entrance
     // to production and put both staff positions on the secure side.
     const x=s*6.15,deskZ=7.42,staffZ=deskZ+1.24;
-    part(x,.49,deskZ,4.04,.98,1.03,oak,true);
-    part(x,1.02,deskZ,4.16,.095,1.12,plaster);
+    part(x,.49,deskZ,4.04,.98,1.03,granite,true,veneer);
+    part(x,1.02,deskZ,4.16,.095,1.12,granite,false,slab);
     part(x,.14,deskZ-.55,4,.045,.06,gold);
     for(const edge of [-1,1]){
       const workstation=x+edge*1.01;
       face(workstation,.51,deskZ-.53,2.02,.96,fascia,pi);
       keyboard(workstation,1.069,deskZ+.27);
-      part(workstation,1.21,deskZ-.11,.08,.29,.08,dark);
-      part(workstation,1.34,deskZ-.11,.6,.36,.057,black);
-      part(workstation,1.34,deskZ-.077,.544,.307,.012,dark);
+      part(workstation,1.08,deskZ-.14,.38,.025,.235,metal);
+      part(workstation,1.24,deskZ-.19,.09,.314,.046,metal);
+      part(workstation,1.419,deskZ-.11,.765,.482,.052,black);
+      face(workstation,1.419,deskZ-.082,.742,.445,screens[edge===s?1:s<0?0:2]);
+      part(workstation,1.419,deskZ-.144,.684,.38,.022,dark);
+      for(let j=0;j<5;j++)part(workstation,1.542+j*.012,deskZ-.156,.46,.006,.006,black);
+      part(workstation+.319,1.194,deskZ-.138,.029,.006,.005,ice);
+      part(workstation,1.364,deskZ-.184,.188,.126,.062,metal);
     }
     // Short returns frame the staff workspace, with access on the outside.
     part(x-s*1.95,.49,deskZ+.99,.14,.98,1.05,oak,true);
-    part(x-s*1.95,1.02,deskZ+.99,.22,.095,1.05,plaster);
+    part(x-s*1.95,1.02,deskZ+.99,.22,.095,1.05,granite,false,slab);
     part(x-s*.38,1.25,deskZ-.41,.07,.41,.08,bronze);
     controls.mount('badge',x-s*.38,1.35,deskZ-.49,.41,pi,()=>s<0?flags.badge:flags.pass);
     const k=s<0?'welcome':'watch';
@@ -203,7 +219,24 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
     }
     site(k,title,s*14.7,z);
   }
-  const moving=[];
+  const moving=[],threats=[];
+  const elapsed=()=>breach?(state.elapsed??9):0;
+  if(breach)moving.push(dt=>state.elapsed=Math.min(9,elapsed()+dt));
+  for(const side of [-1,1]){
+    const member=actor(side<0?10:11,side*4,-3);
+    const spot=site(side<0?'evacWest':'evacEast','Talk to employee',side*4,-3);
+    const staff=people.find(m=>m.userData.route?.key===(side<0?'welcome':'watch'));
+    member.userData.key=spot.key;
+    const respond=()=>{
+      const age=elapsed(),distance=Math.max(0,age-(side<0?.65:1.12))*2.85;
+      member.position.set(side*(4+Math.min(8.4,Math.max(0,distance-4.6))),0,-3+Math.min(4.6,distance));
+      spot.x=member.position.x;spot.z=member.position.z;
+      member.userData.evacuating=distance>0&&distance<13;
+      member.userData.stress=breach?(flags.aided?.34:1):0;
+      if(breach)member.userData.flinch=staff.userData.flinch=Math.max(0,1-age*1.35);
+    };
+    respond();moving.push(respond);
+  }
   if(!breach){
     face(0,2.2,-11.74,3.93,4.42,glass);
     for(const x of [-.18,.18])part(x,1.42,-11.52,.065,1.05,.08,metal);
@@ -219,7 +252,8 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
       const mat=glow(0xffffff,asset('images/06_props/'+path+'.png'));
       mat.alphaTest=.38;mat.side=T.DoubleSide;return mat;
     };
-    const tree=cutout('vegetation/conifer_tree/conifer_tree_01');
+    const tree=surface(0xd6e5cd,asset('images/06_props/vegetation/conifer_tree/conifer_tree_01.png'));
+    tree.alphaTest=.43;tree.side=T.DoubleSide;
     const zinc=surface(0xc8d4dc,photo('metals/galvanized_zinc_spangle'),.42);
     const lampMap=asset('images/06_props/street_equipment/v03_white_streetlight.png',.52,.145);
     lampMap.offset.set(.43,.837);
@@ -298,31 +332,57 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
       offices.color.setRGB(light,light,light+.09);
       cover.color.setScalar(.18+light*.48);stalls.color.copy(cover.color);pool.opacity=.39-.26*light;
     });
+    const vehicle=new T.Group();scene.add(vehicle);
+    const shellGeo=own(new T.BoxGeometry());
+    function body(x,y,z,w,h,d,mat,solid,geo=shellGeo){
+      const piece=new T.Mesh(geo,mat);piece.position.set(x,y,z);piece.scale.set(w,h,d);vehicle.add(piece);
+      if(solid)solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
+      return piece;
+    }
+    const impact=()=>vehicle.position.z=-3.46*Math.pow(Math.max(0,1-elapsed()/.48),2);
+    impact();moving.push(impact);
+    for(const [i,e] of (state.team||[]).entries()){
+      const side=i?1:-1,enemy=actor(3,e.x??side*1.34,e.z??-10);
+      threats.push({enemy,e});
+      const exit=()=>{
+        if(e.x!=null||!e.hp){
+          enemy.userData.exiting=false;
+          if(!e.hp)enemy.userData.pursuing=false;
+          enemy.visible=!!e.hp||enemy.userData.fall>0;return;
+        }
+        const t=elapsed()-.54-i*.82;
+        enemy.visible=t>=0;enemy.userData.exiting=t<2.42;
+        enemy.userData.pursuing=t>=0;
+        enemy.position.set(side*(1.34+Math.min(1.04,Math.max(0,t)*2.2)),Math.max(0,.44-t),-10+Math.max(0,t-.45)*2.5);
+        if(!enemy.userData.exiting){e.x=enemy.position.x;e.z=enemy.position.z}
+      };
+      exit();moving.push(exit);
+    }
     const truck=glow(0xffffff,asset('images/06_props/interiors/delivery-damage.png'));
     truck.alphaTest=.45;
-    part(0,1.94,-10.18,2.73,3.23,3.32,dark,true);
-    face(0,1.89,-8.47,3.79,3.79,truck);
+    body(0,1.94,-10.18,2.73,3.23,3.32,dark,true);
+    body(0,1.89,-8.47,3.79,3.79,1,truck,false,quad);
     const shutter=asset('images/06_props/interiors/facility-atlas.png',.17,.181);
     shutter.offset.set(.423,.339);
     const cargo=surface(0xbcc5cd,shutter,.25);
     const shell=surface(0xc7cdd2,photo('walls/corrugated_galvanized_wall',2,1),.24);
-    part(0,2.15,-13.79,2.71,2.73,4.04,shell,true);
-    face(0,2.16,-15.826,2.52,2.57,cargo,pi);
-    part(0,.61,-13.7,2.08,.35,4.22,dark);
-    part(0,.49,-15.91,2.76,.17,.24,zinc);
+    body(0,2.15,-13.79,2.71,2.73,4.04,shell,true);
+    body(0,2.16,-15.826,2.52,2.57,1,cargo,false,quad).rotation.y=pi;
+    body(0,.61,-13.7,2.08,.35,4.22,dark);
+    body(0,.49,-15.91,2.76,.17,.24,zinc);
     const tire=own(new T.CylinderGeometry(.5,.5,1,22).rotateZ(pi/2));
     for(const s of [-1,1]){
-      part(s*1.31,2.12,-15.86,.116,2.81,.122,metal);
-      part(s*.94,.69,-15.874,.47,.14,.069,red);
-      part(s*1.21,3.46,-15.94,.117,.067,.04,gold);
+      body(s*1.31,2.12,-15.86,.116,2.81,.122,metal);
+      body(s*.94,.69,-15.874,.47,.14,.069,red);
+      body(s*1.21,3.46,-15.94,.117,.067,.04,gold);
       for(const z of [-14.82,-12.44]){
-        part(s*1.13,.436,z,.42,.87,.87,black,false,tire);
-        part(s*1.34,.436,z,.05,.52,.52,metal,false,tire);
+        body(s*1.13,.436,z,.42,.87,.87,black,false,tire);
+        body(s*1.34,.436,z,.05,.52,.52,metal,false,tire);
       }
     }
     shadow(0,-13,5.85,9.6);
     for(const s of [-1,1]){
-      part(s*1.12,.5,-9.43,.54,1,1.58,black);
+      body(s*1.12,.5,-9.43,.54,1,1.58,black);
       const rail=new T.Mesh(own(new T.BoxGeometry(.14,.12,4.11)),metal);
       rail.position.set(s*2.28,.08,-9.22);rail.rotation.y=s*.27;scene.add(rail);
     }
@@ -340,5 +400,5 @@ function buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glo
     people.push(injured);
     site('injured','Check on employee',injured.position.x,injured.position.z);
   }
-  return {moving};
+  return {moving,threats};
 }

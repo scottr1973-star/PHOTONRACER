@@ -150,7 +150,7 @@ const shift=(()=>{
 
     }
     if(!state.flags.breach&&state.calendar.seconds>=7.25*3600){
-      state.flags.breach=true;storyTime.breach(state);sound('vehicle_collision_metal');sound('glass_panel_break');
+      state.flags.breach=true;state.flags.impactTime=state.calendar.seconds;storyTime.breach(state);sound('vehicle_collision_metal');sound('glass_panel_break');
       if(state.floor==='A'){
         const p=pos();
         const safe=Math.abs(p.x)<2.3&&p.z< -7.5?[0,-5,Math.PI]:[p.x,p.z,city.yaw];
@@ -300,11 +300,17 @@ const shift=(()=>{
     else {cascade.cue(360);sound(core==='boat'?'marine_thruster_start':core==='north'?'industrial_gate_open':['admin','door'].includes(core)?'terminal_power_on':'service_elevator_start')}
     let next,timer;
     try{
+      if(id==='A'&&target.flags.breach){
+        const age=Math.max(0,(target.calendar.seconds-(target.flags.impactTime??-10000))/16);
+        const event=target.encounters.A??={elapsed:Math.min(9,age),team:[{hp:2},{hp:2}]};
+        event.elapsed=Math.max(event.elapsed,Math.min(9,age));
+        for(const e of event.team)e.next=0;
+      }
       if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{},target.flags);
       await Promise.race([Promise.all([next?.ready,new Promise(r=>setTimeout(r,car?2200:850))]),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Floor load timed out')),18000))]);
       if(ticket!==generation){next?.dispose();return}
       if(restore){cascade.restore(restore.story);state=target;minute=-1;lastFrame=null;watch.textContent=storyTime.label(state);state.cool=0;supplyExchange.init(state);if(restore.ship){player.pos.fromArray(restore.ship.position);player.dir.fromArray(restore.ship.dir);player.speed=city.throttle=0}}
-      if(target.encounters[id])target.encounters[id].next=0;
+      if(target.encounters[id]&&id!=='A')target.encounters[id].next=0;
       zone?.dispose();zone=next||null;state.floor=id;
       shiftImpacts.mount(zone?.scene||scene,state.damage?.[id]);
       if(!zone){const p=restore?.position||(core==='north'?[60,-115,0]:[116,-55,-Math.PI/2]);enter(...p)}
@@ -469,6 +475,24 @@ const shift=(()=>{
         f.aided?'The injured employee received help. Security is checking the entrance.':'Security needs a welfare check inside the foyer.');
       return true;
     }
+    if(k==='evacWest'||k==='evacEast'){
+      const line=!f.breach?'Visitor check-in is at the west desk.':f.aided?'Thanks for helping. We’re staying clear of the entrance.':
+        k==='evacWest'?'The truck came right through the glass! Check on the employee by Security.':'The first aid case is beside the public lift.';
+      speak(k==='evacWest'?'Crew member':'Mechanic',line);say(line);return true;
+    }
+    if(k==='vending'){
+      const vend=op=>{
+        if(!supplyExchange.change(state,'water',op)){note(op==='buy'?'Insufficient credits':'Check health and water supply');return}
+        cascade.cue(760);sync();save();note(op==='buy'?'Water dispensed • Added to supplies':'Water used');
+      };
+      dialog('Drinking water',state.credits+' credits  /  '+state.water+' in supplies  /  '+state.hp+' HP',
+        [['Buy water • 6 credits',()=>vend('buy')],['Drink from supplies',()=>vend('use')]]);
+      return true;
+    }
+    if(k==='serviceBay'){
+      if(f.bayOpen&&Math.abs(pos().z-62)<.95&&Math.abs(pos().x-222.5)<4.05){note('Step clear of the door');return true}
+      f.bayOpen=!f.bayOpen;sound('freight_elevator_door');save();note(f.bayOpen?'Service bay opening':'Service bay closing');return true;
+    }
     if(lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}))return true;
     if(state.floor==='R03'){
       ruralUse(k,state,dialog,save,travel,()=>supplyExchange.show(state,dialog,()=>{sync();save()}),enter,speak);
@@ -611,6 +635,14 @@ const shift=(()=>{
     }
     return true;
   }
+  function opponents(){
+    if(zone?.threats)return zone.threats;
+    return zone?.enemy?[{enemy:zone.enemy,e:state.encounters[state.floor]}]:[];
+  }
+  function targetEnemy(test){
+    return opponents().filter(({enemy,e})=>e.hp&&enemy.visible&&test(enemy))
+      .sort((a,b)=>distance(a.enemy.position)-distance(b.enemy.position))[0]||{};
+  }
   function command(cmd){
     if(!current()||busy)return;
     if(!state.hp)return;
@@ -620,14 +652,15 @@ const shift=(()=>{
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
       state.cool=clock+.56;mgeGait.strike=1;
 
-      const enemy=zone?.enemy,enc=state.encounters[state.floor];
+      const {enemy,e:enc}=targetEnemy(m=>clear(pos(),m.position,.04)&&
+        Math.cos(Math.atan2(m.position.x-pos().x,m.position.z-pos().z)-city.yaw)>.56);
       if(enemy&&enc?.hp&&distance(enemy.position)<=2.5&&clear(pos(),enemy.position,.04)){
         const angle=Math.atan2(enemy.position.x-pos().x,enemy.position.z-pos().z)-city.yaw;
         if(Math.cos(angle)>.56){
           enemy.userData.flinch=1;enc.next=clock+1.4;
           enc.hp--;sound('concrete_scrape',.24);
           if(!enc.hp){state.parts++;state.cells+=3;enemy.userData.fall=.55}
-          note(enc.hp?'Strike connected':'Aisle clear');save();return;
+          note(enc.hp?'Strike connected':(opponents().some(o=>o.e.hp)?'One intruder down':'Area clear'));save();return;
         }
       }
       note('Strike • No contact');return;
@@ -694,7 +727,6 @@ const shift=(()=>{
       }
       dialog('Shift '+state.seed+'   /   '+state.hp+' HP',objective()+'\nLobby 118, −55  •  Q2 robotics 117, −76\nQ1 workshop −94, −90  •  Q4 bay 04 at 108, 104\nNorth Exit at 60, −118 leads to the waterfront.\n'+Object.keys(f).join(' · ')+'\nMedical kits '+state.med,choices);
     }else if(f.emitter&&!zone?.bay?.afloat){
-      const enemy=zone?.enemy,enc=state.encounters[state.floor];
       if(cmd==='equip'){f.equipped=!f.equipped;sync()}
       if(!f.equipped)return;
       if(cmd==='reload'){
@@ -707,10 +739,11 @@ const shift=(()=>{
         state.charge--;state.cool=clock+.23;sync();cascade.cue(1040);
         const aim=new THREE.Vector3();camera.getWorldDirection(aim);
         const ray=new THREE.Ray(camera.position,aim);
-        if(enemy&&enc.hp&&clear(pos(),enemy.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(enemy.position.clone().setY(y))<.49)){
+        const {enemy,e:enc}=targetEnemy(m=>clear(pos(),m.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(m.position.clone().setY(y))<.49));
+        if(enemy){
           shiftImpacts.wound(enemy.position);enemy.userData.flinch=1;sound('metal_debris',.31);
           enc.hp--;enc.next=clock+1.45;enemy.visible=!!enc.hp;
-          enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':'Aisle clear');
+          enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':(opponents().some(o=>o.e.hp)?'One intruder down':'Area clear'));
           if(!enc.hp){state.cells+=3;state.parts++;enemy.userData.fall=.55}
         }else note(shiftImpacts.hit(ray,state,sound)||'Pulse discharged');
         save();
@@ -735,24 +768,29 @@ const shift=(()=>{
     if(site)cityText(prompt,'E  /  '+site.name);
     if(!zone){
       if(!state.flags.breach&&['return','done'].includes(cascade.snapshot().phase)){
-        state.flags.breach=true;storyTime.breach(state);save();cascade.cue(214);sound('vehicle_collision_metal');sound('glass_panel_break');
+        state.flags.breach=true;state.flags.impactTime=state.calendar.seconds;storyTime.breach(state);save();cascade.cue(214);sound('vehicle_collision_metal');sound('glass_panel_break');
         speak('Security','A truck hit the public entrance. We have injured staff. Get to the Q2 lobby.');
       }
       worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);
     }else{
-      const enemy=zone.enemy,e=state.encounters[state.floor];
-      let moving=false;
-      if(enemy){
+      const incident=state.floor==='A'&&state.encounters.A;
+      if(incident&&!incident.warned&&incident.elapsed<1){
+        incident.warned=true;speak('Security','Get away from the glass! Move to the sides!');
+      }
+      for(const {enemy,e} of opponents()){
+        if(!state.hp)break;
+        if(enemy.userData.exiting)continue;
         if(enemy.userData.fall>0){
           enemy.userData.fall=Math.max(0,enemy.userData.fall-dt);
           enemy.rotation.z=1.5*(1-enemy.userData.fall/.55);
         }
         enemy.visible=e.hp>0||enemy.userData.fall>0;
-        const chase=e.hp>0&&pursue(zone,pos(),clock,dt,clear,speak,note);
-        moving=!!chase.walking;
+        const chase=e.hp>0&&pursue(zone,pos(),clock,dt,clear,speak,note,enemy);
+        enemy.userData.pursuing=!!chase.walking;
+        if(state.floor==='A'){e.x=enemy.position.x;e.z=enemy.position.z}
         enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
         if(chase.visible){
-          if(!e.next){e.next=clock+4.5;sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Strike at close range or retreat')}
+          if(!e.next){e.next=clock+4.5+(incident&&e===incident.team[1]?1.3:0);sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Click or tap Pulse • R to recharge':'Intruder • Strike at close range or retreat')}
           enemy.material.color.lerp(new THREE.Color(0xffffff),Math.min(1,dt*5));
           if(clock>=e.next){
             e.next=clock+2.6;state.hp=Math.max(0,state.hp-Math.round((state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
@@ -769,7 +807,7 @@ const shift=(()=>{
       for(const m of zone.people){
         const route=m.userData.route,talking=route&&route.key===site?.key;
         m.userData.sideStep=!!route&&route.span<=1.1&&!(route.key==='shelter'&&state.flags.escort);
-        let walking=m===enemy&&moving||m.userData.evacuating;
+        let walking=m.userData.pursuing||m.userData.evacuating;
         if(route?.key==='shelter'&&state.flags.escort){
           walking=crewStep(zone,m,pos(),3.3,dt,clock,clear,1.36);
           if(liftPower()&&distance(m.position,{x:15.4,z:0})<3.7&&distance({x:15.4,z:0})<3){

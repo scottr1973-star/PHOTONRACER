@@ -1,3 +1,9 @@
+// One shared photographic atlas, with independent UV bounds per component.
+function finishGeometry(g,x,y,r,b){
+  const uv=g.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(x+(r-x)*uv.getX(i))/1254,1-(b-(b-y)*uv.getY(i))/1254);
+  return g;
+}
 // Shared floor kit. Only the active annex is resident. The original factory stays parked.
 const wingKit=(()=>{
   const titles={A:'00  •  Public lobby',G:'01  •  Visitor services',L:'02  •  Research',B:'B1  •  Plant services'};
@@ -42,6 +48,11 @@ const wingKit=(()=>{
       pos.setX(i,0);uv.setX(i,(col+.5)/4);
     }
     const base=pos.array.slice();
+    if(col>=8){
+      const center=[209,574,945,1317][col-8],top=[36,29,41,16][col-8];
+      for(let i=0;i<uv.count;i++)uv.setXY(i,(center+(uv.getX(i)*4-col-.5)*368)/1536,
+        1-(top+(1-uv.getY(i))*(1010-top))/1024);
+    }
     const security=col===4;
     if(security){
       // Center the shirt badge and boots on the existing staff rig.
@@ -304,9 +315,9 @@ const wingKit=(()=>{
         const mat=surface(0xffffff,map,.08);mat.alphaTest=.46;
         keys={mat,geo:new Map()};
       }
-      if(!keys.geo.has(angle))keys.geo.set(angle,own(new T.PlaneGeometry(.68,.227).rotateX(-Math.PI/2).rotateY(angle)));
+      if(!keys.geo.has(angle))keys.geo.set(angle,own(new T.PlaneGeometry(.81,.244).rotateX(-Math.PI/2).rotateY(angle)));
       const vertical=Math.abs(Math.sin(angle))>.5;
-      part(x-.043*Math.cos(angle),y+.014,z+.043*Math.sin(angle),vertical?.16:.57,.025,vertical?.57:.16,black);
+      part(x-.052*Math.cos(angle),y+.014,z+.052*Math.sin(angle),vertical?.194:.69,.025,vertical?.69:.194,black);
       part(x,y+.028,z,1,1,1,keys.mat,false,keys.geo.get(angle));
     }
     function face(x,y,z,w,h,mat,angle=0){
@@ -338,10 +349,10 @@ const wingKit=(()=>{
     }
     function actor(col,x,z){
       if(col===7){const nurse=clinicNurse(T,scene,asset,own,x,z,flags);people.push(nurse);return nurse}
-      if(col>=5){const visitor=neighborActor(T,scene,asset,own,x,z,col);people.push(visitor);return visitor}
-      const m=person(scene,col,x,z,col===4?asset("images/07_character_references/moonskai-shift.png"):staff);own(m.geometry);own(m.material);people.push(m);return m;
+      if(col>=5&&col<8){const visitor=neighborActor(T,scene,asset,own,x,z,col);people.push(visitor);return visitor}
+      const m=person(scene,col,x,z,col>=8?asset('images/07_character_references/cascade-team.png'):col===4?asset("images/07_character_references/moonskai-shift.png"):staff);own(m.geometry);own(m.material);people.push(m);return m;
     }
-    const site=(key,name,x,z)=>sites.push({key,name,x,z});
+    const site=(key,name,x,z)=>{const item={key,name,x,z};sites.push(item);return item};
     scene.environment=vehicleReflectionTarget.texture;
     scene.background=new T.Color(0x192635);scene.fog=new T.FogExp2(0x273a46,.023);
     scene.add(new T.HemisphereLight(0xf8fcff,0x8e989e,office?1.36:basement?1.25:1.85));
@@ -381,7 +392,7 @@ const wingKit=(()=>{
       label('Lobby',0,2.82,4.81,2,Math.PI);site('foyer','Return to lobby',0,4.68);
       decor={moving:[()=>scene.userData.updateFixtureViews(camera)]};
     }else if(id==='A'){
-      decor=buildLobby({keyboard,controls,T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad});
+      decor=buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,own,surface,glow,photo,metal,dark,white,black,tube,face,label,site,actor,flags,panel,floor,quad});
     }else if(id==='R01'||id==='R02'||id==='R03'){
       decor=buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,glow,photo,metal,dark,black,white,tube,face,label,site,actor,flags,solids,quad});
     }else if(id==='W'){
@@ -495,7 +506,7 @@ const wingKit=(()=>{
       };
       decor.moving.push(update);update();
     }
-    return {scene,controls,lifts,sites,people,solids,enemy,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
+    return {scene,controls,lifts,sites,people,solids,enemy,threats:decor.threats,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,stepPose,titles,rooms};
 })();

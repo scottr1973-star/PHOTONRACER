@@ -142,7 +142,9 @@ function equipRooms(api){
         pic(4,0,2.12,11.42,4.76,2.38,[.226,.144,.778,.524]);
         station(0,5.1,'Check briefing notes');break;
       case 'aid':
-        bank(5,0,11.37,5.72,3.25);prop(12,-3.6,1.16,10,1.55,2.32);
+        bank(5,0,11.37,5.72,3.25);box(-3.62,1.16,11.34,1.41,2.32,.96,iron,true);
+        prop(12,-3.62,1.16,10.846,1.43,2.32);
+        site('vending','Water dispenser',c-3.62,s*10.55);
         for(const x of [-2.6,2.6]){
           post(x,6.64,.4,.8,.15,dark);post(x,6.64,.87,.1,1.53,oak,true);
           for(const q of [-1,1])chair(x+q,6.64,q);
@@ -298,6 +300,7 @@ function equipRooms(api){
         station(0,5.96,'Inspect prototype');break;
       }
       case 'scope':
+        npc(9,2.45,5.15,.44);
         for(const x of [-2.27,2.27]){
           bank(8,x,11,4.28,3.14);
           box(x,.44,7.5,2.68,.88,.94,dark,true);
@@ -312,7 +315,7 @@ function equipRooms(api){
       case 'archive':
         bank(2,-2.4,11.42,4.33);bank(3,2.19,11.42,4.55);
         desk(1.56,8.6,3.77);screen(2.51,1.45,8.58,4);chair(1.41,7.6,-1);
-        plant(-3.48,6.39);npc(2,-1.9,7.63,.98);station(1.51,7.9,'Search research notes');break;
+        plant(-3.48,6.39);npc(8,-1.9,7.63,.98);station(1.51,7.9,'Search research notes');break;
       case 'signal':
         for(const x of [-3,3])for(const d of [5.43,7.93,10.43])bank(11,x,d,2.71,3.44,1.22);
         bank(11,0,11.36,3.12,3.5);desk(0,9.41,1.81,metal);screen(0,1.38,9.4);

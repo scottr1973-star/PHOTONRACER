@@ -40,8 +40,8 @@ function crewStep(zone,m,goal,speed,dt,clock,clear,stop){
   if(!clear(p,to,.26))return false;
   p.x=to.x;p.z=to.z;return true;
 }
-function pursue(zone,eye,clock,dt,clear,speak,note){
-  const m=zone.enemy,u=m.userData,p=m.position;
+function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
+  const u=m.userData,p=m.position;
   const range=Math.hypot(p.x-eye.x,p.z-eye.z),visible=range<12&&clear(p,eye,.03);
   let goal,pace=1.15,stop=.28;
   if(visible){

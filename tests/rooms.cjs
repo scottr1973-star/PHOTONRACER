@@ -142,7 +142,32 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
     console.log(id,zone.sites.length,'sites',seen.size,'accessible grid points');
     zone.dispose();
   }
-  const port=kit.build('R01',{},{});
+  const incident={elapsed:0,team:[{hp:2},{hp:2}]};
+  let hall=kit.build('A',incident,{breach:true});
+  assert.deepEqual(Array.from(hall.threats,t=>t.enemy.visible),[false,false]);
+  const occupants=hall.sites.filter(s=>s.key.startsWith('evac'));
+  assert.equal(occupants.length,2);
+  for(let i=1;i<=130;i++){
+    hall.moving.forEach(fn=>fn(.05));
+    if(i===20)assert.deepEqual(Array.from(hall.threats,t=>t.enemy.visible),[true,false]);
+    for(const {x,z} of occupants)assert(!hall.solids.some(o=>x>o.minX-.25&&x<o.maxX+.25&&z>o.minZ-.25&&z<o.maxZ+.25));
+  }
+  assert(occupants.every(s=>Math.abs(s.x)>12));
+  assert(incident.team.every(e=>e.z>-6));
+  incident.team[0].hp=0;hall.dispose();
+  hall=kit.build('A',incident,{breach:true});
+  assert.deepEqual(Array.from(hall.threats,t=>t.enemy.visible),[false,true]);
+  hall.dispose();
+  const html=fs.readFileSync('index.html','utf8');
+  vm.runInNewContext(html.slice(html.indexOf('function segmentHitsObstacle('),html.indexOf('function sweptHitsObstacle(')),world);
+  const flags={};
+  const port=kit.build('R01',{},flags);
+  const lane=()=>port.clear({x:222.5,z:59},{x:222.5,z:66},1.2);
+  assert(!lane());flags.bayOpen=true;
+  const advance=()=>port.moving.forEach(fn=>fn(2.5));
+  advance();assert(lane());
+  flags.bayOpen=false;world.city.walkPos.set(222.5,0,62);advance();assert(lane());
+  flags.bayOpen=false;world.city.walkPos.set(222.5,0,66);advance();assert(!lane());
   await port.ready;
   const {portPlan,portJobs}=vm.runInNewContext('({portPlan,portJobs})',world);
   const rooms=portPlan.buildings.flatMap(b=>b.interiors[0].rooms);
