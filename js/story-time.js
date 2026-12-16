@@ -90,7 +90,7 @@ R02|Bay communities are reassessing safety and supplies.
 R05|Public agencies are reviewing their emergency response.
 WORLD|Three months of personal accounts
 WORLD|Season review`.split('\n').map(line=>line.split('|'));
-  const daySeconds=86400,rate=16,dayText=n=>String(n).padStart(3,'0');
+  const daySeconds=86400,rate=12,dayText=n=>String(n).padStart(3,'0');
   function publish(s,n){
     const c=s.calendar,f=s.flags;
     if(n>reports.length||c.history[n])return;
@@ -159,5 +159,5 @@ WORLD|Season review`.split('\n').map(line=>line.split('|'));
     body.textContent=entry?'Day '+dayText(selected)+'  /  '+entry.region+' · '+entry.news:'Reports appear as each day begins.';
     modal.append(grid,body);
   }
-  return {init,advance,label,open,breach};
+  return {init,advance,label,open,breach,rate};
 })();

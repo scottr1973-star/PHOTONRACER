@@ -24,6 +24,7 @@ function harborSky(T,scene,own,asset,glow){
     uv.setY(i,.139+Math.min(.58,angle)*.96+Math.max(0,angle-.58)*.305);
   }
   const sky=new T.Mesh(shell,mat);sky.rotation.y=1.27;scene.add(sky);
+  scene.userData.daySky=sky;
   return sky;
 }
 function harborLaunch(T,scene,own,asset,glow){

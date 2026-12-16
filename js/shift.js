@@ -306,7 +306,7 @@ const shift=(()=>{
     let next,timer;
     try{
       if(id==='A'&&target.flags.breach){
-        const age=Math.max(0,(target.calendar.seconds-(target.flags.impactTime??-10000))/16);
+        const age=Math.max(0,(target.calendar.seconds-(target.flags.impactTime??-10000))/storyTime.rate);
         const event=target.encounters.A??={elapsed:Math.min(9,age),team:[{hp:2},{hp:2}]};
         event.elapsed=Math.max(event.elapsed,Math.min(9,age));
         for(const e of event.team)e.next=0;

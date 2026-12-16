@@ -538,8 +538,7 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   }
   const moving=[dt=>{
     service?.step(dt);
-    const light=.21+.79*Math.max(0,Math.sin(((flags.solar??9)-6)*Math.PI/12));
-    dome.material.color.setRGB(light,light,light+.13);
+    overlay.opacity=1-.47*(scene.userData.daylight??1);
     if(rural){
       clinicLight.color.setHex(flags.clinicPower?0x56ffd4:0xff8151);
       fridgeFinish.color.setHex(flags.clinicPower?0xffffff:0x736963);

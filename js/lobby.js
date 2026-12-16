@@ -315,6 +315,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     }
     for(let z=-25;z>=-59;z-=6)part(0,.007,z,.105,.009,2.8,white);
     part(0,4.5,-57,9.4,.7,.49,dark);
+    label('MOONSKAI LABS   /   moonskailabs.com',0,5.26,-56.72,6.7);
     label('GATE 01    /    INDUSTRIAL PARK',0,4.5,-56.72,7.6);
     part(0,.31,-62,32,.62,.42,metal,true);
     site('publicRoad','Walk to Gate 01',0,-56);
@@ -328,7 +329,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       pulse+=dt;responder.visible=flags.day>=2;
       beacon.intensity=responder.visible&&!flags.aided?34+30*Math.sin(pulse*5):0;
       const light=.22+.78*Math.max(0,Math.sin(((flags.solar??8)-6)*pi/12));
-      sky.material.color.setRGB(light*.96,light,light+.1);
+
       offices.color.setRGB(light,light,light+.09);
       cover.color.setScalar(.18+light*.48);stalls.color.copy(cover.color);pool.opacity=.39-.26*light;
     });

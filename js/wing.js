@@ -506,6 +506,24 @@ const wingKit=(()=>{
       };
       decor.moving.push(update);update();
     }
+    // One clock drives the sky, sunlight, atmospheric haze and surface fill.
+    // Keep interior illumination independent of the exterior at night.
+    if(scene.userData.daySky){
+      const lights=scene.children.filter(o=>o.isHemisphereLight||o.isDirectionalLight).map(o=>[o,o.intensity]);
+      const dusk=new T.Color(0x0c1832),haze=scene.fog.color.clone();
+      const buildings=id==='R01'?portPlan.buildings:id==='R03'?ruralPlan.buildings:[];
+      const updateDay=()=>{
+        const h=flags.solar??7,p=city.walkPos;
+        const daylight=T.MathUtils.smoothstep(Math.min(h-5.5,20-h),0,2.5);
+        scene.userData.daylight=daylight;
+        const indoors=id==='A'?T.MathUtils.smoothstep(p.z,-14,-9):buildings.some(({bounds:[x,z,X,Z]})=>p.x>x&&p.x<X&&p.z>z&&p.z<Z)?1:0;
+        const fill=Math.max(daylight,indoors*.83);
+        scene.userData.daySky.material.color.setRGB(.028+.97*daylight,.047+.94*daylight,.112+.87*daylight);
+        scene.fog.color.copy(dusk).lerp(haze,daylight);
+        for(const [lamp,n] of lights)lamp.intensity=n*(lamp.isHemisphereLight?.136+.864*fill:fill);
+      };
+      updateDay();decor.moving.push(updateDay);
+    }
     return {scene,controls,lifts,sites,people,solids,enemy,threats:decor.threats,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,stepPose,titles,rooms};
