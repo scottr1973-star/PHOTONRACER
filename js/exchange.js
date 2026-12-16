@@ -40,8 +40,13 @@ const supplyExchange=(()=>{
       const order=s.packOrder??'type',items=Object.keys(goods);
       if(order==='name')items.sort((a,b)=>goods[a][0].localeCompare(goods[b][0]));
       if(order==='quantity')items.sort((a,b)=>s[b]-s[a]);
+      const art={med:'01_medical',cells:'05_power_cell',parts:'06_wrench'};
       const icons={water:'\u{1F4A7}',parts:'\u2699',med:'\u271A',cells:'\u03DF'};
-      for(const id of items)options.push([icons[id]+'  '+goods[id][0]+'   \u00d7'+s[id]+'   /   '+s.locker[id],()=>show(s,dialog,commit,id)]);
+      for(const id of items)options.push([(art[id]?'':icons[id])+'  '+goods[id][0]+'   \u00d7'+s[id]+'   /   '+s.locker[id],()=>show(s,dialog,commit,id),art[id]?'case/'+art[id]+'.png':null]);
+      if(typeof shift!=='undefined'){
+        options.push(['Local map',()=>shift.command('localMap'),'case/03_map.png'],
+          ['Photon City region',()=>shift.command('regionMap'),'case/03_map.png']);
+      }
       options.push(['Sort / '+order,()=>{s.packOrder={type:'quantity',quantity:'name',name:'type'}[order];commit();show(s,dialog,commit)}]);
       dialog('Field case   /   '+balance,'Carried / Locker   /   '+s.hp+' HP   /   '+s.charge+' / 3 charge',options);
       if(typeof document!=='undefined'){

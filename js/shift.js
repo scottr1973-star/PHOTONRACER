@@ -55,14 +55,12 @@ const shift=(()=>{
     if(!window.speechSynthesis)return;
     const voice=new SpeechSynthesisUtterance(line);voice.lang='en-US';voice.rate=.99;
     voice.pitch=who==='Luis'?.88:1.04;voice.volume=.8;
-    // Only use a local voice. Subtitles remain available on devices without one.
+    // Prefer the cast voice, then any installed English voice or the device default.
     const local=speechSynthesis.getVoices().filter(v=>v.localService&&v.lang.startsWith('en'));
-    if(!local.length)return;
     const preferred=voiceCast[who];
-    if(!preferred)return;
-    const match=local.find(v=>v.name.includes(preferred));
-    if(!match)return;
-    voice.voice=match;
+    const match=local.find(v=>preferred&&v.name.includes(preferred))||local.find(v=>v.default)||local[0];
+    if(match)voice.voice=match;
+    if(speechSynthesis.paused)speechSynthesis.resume();
     speechSynthesis.cancel();speechSynthesis.speak(voice);
   }
   function sound(name,volume){shiftAudio.play(name,volume)}
@@ -243,7 +241,11 @@ const shift=(()=>{
     if(talker&&talker.userData.col<5&&performance.now()*.001-spokenAt<.6){
       const face=document.createElement('span');face.className='expression';
       face.style.backgroundPosition=(talker.userData.col*100/3)+'% '+(/thank|safe/i.test(line)?100:talker.userData.stress||/danger|help|hurt/i.test(line)?200/3:100/3)+'%';
-      if(talker.userData.col===4){
+      if(talker.userData.rig){
+        const [x,y]=({jax:[81,93],sable:[242,107],dante:[431,85],kira:[561,93],maya:[742,94],marcus:[916,86],victor:[1040,91]})[talker.userData.rig];
+        face.style.backgroundImage='url("images/players/rig/portraits.png")';
+        face.style.backgroundSize='1400% auto';face.style.backgroundPosition=((x-40)/1040*100)+'% '+((y-40)/130*100)+'%';
+      }else if(talker.userData.col===4){
         face.style.backgroundImage='url("images/07_character_references/moonskai-shift.png")';
         face.style.backgroundSize='860% 860%';face.style.backgroundPosition='8.7% 58%';
       }
@@ -756,7 +758,7 @@ const shift=(()=>{
       const heading=cmd==='deviceMap'?'Map':'Supplies';
       const task=zone?objective():el('shift').querySelector('div').textContent;
       const mapAction=()=>command('localMap');
-      const primary=[['Local map',mapAction],['Photon City region',()=>command('regionMap')],['Supplies & locker',()=>command('supplies')]];
+      const primary=[['Local map',mapAction,'case/03_map.png'],['Photon City region',()=>command('regionMap'),'case/03_map.png'],['Supplies & locker',()=>command('supplies')]];
       if(cmd==='deviceSupplies')primary.reverse();
       talker=null;
       const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,sync,report:()=>speak('Dispatch',objective())})]];
