@@ -10,6 +10,11 @@ function equipRooms(api){
   const pale=surface(0xf8faff,metal.map);
   const oak=office?.wood||pale;
   const safety=surface(0xffb93d,photo('machinery/crane_safety_yellow_chipped_v05b04'),.2);
+  const screens=new Map();
+  function terminal(name){
+    if(!screens.has(name))screens.set(name,glow(0xd7ecff,asset('images/04_signage/terminals/v03_'+name+'.png')));
+    return screens.get(name);
+  }
   const crop=new Map(),moving=[];
   function tile(mat,n,x,y,z,w,h,a,rect=[.008,.008,.992,.992]){
     const cols=mat===kit?4:3,k=[cols,n,...rect].join('/');
@@ -39,11 +44,22 @@ function equipRooms(api){
       box(x,y,d+.064,.22,.15,.049,dark);
       box(x,y,d,w,.64,.09,black);
       box(x+w*.41,y-.3,d-.048,.027,.009,.006,neon);
-      pic(n,x,y,d-.052,w-.055,.56,n===4?[.22,.14,.78,.53]:n===8?[.1,.32,.65,.6]:undefined);
+      const view=key==='guard'?'security_live_feed':key==='host'?'public_terminal':key==='records'?'contracts':key==='desk'?'district_map':null;
+      if(view)face(c+x,y,s*(d-.052),w-.055,.56,terminal(view),a);
+      else pic(n,x,y,d-.052,w-.055,.56,n===4?[.22,.14,.78,.53]:n===8?[.1,.32,.65,.6]:undefined);
+      box(x,y+.32,d,w-.009,.009,.085,metal);
+      box(x,y-.295,d-.046,w*.94,.014,.005,dark);
+      box(x,top+.011,d+.055,w*.43,.017,.28,black);
       keyboard(c+x,top,s*(d-.32),a);
     };
     const desk=(x,d,w,mat=oak,l=1.24)=>{
       box(x,.9,d,w,.085,l,mat,true);
+      box(x,.871,d,w+.007,.012,l+.007,office?dark:metal);
+      box(x,.842,d,w-.065,.035,l-.063,black);
+      for(const side of [-1,1]){
+        box(x+side*(w/2-.17),.055,d,.17,.091,l*.9,metal);
+        box(x+side*(w/2-.17),.019,d,.18,.033,l*.92,black);
+      }
       for(const side of [-1,1])box(x+side*(w/2-.17),.445,d,.14,.89,l*.88,dark);
       box(x,.64,d+.15,w-.28,.38,.07,office?.wood||metal);
       if(office){

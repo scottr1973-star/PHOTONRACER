@@ -132,6 +132,9 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     part(x,.49,deskZ,4.04,.98,1.03,granite,true,veneer);
     part(x,1.02,deskZ,4.16,.095,1.12,granite,false,slab);
     part(x,.14,deskZ-.55,4,.045,.06,gold);
+    part(x,.965,deskZ-.537,4.03,.021,.048,bronze);
+    part(x,.943,deskZ-.532,4.01,.017,.026,dark);
+    part(x,.055,deskZ-.53,4.01,.095,.042,dark);
     for(const edge of [-1,1]){
       const workstation=x+edge*1.01;
       face(workstation,.51,deskZ-.53,2.02,.96,fascia,pi);
@@ -141,6 +144,10 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       part(workstation,1.419,deskZ-.11,.765,.482,.052,black);
       face(workstation,1.419,deskZ-.082,.742,.445,screens[edge===s?1:s<0?0:2]);
       part(workstation,1.419,deskZ-.144,.684,.38,.022,dark);
+      part(workstation,1.653,deskZ-.11,.755,.009,.054,metal);
+      part(workstation,1.215,deskZ-.203,.039,.243,.023,black);
+      part(workstation,1.087,deskZ-.14,.324,.009,.225,dark);
+      for(const off of [-1,1])part(workstation+off*.34,1.42,deskZ-.144,.009,.38,.024,metal);
       for(let j=0;j<5;j++)part(workstation,1.542+j*.012,deskZ-.156,.46,.006,.006,black);
       part(workstation+.319,1.194,deskZ-.138,.029,.006,.005,ice);
       part(workstation,1.364,deskZ-.184,.188,.126,.062,metal);
@@ -177,7 +184,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
   part(0,5.5,-11.61,31.8,1.96,.45,dark);
   part(0,4.49,-11.32,31.8,.075,.13,breach?red:ice);
   face(0,5.52,-11.31,1.82,1.82,emblem);
-  label('Moonskai Labs',-5.3,5.5,-11.32,7.8);
+  label('MOONSKAI LABS   /   moonskailabs.com',-5.3,5.5,-11.32,7.8);
   label('Public entrance',5.3,5.5,-11.32,7.8);
   // Solid factory partition with one controlled doorway.
   // The east shaft lines up with G, L and B. Only production shares the rear wall.

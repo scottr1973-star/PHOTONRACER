@@ -209,7 +209,7 @@ const wingKit=(()=>{
     const office=id==="G"?officeKit({T,scene,asset,own,surface,part,solids,face,tube}):null;
     const wall=office?.wall||surface(basement?0x958e81:0xe4eeee,photo('walls/'+(basement?'concrete_block_wall':'brushed_steel_panel_clean'),3,1));
     const metal=surface(0xb8c2c8,photo('walls/brushed_steel_panel_clean'),.42);
-    const dark=surface(0x253445,metal.map,.26),trim=surface(basement?0x976034:lab?0x38698c:0x286362,photo('walls/brushed_steel_panel_aged',2,1),.28),black=surface(0x111921);
+    const dark=surface(0x253445,metal.map,.26),trim=surface(basement?0x976034:lab?0x38698c:0x286362,photo('walls/brushed_steel_panel_aged',2,1),.28),black=surface(0x242d36,metal.map,.16);
     const floor=office?.carpet||surface(0xb9c3cc,photo('floors/'+(basement?'concrete_oil_stained':lab?'epoxy_speckled':'concrete_clean'),8,6));
     const ceiling=office?surface(0xdedbd2):surface(0x8a9399,photo('ceilings/painted_ceiling_panels',8,6));
     const neon=glow(accent),white=glow(0xfff9e7);
@@ -327,9 +327,17 @@ const wingKit=(()=>{
     }
     function label(text,x,y,z,w,angle=0){
       const c=document.createElement('canvas');c.width=768;c.height=104;
-      const g=c.getContext('2d');g.fillStyle='#11202c';g.fillRect(0,0,768,104);
+      const g=c.getContext('2d'),enamel=g.createLinearGradient(0,0,0,104);
+      for(const [stop,color] of [[0,'#9baab3'],[.035,'#313c44'],[.08,'#0a1118'],[.11,'#273844'],[.57,'#101d26'],[.9,'#0b141b'],[.94,'#5a6971'],[1,'#070d11']])enamel.addColorStop(stop,color);
+      g.fillStyle=enamel;g.fillRect(0,0,768,104);
+      for(const x of [27,745]){
+        g.fillStyle='#020a10';g.beginPath();g.arc(x,53,7,0,Math.PI*2);g.fill();
+        g.fillStyle='#83909b';g.beginPath();g.arc(x,51,5,0,Math.PI*2);g.fill();
+        g.fillStyle='#182028';g.fillRect(x-4,50,8,2);
+      }
       g.fillStyle='#'+accent.toString(16).padStart(6,'0');g.fillRect(0,0,12,104);
-      g.font='bold 53px system-ui';g.textAlign='center';g.fillText(text.toUpperCase(),384,72,725);
+      g.font='bold 53px system-ui';g.textAlign='center';g.shadowColor='#000';g.shadowBlur=5;g.shadowOffsetY=3;
+      g.fillText(text.includes('.com')?text:text.toUpperCase(),384,71,685);
       const t=own(new T.CanvasTexture(c));t.colorSpace=T.SRGBColorSpace;
       face(x,y,z,w,w*.135,glow(0xffffff,t),angle);
     }
@@ -412,6 +420,12 @@ const wingKit=(()=>{
         const w=Math.abs(x)>10?4.5:7;
         part(x,2,s*3,w,4,.22,wall,true);part(x,.16,s*2.85,w,.32,.12,office?.wood||metal);
         part(x,1.12,s*2.86,w,.17,.09,trim);
+        part(x,.035,s*2.836,w,.065,.135,dark);
+        part(x,.326,s*2.846,w,.017,.13,metal);
+        part(x,1.21,s*2.855,w,.014,.103,metal);
+        part(x,1.025,s*2.865,w,.02,.079,dark);
+        part(x,3.91,s*2.845,w,.17,.14,office?.wood||dark);
+        part(x,3.814,s*2.84,w,.022,.13,metal);
       }
       const freight=s<0,a=-s*Math.PI/2;
       panel('elevator',s*15.63,1.62,2.25,1.04,a);
@@ -465,6 +479,7 @@ const wingKit=(()=>{
       const path=mat.map?.userData.sourcePath||'';
       if(!mat.isMeshStandardMaterial||mat.normalMap)continue;
       if(path.includes('emerald_glazed_tile'))finishDetail(mat,'emerald_glazed_tile',.34,4,1);
+      else if(/corrugated_galvanized|cascade\/(51|32)\.jpg/.test(path))finishDetail(mat,'brushed_titanium',.11,2,1);
       else if(/brushed_steel|galvanized_zinc/.test(path))finishDetail(mat,'brushed_titanium',.14,2,1);
       else if(/floors\/(concrete|epoxy|asphalt)|asphalt_wet|poured_concrete|concrete_block/.test(path)){
         const large=id==='R01'||id==='R03';

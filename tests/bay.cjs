@@ -1,6 +1,6 @@
 const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/strict');
 const T=require('../js/three.min.js'),assets=new Set();
-const ctx=new Proxy({createRadialGradient:()=>({addColorStop(){}})},{get:(o,k)=>o[k]||(()=>{})});
+const ctx=new Proxy({createLinearGradient:()=>({addColorStop(){}}),createRadialGradient:()=>({addColorStop(){}})},{get:(o,k)=>o[k]||(()=>{})});
 const city={walkPos:new T.Vector3(),yaw:0};
 const world={THREE:T,vehicleReflectionTarget:{texture:null},document:{createElement:()=>({getContext:()=>ctx})},camera:{position:new T.Vector3()},city,console};
 T.TextureLoader.prototype.loadAsync=async path=>{assets.add(path);return new T.Texture()};

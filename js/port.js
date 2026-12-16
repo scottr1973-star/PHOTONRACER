@@ -32,6 +32,9 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   lampImage.offset.set(.43,.837);
   const lampShade=surface(0xd8dcde,lampImage,.34);lampShade.alphaTest=.43;lampShade.side=T.DoubleSide;
   const pole=surface(0x9ca6af,finish(51),.48),grill=surface(0xa0abb8,finish(32),.25);
+  const mast=own(new T.CylinderGeometry(.34,.53,1,12));
+  const lampGlass=surface(0xc6d5e1,metal.map,.31);
+  lampGlass.roughness=.24;
   let clinicLight;
   if(rural){
     scene.fog=new T.FogExp2(0xc8aa8c,.0048);
@@ -113,12 +116,24 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
           const px=u+(v?s*(w/2-.47):0),pz=k+(v?0:s*(w/2-.47));
           if(v&&[80,240,400].some(n=>Math.abs(n-pz)<11)||!v&&[120,360,440].some(n=>Math.abs(n-px)<11))continue;
           lights.push([px,pz,s===1]);
-          part(px,3.7,pz,.17,7.4,.17,pole,true,tube);
+          part(px,3.7,pz,.204,7.4,.204,pole,true,mast);
+          part(px,.11,pz,.56,.2,.56,concrete);
+          part(px,.214,pz,.47,.035,.47,dark);
+          part(px,1.33,pz,.296,.15,.296,grill,false,tube);
+          part(px,6.98,pz,.22,.43,.22,dark,false,tube);
+          for(const dx of [-.18,.18])for(const dz of [-.18,.18])
+            part(px+dx,.249,pz+dz,.056,.056,.056,metal,false,tube);
           for(const y of [.24,1.25,7.06])part(px,y,pz,.39,.087,.39,metal,false,tube);
           part(px,7.51,pz,1.21,.115,.58,grill);
+          part(px,7.56,pz,1.08,.062,.51,pole);
+          part(px,7.272,pz,1.46,.055,.745,lampGlass);
+          for(const side of [-1,1]){
+            part(px+.693*side,7.236,pz,.057,.067,.71,dark);
+            part(px,7.225,pz+.338*side,1.34,.061,.038,dark);
+          }
           for(const face of [-1,1])part(px,7.4,pz+.38*face,1.49,.42,1,lampShade,false,quad);
           part(px,7.38,pz,1.44,.22,.73,black);
-          part(px,7.24,pz,1.33,.08,.65,s===1?ice:amber);
+          for(const dx of [-.33,.33])part(px+dx,7.222,pz,.631,.059,.618,s===1?ice:amber);
           part(px,.68,pz,.36,1.31,.36,hazard,false,tube);
         }
       }
@@ -246,7 +261,18 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
           part(u+s*(w/2-.09),height*.52,v,.057,Math.hypot(height*.88,d*.8),.056,metal,false,undefined,s*Math.atan2(d*.8,height*.88));
         }
       }
-      if(p.name==='desk or counter')keyboard(u,.05+height,v,w<d?Math.PI/2:0);
+      if(p.name==='desk or counter'){
+        const side=w<d,top=height+.096;
+        part(u,top-.023,v,w+.048,.046,d+.048,timber);
+        part(u,top-.051,v,w+.018,.01,d+.018,metal);
+        keyboard(u+(side?.165:0),top,v+(side?0:.165),side?Math.PI/2:0);
+        const mx=u-(side?.157:0),mz=v-(side?0:.157);
+        part(mx,top+.017,mz,side?.215:.36,.034,side?.36:.215,dark);
+        part(mx,top+.167,mz,.066,.31,.066,metal);
+        part(mx,top+.413,mz,side?.06:.815,.48,side?.815:.06,black);
+        face(mx+(side?.033:0),top+.413,mz+(side?0:.033),.782,.439,
+          glow(0xdbeeff,asset('images/04_signage/terminals/v03_public_terminal.png')),side?Math.PI/2:0);
+      }
       return;
     }
     if(shelf||/table|desk|bench|counter/.test(p.name)){
@@ -288,6 +314,7 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
         part(x+dx,2.15,41.09,2.84,.033,.07,white);
       }
     }
+    label('MOONSKAI LABS   /   moonskailabs.com',222.5,3.41,40.25,5.84);
     for(const x of [208,222.5]){
       part(x,2,40.285,4.14,2.42,.108,dark);
       part(x,2,40.346,4,2.32,1,display,false,monitor);
