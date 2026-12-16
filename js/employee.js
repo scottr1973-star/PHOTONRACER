@@ -18,7 +18,9 @@ const fieldArt=(()=>{
           if(!p[n+3]||Math.min(p[n],p[n+1],p[n+2])<219)return;
           p[n+3]=0;q[b++]=i;
         }
-        for(let x=0;x<w;x++)visit(x);
+        // Separate sleeves can enclose a second background region at the bottom.
+        for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x)}
+        for(let y=1;y<h-1;y++){visit(y*w);visit(y*w+w-1)}
         while(a<b){
           const i=q[a++];
           if(i%w)visit(i-1);
