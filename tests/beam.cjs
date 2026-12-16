@@ -1,0 +1,13 @@
+const assert=require('node:assert/strict'),T=require('../js/three.min.js');
+eval(require('fs').readFileSync('js/beam.js','utf8'));
+const origin=new T.Vector3(),dir=new T.Vector3(1,0,0);
+const robots=[70,43].map(x=>({kind:'robot',pos:new T.Vector3(x,0,0),radius:1}));
+const clear=()=>true;
+assert.equal(photonReach(origin,dir,[],clear).distance,91);
+assert.equal(photonReach(origin,dir,robots,clear).target,robots[1]);
+const wall=photonReach(origin,dir,robots,(a,b)=>b.x<20);
+assert(!wall.target&&wall.hit&&Math.abs(wall.end.x-20)<.025);
+const scene=new T.Scene(),beam=createPhotonBeam(T,scene);
+beam.fire({pos:origin,dir},robots,clear,10);assert.equal(robots[1].wait,4);
+beam.stop();assert(!scene.children[0].visible);
+console.log('Beam range, occlusion, closest rover and release verified');

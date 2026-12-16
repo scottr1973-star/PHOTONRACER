@@ -56,33 +56,29 @@ function mountDeck(){
   const data=()=>activeMode.story?shift.read():null;
   const limit=()=>data()?.flags.shipBoost?2.1:1.8;
   const ready=()=>cityReady()&&!city.mapOpen&&!(activeMode.story&&shift.blocked);
-  const release=()=>{for(const b of pointers.values())b.classList.remove('down');pointers.clear()};
+  const release=()=>{beam.stop();for(const b of pointers.values())b.classList.remove('down');pointers.clear()};
   const held=k=>Number([...pointers.values()].some(b=>b.dataset.key===k));
   root.addEventListener('pointerdown',e=>{
     const b=e.target.closest('button');
-    if(!b||!ready()||!['left','right','boost','run'].includes(b.dataset.key))return;
+    if(!b||!ready()||!['left','right','boost','run','fire','attack'].includes(b.dataset.key))return;
     b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b);b.classList.add('down');
+    if(b.dataset.key==='attack'&&data())shift.command(data().flags.equipped?'pulse':'strike');
+    if(b.dataset.key==='fire')pulse();
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,e=>{
-    const b=pointers.get(e.pointerId);pointers.delete(e.pointerId);if(b&&!held(b.dataset.key))b.classList.remove('down');
+    const b=pointers.get(e.pointerId);pointers.delete(e.pointerId);if(!held('fire'))beam.stop();if(b&&!held(b.dataset.key))b.classList.remove('down');
   });
   for(const event of ['blur','resize','pagehide'])window.addEventListener(event,release);
   document.addEventListener('visibilitychange',release);
-  // Ship-only ion burst. A separate recharge timer and factory rover response.
+  const beam=createPhotonBeam(THREE,scene);
   function pulse(){
-    const now=performance.now();if(now<nextFire)return;nextFire=now+1600;
-    let target=null,end=player.pos.clone();
-    for(let i=1;i<=32;i++){
-      const p=player.pos.clone().addScaledVector(player.dir,i);
-      if(!cityStaticClear(end,p,.08))break;
-      end=p;target=factoryActors.find(a=>a.kind==='robot'&&Math.hypot(p.x-a.pos.x,p.z-a.pos.z)<a.radius+.35);
-      if(target)break;
+    const now=performance.now();
+    const target=beam.fire(player,factoryActors,cityStaticClear,now);
+    if(now>=nextFire){
+      nextFire=now+530;
+      if(target)cityTell('Rover disabled for 4 s',550);
+      if(activeMode.story)cascade.cue(target?152:680);
     }
-    if(target)target.wait=Math.max(4,target.wait);
-    const a=player.pos.clone();a.y=end.y=1;
-    const beam=new THREE.Line(new THREE.BufferGeometry().setFromPoints([a,end]),new THREE.LineBasicMaterial({color:0x69ffff}));
-    scene.add(beam);setTimeout(()=>{scene.remove(beam);beam.geometry.dispose();beam.material.dispose()},150);
-    cityTell(target?'Rover paused • 4 s':'Ion burst',950);
   }
   function select(k){
     page=page===k?'radar':k;nextDraw=0;
@@ -104,12 +100,12 @@ function mountDeck(){
         }
         return;
       }
-      if(k==='attack')return shift.command(s.flags.equipped?'pulse':'strike');
+      if(k==='attack'&&e.detail===0)return shift.command(s.flags.equipped?'pulse':'strike');
       if(['view','device','supplies'].includes(k))shift.command(k);
       return;
     }
     switch(k){
-      case 'fire':return pulse();
+      case 'fire':if(!e.detail){pulse();setTimeout(()=>{if(!held('fire'))beam.stop()},115)}return;
       case 'view':yaw=pitch=0;return el('btnView').click();
       case 'display':{
         const order=['radar','missions','navigation','comms','vehicle','supplies','journal','systems','diagnostics'];
@@ -154,11 +150,11 @@ function mountDeck(){
     cityText(get('[data-key=mode] span'),type);
     cityText(get('[data-key=trail] span'),barrier);
     const fire=get('[data-key=fire]');
-    fire.disabled=now<nextFire;
-    fire.title=fire.disabled?'Charging':'Ion burst';
+    fire.disabled=false;
+    fire.title='Hold for photon beam';
     if(page==='radar')return;
     const pages={vehicle:'DRIVE\n'+speed+'\n'+power,navigation:'POSITION\n'+Math.round(player.pos.x)+' / '+Math.round(player.pos.z)+'\n'+citySector().id,
-      systems:'ION BURST\n'+(now<nextFire?'Charging':'Ready')+'\nThrottle '+Math.round(city.throttle*100)+'%',
+      systems:'PHOTON BEAM\n'+(held('fire')?'Active':'Ready')+'\nThrottle '+Math.round(city.throttle*100)+'%',
       tuning:limit()>1.8?'BOOST\n2.1× installed':'BOOST\n1.8× standard\nQ1 service bench',
       supplies:s?s.med+' kits\n'+s.parts+' parts\n'+s.water+' water\n'+s.credits+' credits':'Free drive',
       missions:s?(document.querySelector('#shift div')?.textContent||shift.goal()):'Explore factory',
@@ -169,6 +165,11 @@ function mountDeck(){
   }
   let yaw=0,pitch=0;
   const api={sync,limit,pilot,release,held,crouch:false,speed:0,
+    trigger(){
+      if(!ready())return release();
+      if(!city.walking&&held('fire'))pulse();
+      if(city.walking&&held('attack')&&data()?.flags.equipped)shift.command('pulse');
+    },
     pan(dt){yaw=(yaw-pilot.x*dt*1.9)%(2*Math.PI);pitch=Math.max(-1.1,Math.min(1.1,pitch+pilot.y*dt*1.29))},
     look(camera){camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP,yaw);camera.rotateX(pitch)},
     reset(){
