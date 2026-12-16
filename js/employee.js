@@ -83,7 +83,7 @@ const employeeKit=(()=>{
         if(id==='med'&&state.hp<100)change('Treat injuries',()=>{state.med--;state.hp=Math.min(100,state.hp+55)});
         options.push(['Inventory',show]);dialog(title,detail,options);
       };
-      actions.push([title+(id==='med'?' × '+state.med:id==='vest'&&f.armored?' • worn':''),inspect,id==='cutter'?'field/carton.jpg':null]);
+      actions.push([title+(id==='med'?' × '+state.med:id==='vest'&&f.armored?' • worn':''),inspect,id==='cutter'?'field/carton.jpg':({med:'case/01_medical.png',badge:'case/07_keycard.png',pass:'case/07_keycard.png',radio:'case/09_radio.png','repair kit':'case/06_wrench.png'})[id]]);
     }
     function show(){open({state,dialog,save,report,sync})}
     dialog('Equipment   /   '+state.hp+' HP',(f.equipped?'Fire • Photon pulse':'Fire • Unarmed strike')+'\nSelect gear to equip or inspect. Use Interact at sealed cartons.',actions);

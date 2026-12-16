@@ -185,6 +185,10 @@
 #campaign #dialogue .packItem::first-letter{font-size:19px;color:#65e6ff}
 #campaign #dialogue .med::first-letter{color:#ff866b}
 #campaign #dialogue .cells::first-letter{color:#ffdb85}
+@media (max-height:500px){
+  #campaign #dialogue:has(.packItem) button.packItem{min-height:36px;padding:2px 5px}
+  #campaign #dialogue:has(.packItem) button.loadout img{height:30px}
+}
 #campaign #dialogue .packItem:hover{border-color:#82f5ff}
 #campaign #dialogue button.loadout{min-height:46px;display:inline-flex;align-items:center;gap:6px;vertical-align:middle;line-height:1.25}
 #campaign #dialogue button.loadout img{width:34%;height:min(48px,9vh);object-fit:contain;filter:drop-shadow(0 3px 2px #000)}

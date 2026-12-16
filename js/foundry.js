@@ -648,7 +648,10 @@ function createFoundry(T,root,renderer,scene){
         const coverage=T.MathUtils.clamp(.52+1.62/distance,.82,2.85);
         const height=(headY-mirror.floorY)*.5/coverage;
         const width=height*mirror.width/mirror.height;
-        const cy=(headY+camera.position.y)*.5-height*.44;
+        // Keep the face inside the visible aperture even above a tall sink.
+        const framing=T.MathUtils.smoothstep(distance,1.05,3.5);
+        const close=T.MathUtils.clamp((camera.position.y+.36-mirror.y)/mirror.height,-.08,.34);
+        const cy=(headY+camera.position.y)*.5-height*T.MathUtils.lerp(close,.44,framing);
         const cz=camera.position.z+
           (mirror.z-camera.position.z)*width/mirror.width;
         const k=virtual.near/distance;
