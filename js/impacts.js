@@ -60,7 +60,13 @@ const shiftImpacts=(()=>{
   function hit(ray,state,sound,range=55){
     root.updateMatrixWorld(true);
     const caster=new T.Raycaster(ray.origin,ray.direction,.08,range);
-    const hits=caster.intersectObjects(root.children.filter(o=>o!==group),true);
+    // Skip billboards and animated meshes before raycasting. Sprites
+    // require a camera and should never receive a surface decal.
+    const surfaces=[];
+    root.traverseVisible(o=>{
+      if(o.isMesh&&!o.isSkinnedMesh&&o.parent!==group&&!o.userData.avatar&&!o.userData.animate&&!o.userData.transport)surfaces.push(o);
+    });
+    const hits=caster.intersectObjects(surfaces,false);
     const target=hits.find(({object:o})=>o.visible&&o.isMesh&&!o.isSkinnedMesh&&!o.userData.transport&&!o.userData.avatar&&!o.userData.animate&&o.material.depthWrite!==false&&o.material.side!==T.BackSide);
     if(!target?.face)return false;
     const {object,point,face,instanceId}=target;

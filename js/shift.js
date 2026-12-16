@@ -721,7 +721,7 @@ const shift=(()=>{
     return opponents().filter(({enemy,e})=>e.hp&&enemy.visible&&test(enemy))
       .sort((a,b)=>distance(a.enemy.position)-distance(b.enemy.position))[0]||{};
   }
-  function command(cmd){
+  function command(cmd,hand='right'){
     if(!current()||busy)return;
     if(!state.hp)return;
     if(cmd==='close'||cmd==='journal'&&!modal.hidden){if(state.hp)close();return}
@@ -732,7 +732,7 @@ const shift=(()=>{
       return;
     }
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
-      state.cool=clock+.56;mgeGait.strike=1;
+      state.cool=clock+.56;mgeGait.hand=hand;mgeGait.strike=1;
 
       const {enemy,e:enc}=targetEnemy(m=>clear(pos(),m.position,.04)&&
         Math.cos(Math.atan2(m.position.x-pos().x,m.position.z-pos().z)-city.yaw)>.56);

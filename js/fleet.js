@@ -172,6 +172,7 @@ function dockFleet({T,scene,own,asset,surface,metal,dark,hazard,flags,site,baseC
   function chase(){
     const p=city.walkPos;
     dir.set(Math.sin(city.yaw),0,Math.cos(city.yaw));
+    if(deck.held('attackRight'))dir.negate();
     for(const dist of [6.2,4,2.6,1.5,0]){
       v.copy(p).addScaledVector(dir,-dist);
       if(dist&& !clear(p,v,.24))continue;
@@ -183,5 +184,5 @@ function dockFleet({T,scene,own,asset,surface,metal,dark,hazard,flags,site,baseC
   const canBoard=button=>clear(city.walkPos,button,.05,vehicles.find(o=>o.button===button));
   const resume=()=>{if(data.active)board(data.active)};
   draw(0);
-  return {draw,clear,canBoard,resume,board,leave,lift,drive,chase,crane,get active(){return active},get speed(){return speed}};
+  return {center(){look=0;city.pitch=-.13},draw,clear,canBoard,resume,board,leave,lift,drive,chase,crane,get active(){return active},get speed(){return speed}};
 }

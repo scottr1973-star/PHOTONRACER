@@ -5,7 +5,7 @@
 #host.cityMode:not(.cityMapOpen) #cityMap,#host.cityMode.cityWalking:not(.cityMapOpen) #radarWrap,
 #host.cityMode.deckPage:not(.cityMapOpen) #radarWrap,
 #host:is(.cityMapOpen,.shiftDialog) #deck,#host.cityWalking #deck .ship,#host:not(.cityWalking) #deck .runner,
-#host.inWing #deck [data-key=board],#host.atHelm #deck :is([data-key=attack],[data-key=crouch],[data-key=view]){display:none!important}
+#host.inWing #deck [data-key=board],#host.atHelm #deck :is([data-key=attack],[data-key=attackRight],[data-key=view]){display:none!important}
 #host.cityMode.cityMapOpen #cityMap{display:block!important}
 #host.cityWalking #walkerHud::before{display:none}
 #host.cityMode:not(.cityWalking) .identity{display:none}
@@ -188,5 +188,5 @@
 #campaign #dialogue button.loadout{display:inline-flex;align-items:center;gap:6px;vertical-align:middle;line-height:1.25}
 #campaign #dialogue button.loadout img{width:34%;height:48px;object-fit:contain;filter:drop-shadow(0 3px 2px #000)}
 #campaign #dialogue button.loadout[aria-pressed=true]{border-color:#74f6ff;box-shadow:inset 0 0 16px #07869899;color:#a3fbff}
-#host.yardCab #deck :is([data-key=crouch],[data-key=view]),#host.yardCab:not(.liftCab) #deck [data-key=attack]{display:none!important}
+#host.yardCab #deck [data-key=view],#host.yardCab:not(.liftCab) #deck [data-key=attack]{display:none!important}
 #host.yardCab #deck #vitals{border-color:#f7bb4a;color:#ffe0a0}

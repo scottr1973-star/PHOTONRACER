@@ -4,7 +4,7 @@ function playerPose(gait,crouch){
   const t=1-(gait.strike||0);
   if(t<1){
     const frame=t<.10?5:t<.24?6:t<.49?7:t<.65?6:5;
-    return [frame,false];
+    return [frame,gait.hand==='left'];
   }
   if(gait.weight<.14)return [crouch?9:4,false];
   const half=step>=.5;
@@ -36,6 +36,8 @@ function firstPersonReach(node,gait,hide){
   if(hide||t>=1||t<0){if(node.style.opacity!=='0')node.style.opacity='0';return}
   const ease=v=>v*v*(3-2*v);
   const reach=t<.32?ease(t/.32):t<.43?1:1-ease((t-.43)/.57);
+  node.style.left=gait.hand==='left'?'calc(50% - 26vh)':'calc(50% - 20vh)';
+  node.style.transformOrigin=gait.hand==='left'?'55% 12%':'45% 12%';
   node.style.opacity=String(Math.min(1,reach*5));
-  node.style.transform='translate('+((1-reach)*62)+'%,'+((1-reach)*80)+'%) rotate('+(-35+16*reach)+'deg) scale('+(1.28-.28*reach)+')';
+  node.style.transform=(gait.hand==='left'?'scaleX(-1) ':'')+'translate('+((1-reach)*62)+'%,'+((1-reach)*80)+'%) rotate('+(-35+16*reach)+'deg) scale('+(1.28-.28*reach)+')';
 }

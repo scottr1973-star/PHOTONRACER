@@ -17,4 +17,10 @@ for(const crouch of [false,true])for(const run of [0,1])for(let i=0;i<=120;i++){
   firstPersonReach(glove,gait,true);assert.equal(glove.style.opacity,'0');
 }
 assert.equal(keys.size,12);
+for(const hand of ['left','right']){
+  const gait={hand,strike:.65,phase:0};
+  firstPersonReach(glove,gait,false);registerPlayerFrame(body,gait,false);
+  assert.equal(glove.style.transform.includes('scaleX(-1)'),hand==='left');
+  assert.equal(body.userData.actionKey%2,Number(hand==='left'));
+}
 console.log('12 registered player poses, floor alignment and first-person reach passed');

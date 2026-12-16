@@ -34,7 +34,7 @@ function mountDeck(){
   const cluster=(side,items)=>'<div class="cluster '+side+'">'+items.map(a=>button(...a)).join('')+'</div>';
   const row=list=>list.map(k=>button(k,k)).join('');
   root.innerHTML='<div class="runner">'+cluster('west',[['left','Strafe Left'],['right','Strafe Right'],['attack','Fire','fire'],['supplies','Supplies']])+
-    cluster('east',[['crouch','Crouch'],['map','Map'],['interact','Interact'],['run','Run']])+
+    cluster('east',[['crouch','Crouch'],['run','Run'],['interact','Interact'],['attackRight','Fire','fire']])+
     '<div id="pocket">'+button('view','View')+'</div><output id="vitals"></output></div>'+
     '<div class="ship"><svg class="trim" viewBox="0 0 1000 540" preserveAspectRatio="none"><path d="M0 40L22 21H145L165 7H834L857 21H974L999 43V125L979 172V374L999 410V470L943 534H57L1 470V410L21 374V172L1 125Z"/><path d="M5 6L29 28H142L166 10H834L861 28H970L995 6M4 496L36 485H964L996 496M49 525H951"/><path d="M5 80V124L26 172V374L5 410V468L45 508M995 80V124L974 172V374L995 410V468L955 508M126 24L157 4H298M874 24L843 4H702M175 530H825"/></svg>'+
     cluster('west',[['mode','Trail Perm'],['trail','Trail Off'],['snapL','90° Left'],['snapR','90° Right']])+
@@ -58,11 +58,19 @@ function mountDeck(){
   const ready=()=>cityReady()&&!city.mapOpen&&!(activeMode.story&&shift.blocked);
   const release=()=>{beam.stop();for(const b of pointers.values())b.classList.remove('down');pointers.clear()};
   const held=k=>Number([...pointers.values()].some(b=>b.dataset.key===k));
+  function runnerAttack(key){
+    const s=data();if(!s||shift.zone?.bay?.afloat)return;
+    if(shift.zone?.fleet?.active){
+      if(key==='attack')shift.command('liftLoad');
+      return;
+    }
+    shift.command(s.flags.equipped?'pulse':'strike',key==='attack'?'left':'right');
+  }
   root.addEventListener('pointerdown',e=>{
     const b=e.target.closest('button');
-    if(!b||!ready()||!['left','right','boost','run','fire','attack'].includes(b.dataset.key))return;
+    if(!b||!ready()||!['left','right','boost','run','fire','attack','attackRight'].includes(b.dataset.key))return;
     b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b);b.classList.add('down');
-    if(b.dataset.key==='attack'&&data())shift.command(shift.zone?.fleet?.active?'liftLoad':data().flags.equipped?'pulse':'strike');
+    if(['attack','attackRight'].includes(b.dataset.key))runnerAttack(b.dataset.key);
     if(b.dataset.key==='fire')pulse();
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,e=>{
@@ -91,6 +99,8 @@ function mountDeck(){
     if(k==='map')return cityToggleMap();
     if(k==='exit')return s&&shift.gateDrive()||cityAccessShip();
     if(city.walking){
+      if(k==='crouch'&&s&&shift.zone?.fleet?.active)return shift.zone.fleet.center();
+      if(k==='crouch'&&s&&shift.zone?.bay?.afloat)return shift.command('deviceMap');
       if(k==='crouch'){api.crouch=!api.crouch;get('[data-key=crouch]').classList.toggle('down',api.crouch);return}
       if(!s){if(k==='interact')cityAccessShip();return}
       if(k==='interact'){
@@ -100,7 +110,7 @@ function mountDeck(){
         }
         return;
       }
-      if(k==='attack'&&e.detail===0)return shift.command(s.flags.equipped?'pulse':'strike');
+      if(['attack','attackRight'].includes(k)&&e.detail===0)return runnerAttack(k);
       if(['view','device','supplies'].includes(k))shift.command(k);
       return;
     }
@@ -128,6 +138,8 @@ function mountDeck(){
       get('[data-key=crouch]').setAttribute('aria-pressed',String(api.crouch));
       const helm=cityHost.classList.contains('atHelm');
       const fleet=s&&shift.zone?.fleet,ride=fleet?.active;
+      cityText(get('[data-key=crouch] span'),ride?'Center':helm?'Map':'Crouch');
+      cityText(get('[data-key=attackRight] span'),ride?'Rear':'Fire');
       cityText(get('[data-key=run] span'),ride?'Brake':helm?'Fast':'Run');
       cityText(get('[data-key=interact] span'),ride?'Exit':'Interact');
       cityText(get('[data-key=attack] span'),ride?.fork?'Lift':'Fire');
@@ -143,7 +155,7 @@ function mountDeck(){
       const bearing=p?Math.atan2(p.x-city.walkPos.x,p.z-city.walkPos.z)-city.yaw:0;
       const marker=p?'  '+['↑','↖','←','↙','↓','↘','→','↗'][Math.round(bearing*4/Math.PI)&7]+' '+p.name+' '+Math.round(Math.hypot(p.x-city.walkPos.x,p.z-city.walkPos.z))+' u':'';
       cityText(el('vitals'),s.hp+' HP  ·  '+(f.equipped?'PHOTON '+s.charge+'/'+s.cells:'FISTS')+(f.armored?'  ·  VEST':'')+(f.ar?'  ·  AR '+Math.round(city.walkPos.x)+' / '+Math.round(city.walkPos.z):'')+marker);
-      get('[data-key=attack]').title=f.equipped?'Fire emitter':'Unarmed strike';
+      for(const key of ['attack','attackRight'])get('[data-key='+key+']').title=f.equipped?'Fire emitter':key==='attack'?'Left punch':'Right punch';
       return;
     }
     cityText(get('[data-key=exit] span'),s&&Math.hypot(player.pos.x-60,player.pos.z+118)<9?'Gate 01':'Exit Ship');
@@ -177,7 +189,7 @@ function mountDeck(){
     trigger(){
       if(!ready())return release();
       if(!city.walking&&held('fire'))pulse();
-      if(city.walking&&!shift.zone?.fleet?.active&&held('attack')&&data()?.flags.equipped)shift.command('pulse');
+      if(city.walking&&!shift.zone?.fleet?.active&&(held('attack')||held('attackRight'))&&data()?.flags.equipped)shift.command('pulse');
     },
     pan(dt){yaw=(yaw-pilot.x*dt*1.9)%(2*Math.PI);pitch=Math.max(-1.1,Math.min(1.1,pitch+pilot.y*dt*1.29))},
     look(camera){camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP,yaw);camera.rotateX(pitch)},
