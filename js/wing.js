@@ -535,7 +535,7 @@ const wingKit=(()=>{
       };
       updateDay();decor.moving.push(updateDay);
     }
-    return {scene,controls,lifts,sites,people,solids,enemy,threats:decor.threats,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
+    return {scene,controls,lifts,sites,people,solids,enemy,fleet:decor.fleet,threats:decor.threats,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
   }
   return {build,person,stepPose,titles,rooms};
 })();

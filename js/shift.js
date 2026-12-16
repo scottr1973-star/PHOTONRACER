@@ -177,10 +177,11 @@ const shift=(()=>{
   function sync(){
     const away=!!zone,afloat=!!zone?.bay?.afloat;
     cityHost.classList.toggle('atHelm',afloat);
+    cityHost.classList.toggle('yardCab',!!zone?.fleet?.active);
     document.querySelector('[data-walk="ShiftLeft"]').textContent=afloat?'FAST':'RUN';
     cityHost.classList.toggle('inWing',away);
     el('shift').hidden=away;prompt.hidden=true;
-    cityHost.classList.toggle('showEmitter',!!state.flags.equipped&&!state.third&&!afloat);
+    cityHost.classList.toggle('showEmitter',!!state.flags.equipped&&!state.third&&!afloat&&!zone?.fleet?.active);
     for(const b of tools.children){
       const action=b.dataset.act;
       b.hidden=action==='journal'?false:afloat?true:action==='view'?false:action==='strike'?!!state.flags.equipped:
@@ -192,6 +193,7 @@ const shift=(()=>{
   }
   function followCamera(look){
     factoryView.hideBody();
+    if(zone?.fleet?.active)return zone.fleet.chase();
     if(!state?.third||zone?.bay?.afloat||city.mapOpen||!city.walking)return;
     const p=pos(),eye=camera.position,s=Math.sin(city.yaw),c=Math.cos(city.yaw);
     for(const dist of [2.8,2,1.35]){
@@ -359,6 +361,7 @@ const shift=(()=>{
       else if(id==='W')enter(0,18,Math.PI);
       else if(core==='door'&&id==='G')enter(-12.6,.2,2.35);
       else enter(core==='P'?13:-13,0,core==='P'?-Math.PI/2:Math.PI/2);
+      if(zone?.fleet){if(core==='personal')zone.fleet.board('cyan');else zone.fleet.resume();sync()}
       if(!car&&(core==='P'||core==='F'))sound('freight_elevator_door');
       if(!zone&&restore?.ship?.aboard)citySetWalking(false);
       close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01'||id==='R02')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
@@ -404,6 +407,7 @@ const shift=(()=>{
   }
   function stalls(){return (zone?zone.scene.userData.stalls:factoryView.stalls)||[]}
   function nearest(){
+    if(zone?.fleet?.active)return {key:'park',name:'Exit '+zone.fleet.active.title};
     if(zone?.bay?.afloat)return zone.bay.near();
     const lift=zone&&(zone.lifts.P?.near(pos())?zone.lifts.P:zone.lifts.F?.near(pos())?zone.lifts.F:null);
     if(lift)return {key:lift.key,name:lift.depth(pos())>.65?'Select floor':!lift.open?(lift.key==='P'?'Call passenger lift':'Call freight lift'):'Walk into lift'};
@@ -414,7 +418,12 @@ const shift=(()=>{
     let best=null,r=2.55;
     if(!zone){factoryByKey.tech.x=worker.position.x;factoryByKey.tech.z=worker.position.z}
     for(const site of zone?.sites||factorySites){
+      if(site.disabled)continue;
       const d=distance(site);
+      if(site.key.startsWith('board-')){
+        if(d<2.54&&zone.fleet?.canBoard(site))return site;
+        continue;
+      }
       if(site.key==='shelter'&&state.flags.evacuated)continue;
       if(site.key==='injured'&&state.flags.aided)continue;
       if(d>=r||site.key==='tech'&&['choice','tools'].includes(cascade.snapshot().phase))continue;
@@ -475,6 +484,26 @@ const shift=(()=>{
     if(k.startsWith('steam')){
       const route=steamRoutes.find(r=>r.key===k);
       if(route){travel(state.floor==='ST'?route.level:'ST',k);return true}
+    }
+    if(f.yardInjuries?.[k]){
+      if(state.med)offer('This employee needs help.','Use first aid',()=>{
+        state.med--;delete f.yardInjuries[k];save();note('First aid given');
+      });
+      else say('The employee needs a first aid kit.');
+      return true;
+    }
+    if(k==='park'||k.startsWith('board-')){
+      if(k==='park')note(zone.fleet.leave());else {zone.fleet.board(k.slice(6));note(zone.fleet.active.title+' • Brake before exiting')}
+      resetDriveInput();mgeResetGait();sync();updateCityCamera();save();return true;
+    }
+    if(k==='gantry'){
+      const crane=zone.fleet.crane;
+      crane.out=!crane.out;sound('freight_elevator_door');note(crane.out?'Moving freight to pier':'Returning freight');save();return true;
+    }
+    if(k==='gantryCache'){
+      const crane=zone.fleet.crane;
+      if(!crane.taken){crane.taken=true;state.parts+=3;state.med++;save();note('Freight cache • 3 parts and first aid')}
+      return true;
     }
     if(k==='publicRoad'){travel('R01','public');return true}
     if(k==='response'){
@@ -551,6 +580,7 @@ const shift=(()=>{
       else if(k==='north')dialog('Gate 01  /  Waterfront','Choose a district. Both routes return to the factory.',[
         ['Bay patrol • Pilot launch',()=>travel('R02','boat')],
         ['Industrial park • WA-01',()=>travel('R01','north')],
+        ['Continue in cyan racer',()=>travel('R01','personal')],
         ['North Quay • relief shipment',()=>travel('W','north')]
       ]);
       else travel('factory','north');
@@ -671,6 +701,10 @@ const shift=(()=>{
     if(cmd==='close'||cmd==='journal'&&!modal.hidden){if(state.hp)close();return}
     if(!modal.hidden)return;
     const f=state.flags;
+    if(zone?.fleet?.active&&['strike','pulse','equip','view','liftLoad'].includes(cmd)){
+      if(zone.fleet.active.fork&&cmd!=='view'){note(zone.fleet.lift());save()}
+      return;
+    }
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
       state.cool=clock+.56;mgeGait.strike=1;
 
@@ -795,7 +829,7 @@ const shift=(()=>{
       door.update(dt);
     }
     mgeGait.strike=Math.max(0,(mgeGait.strike||0)-dt*2);
-    firstPersonReach(el('workGlove'),mgeGait,state.third||state.flags.equipped||zone?.bay?.afloat);
+    firstPersonReach(el('workGlove'),mgeGait,state.third||state.flags.equipped||zone?.fleet?.active||zone?.bay?.afloat);
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
     prompt.hidden=!site;
@@ -842,6 +876,10 @@ const shift=(()=>{
         const route=m.userData.route,talking=route&&route.key===site?.key;
         m.userData.sideStep=!!route&&route.span<=1.1&&!(route.key==='shelter'&&state.flags.escort);
         let walking=m.userData.pursuing||m.userData.evacuating;
+        if(route&&state.floor==='R01'){
+          m.userData.injured=!!state.flags.yardInjuries?.[route.key];
+          m.userData.flinch=Math.max(0,(m.userData.flinch||0)-dt*3);
+        }
         if(route?.key==='shelter'&&state.flags.escort){
           walking=crewStep(zone,m,pos(),3.3,dt,clock,clear,1.36);
           if(liftPower()&&distance(m.position,{x:15.4,z:0})<3.7&&distance({x:15.4,z:0})<3){
@@ -849,7 +887,7 @@ const shift=(()=>{
             state.med++;sound('freight_elevator_door');speak('Mechanic','Thanks. I can get upstairs from here.');save();
           }
         }else if(route?.key==='shelter'&&state.flags.evacuated){m.visible=false;continue}
-        else if(route&&!talking){
+        else if(route&&!talking&&!m.userData.injured){
           const alerted=state.flags.breach&&state.floor==='A';
           const target=alerted?route.x+route.span*(route.key==='watch'?-1:1)*(state.flags.aided?.32:.97):
             route.x+route.span*(route.sign||1);

@@ -4,13 +4,13 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const T=require('../js/three.min.js');
 const gradient=()=>({addColorStop(){}});
 const ctx=new Proxy({createRadialGradient:gradient,createLinearGradient:gradient},{get:(o,k)=>o[k]||(()=>{})});
-const world={THREE:T,vehicleReflectionTarget:{texture:null},document:{createElement:()=>({getContext:()=>ctx})},
+const world={THREE:T,hcpsSelectView:()=>['rear',false,2.44],hcpsShipRoot:'',hcpsLoadImage:()=>({ready:false}),vehicleReflectionTarget:{texture:null},document:{createElement:()=>({getContext:()=>ctx})},
   camera:{position:new T.Vector3()},city:{walkPos:new T.Vector3()},console};
 const assets=new Set();
 T.TextureLoader.prototype.loadAsync=async path=>{
   assert(fs.existsSync(path),path);assets.add(path);return new T.Texture();
 };
-const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural','wa01-r01','port-missions','port','rooms','controls','steam','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
+const source=['directional','fixtures','lobby','office','quay','wa01-r03','rural','wa01-r01','port-missions','fleet','port','rooms','controls','steam','wing'].map(n=>fs.readFileSync('js/'+n+'.js','utf8')).join('\n');
 const kit=vm.runInNewContext(source+'\nwingKit',world);
 (async()=>{
   for(const id of ['A','breach','WC','G','L','B','ST','W']){
@@ -169,6 +169,15 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
   freight.forEach(s=>s.freight.hold.open=true);
   port.moving.forEach(fn=>fn(1.6));
   assert(freight.every(doorClear));assert(port.threats[0].enemy.visible);
+  const fleet=port.fleet;
+  assert(fleet);
+  world.shift={zone:port};world.deck={held:()=>0};fleet.board('fork');
+  assert.equal(fleet.lift(),'Pallet raised');
+  for(let i=0;i<36;i++)fleet.drive(.04,()=>false,{x:0,y:1},{x:0,y:0});
+  for(let i=0;i<25;i++)fleet.drive(.04,()=>false,{x:0,y:0},{x:0,y:0});
+  assert(flags.yard.pallet.z<255);assert.equal(fleet.lift(),'Pallet lowered');
+  assert.equal(fleet.leave(),'On foot');assert(!flags.yard.active);
+  fleet.crane.out=true;fleet.draw(6);assert.equal(fleet.crane.t,1);
   const lane=()=>port.clear({x:222.5,z:59},{x:222.5,z:66},1.2);
   assert(!lane());flags.bayOpen=true;
   const advance=()=>port.moving.forEach(fn=>fn(2.5));

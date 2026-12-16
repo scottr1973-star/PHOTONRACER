@@ -185,3 +185,5 @@
 #campaign #dialogue .med::first-letter{color:#ff866b}
 #campaign #dialogue .cells::first-letter{color:#ffdb85}
 #campaign #dialogue .packItem:hover{border-color:#82f5ff}
+#host.yardCab #deck :is([data-key=crouch],[data-key=view]),#host.yardCab:not(.liftCab) #deck [data-key=attack]{display:none!important}
+#host.yardCab #deck #vitals{border-color:#f7bb4a;color:#ffe0a0}

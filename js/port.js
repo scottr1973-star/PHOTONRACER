@@ -7,7 +7,7 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   const tin=surface(0x9ba8b4,photo('walls/corrugated_galvanized_wall',4,1),.22);
   const pavement=!bay&&surface(0xa4adba,photo('floors/asphalt_weathered',52,52));
   const wet=asset('images/01_materials/asphalt_wet.png');
-  const street=surface(0x65778d,wet,.26);street.roughness=.29;
+  const street=surface(0x788690,wet,.085);street.roughness=.62;
   const water=!rural&&harborSurface(T,surface,asset,bay?135:18,bay?135:86);
   const glass=glow(0xb9cbde,asset('images/02_facades/industrial/v03_office_warm.png'));
   const shutter=surface(0xd7e2ef,asset('images/02_facades/industrial/v03_loading_bay.png'));
@@ -28,6 +28,9 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   const box=(x,z,w,d,h,m)=>part(x,h/2,z,w,h,d,m,true);
   const edge=(x,z,w,d)=>solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
   const lights=[],holds=[],threats=[];
+  const lampImage=asset('images/06_props/street_equipment/v03_white_streetlight.png',.52,.145);
+  lampImage.offset.set(.43,.837);
+  const lampShade=surface(0xd8dcde,lampImage,.34);lampShade.alphaTest=.43;lampShade.side=T.DoubleSide;
   const pole=surface(0x9ca6af,finish(51),.48),grill=surface(0xa0abb8,finish(32),.25);
   let clinicLight;
   if(rural){
@@ -113,6 +116,7 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
           part(px,3.7,pz,.17,7.4,.17,pole,true,tube);
           for(const y of [.24,1.25,7.06])part(px,y,pz,.39,.087,.39,metal,false,tube);
           part(px,7.51,pz,1.21,.115,.58,grill);
+          for(const face of [-1,1])part(px,7.4,pz+.38*face,1.49,.42,1,lampShade,false,quad);
           part(px,7.38,pz,1.44,.22,.73,black);
           part(px,7.24,pz,1.33,.08,.65,s===1?ice:amber);
           part(px,.68,pz,.36,1.31,.36,hazard,false,tube);
@@ -524,7 +528,12 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
     for(const dz of [-13,13]){
       for(const x of [453,476])box(x,z+dz,1.1,1.1,24,hazard);
       part(479,23,z+dz,60,1.69,1.45,hazard);
-      for(const x of [484,496])part(x,18.3,z+dz,.14,8,.14,dark);
+      if(z!==240)for(const x of [484,496])part(x,18.3,z+dz,.14,8,.14,dark);
+    }
+    if(z===240&&typeof dockFleet==='function'){
+      controls.mount('motor',453.57,1.48,227,.73,Math.PI/2,()=>flags.yard?.crane?.out);
+      label('Pier 02  /  Gantry',453.62,2.45,227,2.89,Math.PI/2);
+      continue;
     }
     part(490,14.24,z,13,.87,27,black);
     part(490,13.78,z,13,.16,27,hazard);
@@ -602,5 +611,8 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
       if(key==='I-B03-L0-R2'&&flags.crewSafe)m.visible=false;
     }
   }];
-  return {moving,clear,aims,threats};
+  const fleet=id==='R01'&&typeof dockFleet==='function'?
+    dockFleet({T,scene,own,asset,surface,metal,dark,hazard,flags,site,baseClear:clear}):null;
+  if(fleet)moving.push(fleet.draw);
+  return {moving,clear:fleet?.clear||clear,aims,threats,fleet};
 }

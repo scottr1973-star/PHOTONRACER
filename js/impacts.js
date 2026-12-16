@@ -57,11 +57,11 @@ const shiftImpacts=(()=>{
     trail=[];root=scene;root.add(group);elapsed=1;
     records.forEach(stamp);
   }
-  function hit(ray,state,sound){
+  function hit(ray,state,sound,range=55){
     root.updateMatrixWorld(true);
-    const caster=new T.Raycaster(ray.origin,ray.direction,.08,55);
+    const caster=new T.Raycaster(ray.origin,ray.direction,.08,range);
     const hits=caster.intersectObjects(root.children.filter(o=>o!==group),true);
-    const target=hits.find(({object:o})=>o.visible&&o.isMesh&&!o.userData.avatar&&!o.userData.animate&&o.material.depthWrite!==false&&o.material.side!==T.BackSide);
+    const target=hits.find(({object:o})=>o.visible&&o.isMesh&&!o.isSkinnedMesh&&!o.userData.transport&&!o.userData.avatar&&!o.userData.animate&&o.material.depthWrite!==false&&o.material.side!==T.BackSide);
     if(!target?.face)return false;
     const {object,point,face,instanceId}=target;
     const world=object.matrixWorld.clone();

@@ -2396,6 +2396,7 @@
 <script src="js/wa01-r02.js"></script>
 <script src="js/bay-jobs.js"></script>
 <script src="js/bay.js"></script>
+<script src="js/fleet.js"></script>
 <script src="js/port.js"></script>
 <script src="js/port-missions.js"></script>
 <script src="js/quay.js"></script>
@@ -7669,7 +7670,8 @@ function updateCity(dt){
     const gaitX=city.walkPos.x;
     const gaitZ=city.walkPos.z;
     if(!city.mapOpen){
-      if(annex?.bay?.afloat)annex.bay.drive(dt,held,movePad);
+      if(annex?.fleet?.active)annex.fleet.drive(dt,held,movePad,lookPad);
+      else if(annex?.bay?.afloat)annex.bay.drive(dt,held,movePad);
       else {
       city.yaw-=lookPad.x*dt*1.9;
       city.pitch=THREE.MathUtils.clamp(city.pitch+lookPad.y*dt*1.29,-1.2,1.2);

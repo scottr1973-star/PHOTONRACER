@@ -62,7 +62,7 @@ function mountDeck(){
     const b=e.target.closest('button');
     if(!b||!ready()||!['left','right','boost','run','fire','attack'].includes(b.dataset.key))return;
     b.setPointerCapture(e.pointerId);pointers.set(e.pointerId,b);b.classList.add('down');
-    if(b.dataset.key==='attack'&&data())shift.command(data().flags.equipped?'pulse':'strike');
+    if(b.dataset.key==='attack'&&data())shift.command(shift.zone?.fleet?.active?'liftLoad':data().flags.equipped?'pulse':'strike');
     if(b.dataset.key==='fire')pulse();
   });
   for(const event of ['pointerup','pointercancel','lostpointercapture'])root.addEventListener(event,e=>{
@@ -127,10 +127,18 @@ function mountDeck(){
     if(city.walking){
       get('[data-key=crouch]').setAttribute('aria-pressed',String(api.crouch));
       const helm=cityHost.classList.contains('atHelm');
-      cityText(get('[data-key=run] span'),helm?'Fast':'Run');
-      cityText(get('[data-key=left] span'),helm?'Turn Left':'Strafe Left');
-      cityText(get('[data-key=right] span'),helm?'Turn Right':'Strafe Right');
+      const fleet=s&&shift.zone?.fleet,ride=fleet?.active;
+      cityText(get('[data-key=run] span'),ride?'Brake':helm?'Fast':'Run');
+      cityText(get('[data-key=interact] span'),ride?'Exit':'Interact');
+      cityText(get('[data-key=attack] span'),ride?.fork?'Lift':'Fire');
+      cityHost.classList.toggle('liftCab',!!ride?.fork);
+      cityText(get('[data-key=left] span'),helm||ride?'Turn Left':'Strafe Left');
+      cityText(get('[data-key=right] span'),helm||ride?'Turn Right':'Strafe Right');
       if(!s)return;
+      if(ride){
+        cityText(el('vitals'),ride.title+'  /  '+Math.round(Math.abs(fleet.speed)*3.6)+' km/h  /  '+(100-ride.d.damage)+'%');
+        return;
+      }
       const f=s.flags,p=s.pin?.floor===s.floor?s.pin:null;
       const bearing=p?Math.atan2(p.x-city.walkPos.x,p.z-city.walkPos.z)-city.yaw:0;
       const marker=p?'  '+['↑','↖','←','↙','↓','↘','→','↗'][Math.round(bearing*4/Math.PI)&7]+' '+p.name+' '+Math.round(Math.hypot(p.x-city.walkPos.x,p.z-city.walkPos.z))+' u':'';
@@ -168,7 +176,7 @@ function mountDeck(){
     trigger(){
       if(!ready())return release();
       if(!city.walking&&held('fire'))pulse();
-      if(city.walking&&held('attack')&&data()?.flags.equipped)shift.command('pulse');
+      if(city.walking&&!shift.zone?.fleet?.active&&held('attack')&&data()?.flags.equipped)shift.command('pulse');
     },
     pan(dt){yaw=(yaw-pilot.x*dt*1.9)%(2*Math.PI);pitch=Math.max(-1.1,Math.min(1.1,pitch+pilot.y*dt*1.29))},
     look(camera){camera.rotateOnWorldAxis(THREE.Object3D.DEFAULT_UP,yaw);camera.rotateX(pitch)},
