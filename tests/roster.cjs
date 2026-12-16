@@ -57,4 +57,15 @@ const playerClips=rosterClips(T,player,['idle','walk_backward','walk_ik_locked',
 assert.equal(Object.keys(playerClips).length,5);
 const avatar=rosterBody(T,player,null,x=>x);
 assert.equal(avatar.skeleton.bones.length,41);
+for(const hand of ['left','right']){
+  const sample=t=>{
+    const body=rosterBody(T,player,null,x=>x);
+    const joints=['Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm','Spine','Head','L_Clavicle','R_Clavicle'].map(n=>body.getObjectByName(n));
+    playerUpperBody(joints,{phase:0,strike:1-t,hand},0);
+    return body.getObjectByName(hand==='left'?'L_Hand':'R_Hand').getWorldPosition(new T.Vector3());
+  };
+  const guard=sample(.18),contact=sample(.38),recover=sample(.81);
+  assert(Math.abs(contact.x)<.07&&contact.z-guard.z>.22);
+  assert(Math.abs(contact.y-guard.y)<.17&&recover.z<guard.z);
+}
 console.log('Seven VT_R02 rigs, bind matrices, morphs and 336 animated bounds verified');

@@ -35,9 +35,10 @@ function firstPersonReach(node,gait,hide){
   const t=1-gait.strike;
   if(hide||t>=1||t<0){if(node.style.opacity!=='0')node.style.opacity='0';return}
   const ease=v=>v*v*(3-2*v);
-  const reach=t<.32?ease(t/.32):t<.43?1:1-ease((t-.43)/.57);
+  const reach=t<.14?0:t<.38?ease((t-.14)/.24):t<.42?1:1-ease(Math.min(1,(t-.42)/.39));
+  const guard=ease(Math.min(1,t/.11,(1-t)/.23));
   node.style.left=gait.hand==='left'?'calc(50% - 26vh)':'calc(50% - 20vh)';
   node.style.transformOrigin=gait.hand==='left'?'55% 12%':'45% 12%';
-  node.style.opacity=String(Math.min(1,reach*5));
-  node.style.transform=(gait.hand==='left'?'scaleX(-1) ':'')+'translate('+((1-reach)*62)+'%,'+((1-reach)*80)+'%) rotate('+(-35+16*reach)+'deg) scale('+(1.28-.28*reach)+')';
+  node.style.opacity=String(guard);
+  node.style.transform=(gait.hand==='left'?'scaleX(-1) ':'')+'translate('+((1-reach)*40)+'%,'+((1-reach)*27+12*(1-guard))+'%) rotate('+(-36+23*reach)+'deg) scale('+(1.52-.48*reach)+')';
 }

@@ -746,11 +746,13 @@ const shift=(()=>{
       return;
     }
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
-      state.cool=clock+.56;mgeGait.hand=hand;mgeGait.strike=1;
+      state.cool=clock+.5;mgeGait.hand=hand;mgeGait.strike=1;return;
+    }
+    if(cmd==='strikeContact'&&!f.equipped&&!zone?.bay?.afloat){
 
       const {enemy,e:enc}=targetEnemy(m=>clear(pos(),m.position,.04)&&
         Math.cos(Math.atan2(m.position.x-pos().x,m.position.z-pos().z)-city.yaw)>.56);
-      if(enemy&&enc?.hp&&distance(enemy.position)<=2.5&&clear(pos(),enemy.position,.04)){
+      if(enemy&&enc?.hp&&distance(enemy.position)<=1.48&&clear(pos(),enemy.position,.04)){
         const angle=Math.atan2(enemy.position.x-pos().x,enemy.position.z-pos().z)-city.yaw;
         if(Math.cos(angle)>.56){
           enemy.userData.flinch=1;enc.next=clock+1.4;
@@ -870,7 +872,9 @@ const shift=(()=>{
       if(!door.open&&Math.abs(pos().x-door.x)<.93&&pos().z>door.z-.55&&pos().z<door.z+.45)door.open=true;
       door.update(dt);
     }
-    mgeGait.strike=Math.max(0,(mgeGait.strike||0)-dt*2);
+    const previousStrike=mgeGait.strike||0;
+    mgeGait.strike=Math.max(0,previousStrike-dt*2);
+    if(previousStrike>.62&&mgeGait.strike<=.62)command('strikeContact');
     firstPersonReach(el('workGlove'),mgeGait,state.third||state.flags.equipped||zone?.fleet?.active||zone?.bay?.afloat);
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
