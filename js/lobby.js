@@ -244,8 +244,9 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
   }else{
     // Public approach. Keep the footpath open on both sides of the truck.
     const sky=harborSky(T,scene,own,asset,glow);
-    const paving=surface(0xb2babd,photo('floors/concrete_clean_fine_aggregate_v05b04',6,2));
-    const stalls=surface(0xb8bcbe,asset('images/01_materials/parking_floor_marked.png',1,4));
+    const streetFinish=(id,u=1,v=1)=>surface(0xffffff,asset('images/01_materials/cascade/'+id+'.jpg',u,v));
+    const paving=streetFinish(67,8,2);
+    const stalls=streetFinish(74,6,18);
     const offices=glow(0xffffff,asset('images/02_facades/industrial/v03_office_three_floor.png'));
     const bay=glow(0xffffff,asset('images/02_facades/industrial/v03_loading_bay.png'));
     const cutout=path=>{
@@ -258,7 +259,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     const lampMap=asset('images/06_props/street_equipment/v03_white_streetlight.png',.52,.145);
     lampMap.offset.set(.43,.837);
     const lamp=glow(0xffffff,lampMap);lamp.alphaTest=.45;
-    const cover=surface(0x91a6b2,asset('images/01_materials/asphalt_wet.png',2,4),.18);
+    const cover=streetFinish(41,3,12);
     cover.roughness=.32;
     const barrier=cutout('concrete_road_barrier');
     part(0,-.11,-16,32,.22,8,paving);
@@ -313,7 +314,14 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       face(s*10.5,4,-62,12,8,bay);
       part(s*4.53,2.25,-57,.37,4.5,.37,metal,true);
     }
-    for(let z=-25;z>=-59;z-=6)part(0,.007,z,.105,.009,2.8,white);
+    // The frontage road crosses the truck approach and continues along the complex.
+    const frontage=streetFinish(76,1,3);
+    frontage.map.center.set(.5,.5);frontage.map.rotation=pi/2;
+    part(0,-.085,-43,32,.2,9,frontage);
+    for(const x of [-4.62,4.62])for(const z of [-25,-36,-51])
+      part(x,.008,z,.68,.014,.72,streetFinish(10));
+    part(2.34,.012,-31,1.16,.022,1.16,streetFinish(5));
+    for(let z=-25;z>=-59;z-=6)if(Math.abs(z+43)>6)part(0,.007,z,.105,.009,2.8,white);
     part(0,4.5,-57,9.4,.7,.49,dark);
     label('MOONSKAI LABS   /   moonskailabs.com',0,5.26,-56.72,6.7);
     label('GATE 01    /    INDUSTRIAL PARK',0,4.5,-56.72,7.6);
@@ -368,8 +376,24 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     shutter.offset.set(.423,.339);
     const cargo=surface(0xbcc5cd,shutter,.25);
     const shell=surface(0xc7cdd2,photo('walls/corrugated_galvanized_wall',2,1),.24);
-    body(0,2.15,-13.79,2.71,2.73,4.04,shell,true);
-    body(0,2.16,-15.826,2.52,2.57,1,cargo,false,quad).rotation.y=pi;
+    solids.push({minX:-1.355,maxX:1.355,minZ:-15.81,maxZ:-11.77});
+    for(const s of [-1,1])body(s*1.31,2.15,-13.79,.09,2.73,4.04,shell);
+    body(0,3.5,-13.79,2.71,.09,4.04,shell);
+    body(0,.84,-13.79,2.71,.12,4.04,streetFinish(45,2,3));
+    body(0,2.14,-11.87,2.6,2.66,.1,dark);
+    const hatch=body(0,2.16,-15.89,2.52,2.57,1,cargo,false,quad);
+    hatch.rotation.y=pi;
+    const tool=glow(0xffffff,asset('images/06_props/interiors/field-emitter.png'));tool.alphaTest=.4;
+    body(0,1.07,-15.25,1.65,.36,.84,black);
+    const pickup=body(0,1.55,-15.55,1.03,.64,1,tool,false,quad);pickup.rotation.y=pi;
+    const tail=site('truckCargo','Open truck shutter',0,-16.47);
+    let raised=flags.truckOpen?1:0;
+    moving.push(dt=>{
+      raised=Math.min(1,raised+(flags.truckOpen?dt*1.23:0));
+      hatch.scale.y=2.57-2.33*raised;hatch.position.y=3.445-hatch.scale.y*.5;
+      pickup.visible=!flags.truckClaimed;
+      tail.name=flags.truckClaimed?'Truck searched':raised>.85?'Collect field emitter':'Open truck shutter';
+    });
     body(0,.61,-13.7,2.08,.35,4.22,dark);
     body(0,.49,-15.91,2.76,.17,.24,zinc);
     const tire=own(new T.CylinderGeometry(.5,.5,1,22).rotateZ(pi/2));

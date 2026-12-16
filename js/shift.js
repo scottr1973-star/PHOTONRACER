@@ -485,6 +485,21 @@ const shift=(()=>{
         k==='evacWest'?'The truck came right through the glass! Check on the employee by Security.':'The first aid case is beside the public lift.';
       speak(k==='evacWest'?'Crew member':'Mechanic',line);say(line);return true;
     }
+    if(k==='truckCargo'){
+      if(!f.truckOpen){f.truckOpen=true;sound('freight_elevator_door');save();return true}
+      if(f.truckClaimed){say('The equipment case is empty.');return true}
+      if(site.name!=='Collect field emitter')return true;
+      f.truckClaimed=f.emitter=f.equipped=true;state.charge=3;state.cells+=6;sync();save();
+      note('Field emitter equipped • Hold Fire');return true;
+    }
+    if(site.freight){
+      const {hold,kind}=site.freight;
+      if(!hold.open){hold.open=true;sound('freight_elevator_door');save();return true}
+      if(!site.ready)return true;
+      if(hold.taken||kind==='empty'||kind==='intruder'){note(hold.hp?'Intruder in freight bay':'Empty container');return true}
+      const count=kind==='cells'?4:kind==='med'?1:2;
+      state[kind]+=count;hold.taken=true;sound('discovery_confirmed');sync();save();note('Recovered '+count+' '+kind);return true;
+    }
     if(k==='vending'){
       const vend=op=>{
         if(!supplyExchange.change(state,'water',op)){note(op==='buy'?'Insufficient credits':'Check health and water supply');return}
@@ -793,7 +808,7 @@ const shift=(()=>{
         enemy.visible=e.hp>0||enemy.userData.fall>0;
         const chase=e.hp>0&&pursue(zone,pos(),clock,dt,clear,speak,note,enemy);
         enemy.userData.pursuing=!!chase.walking;
-        if(state.floor==='A'){e.x=enemy.position.x;e.z=enemy.position.z}
+        if(state.floor==='A'||enemy.userData.outdoor){e.x=enemy.position.x;e.z=enemy.position.z}
         enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
         if(chase.visible){
           if(!e.next){e.next=clock+4.5+(incident&&e===incident.team[1]?1.3:0);sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Hold Fire for continuous pulse':'Intruder • Strike at close range or retreat')}

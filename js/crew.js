@@ -6,6 +6,7 @@ function crewStep(zone,m,goal,speed,dt,clock,clear,stop){
   let next=goal;
   const mem=m.userData;
   if(!clear(p,goal,.27)){
+    if(mem.outdoor)return false;
     if(!zone.aisles){
       const cells=new Int16Array(65*49);
       for(let i=0;i<cells.length;i++){
@@ -65,6 +66,7 @@ function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
     }
   }else{
     u.tracking=false;
+    if(u.outdoor)return {visible:false,walking:false};
     if(!u.patrol||Math.abs(p.x-u.patrol.x)<.34)u.patrol={x:p.x>0?-9:9,z:0};
     goal=u.patrol;
   }

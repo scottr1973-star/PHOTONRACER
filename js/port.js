@@ -11,8 +11,10 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   const water=!rural&&harborSurface(T,surface,asset,bay?135:18,bay?135:86);
   const glass=glow(0xb9cbde,asset('images/02_facades/industrial/v03_office_warm.png'));
   const shutter=surface(0xd7e2ef,asset('images/02_facades/industrial/v03_loading_bay.png'));
-  const gritty=asset('images/01_materials/corrugated_steel_rust.png',2,1);
-  const containers=[0xba522d,0x307e84,0x475b91,0xe79e43].map(c=>surface(c,gritty));
+  const finish=(n,u=1,v=1)=>asset('images/01_materials/cascade/'+n+'.jpg',u,v);
+  const gritty=id==='R01'?finish(21,3,1):asset('images/01_materials/corrugated_steel_rust.png',2,1);
+  const containers=[0xba522d,0x307e84,0x475b91,0xe79e43].map((c,i)=>id==='R01'?
+    surface([0xe7af9c,0xc4ddff,0x8c979c,0xffdc99][i],i===1?gritty:finish([43,21,51,17][i],3,1),.22):surface(c,gritty));
   const veneer=asset('images/01_materials/office-surfaces.png',.487,.487);
   veneer.offset.set(.006,.506);
   const timber=surface(0xb18d69,veneer);
@@ -25,7 +27,8 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
   const ground=(x,z,w,d,m,h=0)=>part(x,h-.08,z,w,.16,d,m);
   const box=(x,z,w,d,h,m)=>part(x,h/2,z,w,h,d,m,true);
   const edge=(x,z,w,d)=>solids.push({minX:x-w/2,maxX:x+w/2,minZ:z-d/2,maxZ:z+d/2});
-  const lights=[];
+  const lights=[],holds=[],threats=[];
+  const pole=surface(0x9ca6af,finish(51),.48),grill=surface(0xa0abb8,finish(32),.25);
   let clinicLight;
   if(rural){
     scene.fog=new T.FogExp2(0xc8aa8c,.0048);
@@ -107,7 +110,9 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
           const px=u+(v?s*(w/2-.47):0),pz=k+(v?0:s*(w/2-.47));
           if(v&&[80,240,400].some(n=>Math.abs(n-pz)<11)||!v&&[120,360,440].some(n=>Math.abs(n-px)<11))continue;
           lights.push([px,pz,s===1]);
-          part(px,3.7,pz,.17,7.4,.17,dark,true,tube);
+          part(px,3.7,pz,.17,7.4,.17,pole,true,tube);
+          for(const y of [.24,1.25,7.06])part(px,y,pz,.39,.087,.39,metal,false,tube);
+          part(px,7.51,pz,1.21,.115,.58,grill);
           part(px,7.38,pz,1.44,.22,.73,black);
           part(px,7.24,pz,1.33,.08,.65,s===1?ice:amber);
           part(px,.68,pz,.36,1.31,.36,hazard,false,tube);
@@ -458,10 +463,51 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
     aims.busSouth={x:505,z:766,name:'County shuttle'};
     aims.busTown={x:505,z:401,name:'Town shuttle'};
   }else{
+  const steelDeck=surface(0xaeb7bd,finish(45,6,2),.34),warning=surface(0xe5d8bd,finish(35,4,1));
+  // The first row has operable end shutters. Its exterior dimensions and stack
+  // spacing stay aligned with the adjoining sealed freight.
+  const contents=['parts','empty','water','med','intruder','cells','parts','empty','water'];
   for(let i=0;i<9;i++)for(let k=0;k<9;k++){
     const x=151+i*21,z=269+13*k;
     for(let level=0;level<1+(i+k)%3;level++){
       const y=1.6+level*3.2;
+      if(i===0&&level===0){
+        const key='cargo'+k,kind=contents[k],skin=containers[k%4];
+        const hold=(flags.cargo??={})[key]??={hp:kind==='intruder'?2:0};
+        for(const s of [-1,1])part(x,y,z+s*2.31,12,3.2,.14,skin,true);
+        part(x+5.92,y,z,.16,3.2,4.68,skin,true);
+        part(x,.065,z,12,.13,4.62,steelDeck);
+        part(x,3.13,z,12,.14,4.62,skin);
+        part(x-6,3,z,.14,.29,4.66,warning);
+        const lid=new T.Mesh(own(new T.BoxGeometry(.12,1,4.54)),surface(0xf1f1f1,finish(51),.35));
+        scene.add(lid);
+        const block={minX:x-6.04,maxX:x-5.9,minZ:z-2.29,maxZ:z+2.29};
+        solids.push(block);
+        const button=site(key,'Open freight '+(k+1),x-6.52,z);
+        controls.mount('motor',x-6.09,1.42,z+1.82,.59,-Math.PI/2,()=>hold.open);
+        hold.next=0;
+        let height=hold.open?2.72:0;
+        let guard,goods;
+        if(kind==='intruder'){
+          guard=actor(3,hold.x??x,hold.z??z);guard.userData.outdoor=true;
+          threats.push({enemy:guard,e:hold});
+        }else if(kind!=='empty'){
+          goods=new T.Mesh(own(new T.BoxGeometry(1.47,1.12,1.34)),timber);
+          goods.position.set(x-3,.7,z);scene.add(goods);
+          part(x-3,.2,z,1.62,.16,1.44,metal,true);
+        }
+        const refresh=dt=>{
+          height=Math.min(2.72,height+(hold.open?dt*2.1:0));
+          lid.position.set(x-5.99,1.52+height/2,z);lid.scale.y=2.91-height;
+          block.maxZ=height<2.12?z+2.29:z-2.27;
+          if(goods)goods.visible=!hold.taken;
+          button.ready=height>=2.12;
+          if(guard){guard.userData.exiting=height<2.12;guard.visible=height>=2.12&&(hold.hp>0||guard.userData.fall>0)}
+          button.name=!hold.open?'Open freight '+(k+1):hold.taken?'Freight cleared':'Inspect freight '+(k+1);
+        };
+        refresh(0);holds.push(refresh);button.freight={hold,kind};
+        continue;
+      }
       part(x,y,z,12,3.2,4.75,containers[(i*7+k+level)%4],level===0);
       for(const dy of [-1.49,1.49])part(x,y+dy,z,12.08,.15,4.81,dark);
       for(const dx of [-5.9,5.9])part(x+dx,y,z,.22,3.2,4.84,dark);
@@ -537,7 +583,7 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
       k=>cells.get(k)?.some(o=>segmentHitsObstacle(a,b,o,pad)));
   }
   const moving=[dt=>{
-    service?.step(dt);
+    service?.step(dt);for(const step of holds)step(dt);
     overlay.opacity=1-.47*(scene.userData.daylight??1);
     if(rural){
       clinicLight.color.setHex(flags.clinicPower?0x56ffd4:0xff8151);
@@ -556,5 +602,5 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
       if(key==='I-B03-L0-R2'&&flags.crewSafe)m.visible=false;
     }
   }];
-  return {moving,clear,aims};
+  return {moving,clear,aims,threats};
 }
