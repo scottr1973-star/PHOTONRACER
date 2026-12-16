@@ -10,6 +10,24 @@ const shiftImpacts=(()=>{
     light.color.setHex(style==='violet'?0xc48aff:style==='amber'?0xffb046:0x70ebff);
     light.intensity=24;flashTime=.12;
   }
+  const traces=[];
+  function incoming(enemy,target){
+    let trace=traces.find(o=>!o.visible);
+    if(!trace){
+      if(traces.length>=6)trace=traces[0];
+      else{
+        trace=new T.Mesh(new T.CylinderGeometry(.012,.021,1,6),new T.MeshBasicMaterial({
+          color:0xff6841,transparent:true,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false
+        }));
+        trace.raycast=()=>{};group.add(trace);traces.push(trace);
+      }
+    }
+    const origin=enemy.userData.tip?.getWorldPosition(new T.Vector3())||enemy.position.clone().setY(1.4);
+    const delta=new T.Vector3(target.x,1.19,target.z).sub(origin);
+    trace.position.copy(origin).addScaledVector(delta,.5);
+    trace.scale.y=delta.length();trace.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),delta.normalize());
+    trace.visible=true;trace.material.opacity=1;
+  }
   function pattern(kind){
     const c=document.createElement('canvas');c.width=c.height=256;
     const g=c.getContext('2d');g.translate(128,128);
@@ -86,6 +104,7 @@ const shiftImpacts=(()=>{
     }
     for(const mark of trail)group.remove(mark);
     for(const {m} of particles)m.visible=false;
+    for(const line of traces)line.visible=false;
     flashTime=light.intensity=0;
     trail=[];root=scene;root.add(group);elapsed=1;
     records.forEach(stamp);
@@ -122,6 +141,10 @@ const shiftImpacts=(()=>{
     return glass?'Glass fractured':'Surface chipped';
   }
   function tick(dt){
+    for(const line of traces)if(line.visible){
+      line.material.opacity=Math.max(0,line.material.opacity-dt*7);
+      line.visible=line.material.opacity>0;
+    }
     if(flashTime>0){flashTime=Math.max(0,flashTime-dt);light.intensity=24*(flashTime/.12)**2}
     if(elapsed>.8)return;
     elapsed+=dt;
@@ -139,5 +162,5 @@ const shiftImpacts=(()=>{
       m.scale.set(.34,.52,.25);v.set(Math.random()*2-1,Math.random(),Math.random()*2-1);
     }
   }
-  return {mount,hit,tick,wound,pulse};
+  return {mount,hit,tick,wound,pulse,incoming};
 })();

@@ -540,8 +540,10 @@ const wingKit=(()=>{
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
     if(typeof wingRoster==='function'&&people.length){
       const mount=wingRoster(T,own,pending,asset);
-      if(enemy)mount(enemy,lab?'kira':'dante');
-      for(const [i,{enemy:m}] of (decor.threats||[]).entries())mount(m,['jax','sable','dante'][i]);
+      if(enemy){enemy.userData.armed=true;mount(enemy,lab?'kira':'dante')}
+      for(const [i,{enemy:m}] of (decor.threats||[]).entries()){
+        m.userData.armed=true;mount(m,['jax','sable','dante'][i%3]);
+      }
       for(const m of people){
         const key=m.userData.route?.key||m.userData.key;
         if(key==='welcome'||key==='host')mount(m,'kira');

@@ -70,6 +70,25 @@ function advanceEncounter(m,eye,clock,visible,enc){
   // A missed animation stays missed, even if the player returns during recovery.
   return d<=reach&&dx*a.x+dz*a.z>=.65*d?scale:0;
 }
+// A visible charge locks onto the previous position. Moving during the
+// tell, interrupting the actor or breaking sight cancels damage.
+function hostilePulse(m,eye,clock,visible,enc,clear){
+  const u=m.userData,p=m.position,d=Math.hypot(p.x-eye.x,p.z-eye.z);
+  if(!u.armed||!enc.hp||!visible||u.exiting||u.flinch>.35||u.attack||d<1.7){
+    u.charge=null;return 0;
+  }
+  if(!u.charge&&clock>=enc.next){
+    u.charge={x:eye.x,z:eye.z,start:clock,yaw:Math.atan2(eye.x-p.x,eye.z-p.z)};
+  }
+  const target=u.charge;
+  if(!target||clock-target.start<.52)return 0;
+  u.charge=null;
+  u.volley=(u.volley||0)+1;
+  enc.next=clock+(u.volley%2?.55:1.9);
+  if(!clear(p,target,.035))return 0;
+  u.flash=.12;u.shot=target;
+  return Math.hypot(eye.x-target.x,eye.z-target.z)<.59?.43:0;
+}
 function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
   const u=m.userData,p=m.position;
   const range=Math.hypot(p.x-eye.x,p.z-eye.z),visible=range<12&&clear(p,eye,.03);
@@ -80,9 +99,14 @@ function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
     }
     u.tracking=true;u.seen={x:eye.x,z:eye.z};u.until=clock+6;
     u.style??=({jax:0,sable:1,dante:2,kira:3})[u.rig]??0;
-    if(u.flinch>.35||u.attack)return {visible,walking:false};
+    if(u.flinch>.35||u.attack||u.charge)return {visible,walking:false};
     const style=(u.style+(u.sequence||0))%4;
     goal=eye;stop=1.1;
+    if(u.armed&&range>2.5&&range<8&&(u.volley||0)<2){
+      const sign=u.style%2?1:-1;
+      const side={x:p.x+sign*(eye.z-p.z)/range,z:p.z-sign*(eye.x-p.x)/range};
+      return {visible,walking:crewStep(zone,m,side,1.04,dt,clock,clear,.08)};
+    }
     pace=[3.65,1.47,range>5?1.82:3.22,2.65][style];
     if(range<2)pace=Math.min(pace,1.53);
     if((style===1||style===3)&&range>2.1&&range<7){

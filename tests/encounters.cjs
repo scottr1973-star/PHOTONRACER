@@ -1,5 +1,5 @@
 const fs=require('fs'),assert=require('node:assert/strict'),vm=require('node:vm');
-const {pursue,advanceEncounter}=vm.runInNewContext(fs.readFileSync('js/crew.js','utf8')+'\n({pursue,advanceEncounter})');
+const {pursue,advanceEncounter,hostilePulse}=vm.runInNewContext(fs.readFileSync('js/crew.js','utf8')+'\n({pursue,advanceEncounter,hostilePulse})');
 const yes=()=>true,eye={x:0,z:0},speeds=new Set();
 for(const rig of ['jax','sable','dante','kira']){
   const m={position:{x:0,z:8},userData:{rig}},u=m.userData,e={hp:3,next:1};
@@ -26,5 +26,17 @@ for(const reason of ['wall','step away','flinch','sidestep']){
   const p=reason==='step away'?{x:0,z:-2}:reason==='sidestep'?{x:1,z:1}:eye;
   assert.equal(advanceEncounter(m,p,1.32,reason!=='wall',e),0);
   assert.equal(advanceEncounter(m,eye,1.4,true,e),0);
+}
+for(const reason of ['hit','cover','dodge','flinch','close','exit','hidden']){
+  const u={armed:true},m={position:{x:0,z:6},userData:u},e={hp:2,next:1};
+  assert.equal(hostilePulse(m,eye,1,true,e,yes),0);
+  assert(u.charge);
+  u.flinch=reason==='flinch'?1:0;u.exiting=reason==='exit';
+  const end=reason==='dodge'?{x:2,z:0}:reason==='close'?{x:0,z:5}:eye;
+  const damage=hostilePulse(m,end,1.53,reason!=='hidden',e,()=>reason!=='cover');
+  assert.equal(damage>0,reason==='hit',reason);
+  assert.equal(!!u.shot,['hit','dodge'].includes(reason));
+  assert(!u.charge);
+  assert.equal(hostilePulse(m,end,1.54,true,e,yes),0);
 }
 console.log('Four approach speeds, three animations, single contact, recovery and misses passed');

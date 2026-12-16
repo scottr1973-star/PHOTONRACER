@@ -125,6 +125,34 @@ function projectPortrait(T,body,id,height,map){
       .replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb, texture2D(facePage,vPortrait.xy).rgb, vPortrait.z);');
   };
 }
+// Anchor the fictional pulse projector to the animated palm.
+function fitProjector(T,body,u,own){
+  const prop=new T.Group();
+  body.getObjectByName('R_Hand').add(prop);
+  const shell=own(new T.MeshStandardMaterial({color:0x354559,roughness:.34,metalness:.52}));
+  const rim=own(new T.MeshStandardMaterial({color:0x98aaba,roughness:.33,metalness:.46}));
+  const glow=own(new T.MeshBasicMaterial({color:0xff6939,toneMapped:false}));
+  const cube=own(new T.BoxGeometry());
+  function panel(y,z,w,h,d,mat){
+    const mesh=new T.Mesh(cube,mat);
+    mesh.position.set(0,y,z);mesh.scale.set(w,h,d);prop.add(mesh);
+    return mesh;
+  }
+  panel(-.122,.053,.077,.262,.091,shell);
+  panel(-.127,.102,.059,.215,.014,rim);
+  panel(-.151,.058,.081,.127,.018,glow);
+  panel(-.256,.052,.084,.027,.091,rim);
+  u.tip=panel(-.274,.053,.054,.018,.056,glow);
+  const flare=new T.Mesh(own(new T.OctahedronGeometry(.08)),glow);
+  prop.add(flare);flare.position.set(0,-.31,.05);
+  return dt=>{
+    u.flash=Math.max(0,(u.flash||0)-dt);
+    prop.visible=!u.fall;
+    flare.visible=u.flash>0;
+    flare.scale.set(1,2.2,1).multiplyScalar(u.flash/.12);
+    glow.color.setHex(u.flash?0xfff5b2:u.charge?0xff6725:0x872113);
+  };
+}
 // Derive shoulder motion from the sampled stride so it follows clip crossfades.
 function settleStride(chest,left,right,elbowL,elbowR,weight){
   const swing=(left.rotation.x-right.rotation.x)*.5*weight;
@@ -143,13 +171,14 @@ function rosterLayer(body,mix){
   const base=bones.map(b=>b.quaternion.clone());
   const fingers=body.skeleton.bones.filter(b=>/Finger/.test(b.name));
   const rest=fingers.map(b=>b.quaternion.clone());
-  let guard=0,brace=0;
+  let guard=0,brace=0,aim=0;
   return (dt,u,shock)=>{
     bones.forEach((b,i)=>b.quaternion.copy(base[i]));
     mix.update(dt);
     bones.forEach((b,i)=>base[i].copy(b.quaternion));
     const blend=1-Math.exp(-dt*15);
     guard+=(Number(!!u.tracking)-guard)*blend;
+    aim+=(Number(!!u.armed&&!u.attack&&!u.fall&&(u.tracking||u.exiting))-aim)*blend;
     brace+=(Math.min(1,shock*5)-brace)*blend;
     if(!u.fall)settleStride(bones[0],bones[2],bones[3],bones[4],bones[5],1-guard);
     // The source clips leave fingers straight. Curl both joints from rest.
@@ -185,6 +214,14 @@ function rosterLayer(body,mix){
       bones[2+i].rotateZ(side*(.08*guard+.11*tuck));
       elbow.rotation.x=(elbow.rotation.x*(1-guard)-bend)*(1-reach)-.16*reach-.16*tuck;
       bones[4+i].rotateY(-side*.31*guard*(1-reach));
+      if(aim>.001){
+        const recoil=(u.flash||0)*1.8;
+        arm.rotation.x+=( (i?-1.31-recoil:-.55)-arm.rotation.x)*aim;
+        arm.rotation.z*=1-aim;
+        arm.rotation.y+=( (i?.23:-.16)-arm.rotation.y)*aim;
+        elbow.rotation.x+=((i?-.34:-1.4)-elbow.rotation.x)*aim;
+        elbow.rotation.y*=1-aim;
+      }
     }
   };
 }
@@ -279,6 +316,7 @@ function wingRoster(T,own,pending,asset){
     const u=m.userData;
     const actions=Object.fromEntries(Object.entries(clips).map(([k,c])=>[k,mix.clipAction(c)]));
     const pose=rosterLayer(body,mix);
+    const updateProjector=u.armed?fitProjector(T,body,u,own):null;
     let last,prior,pace=0,x=m.position.x,z=m.position.z,angle;
     m.material.visible=false;m.add(body);u.rig=id;
     u.animate=(eye,time,walking,talking)=>{
@@ -286,7 +324,7 @@ function wingRoster(T,own,pending,asset){
       const dx=m.position.x-x,dz=m.position.z-z;x=m.position.x;z=m.position.z;
       const speed=walking?Math.hypot(dx,dz)/Math.max(.001,dt):0;
       const face=Math.atan2(eye.x-x,eye.z-z);
-      const target=u.attack?.yaw??(speed>.05&&!u.sideStep&&!u.tracking?Math.atan2(dx,dz):face);
+      const target=u.attack?.yaw??u.charge?.yaw??(speed>.05&&!u.sideStep&&!u.tracking?Math.atan2(dx,dz):face);
       u.poseTime=time;
       angle??=target;
       angle+=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))*(1-Math.exp(-dt*13));
@@ -303,7 +341,7 @@ function wingRoster(T,own,pending,asset){
       if(u.fall>0){m.rotation.z=0;act.timeScale=act.getClip().duration/.55}
       else act.timeScale=act===actions.idle?1:T.MathUtils.clamp(speed*act.getClip().duration/(running?2.27:1.37),.12,1.5);
       const shock=Math.min(.5,(u.flinch||0)*.32+(u.stress||0)*.18);
-      pose(dt,u,shock);
+      pose(dt,u,shock);updateProjector?.(dt);
       body.morphTargetInfluences[0]=Math.max(0,1-Math.abs((time+id.length*.73)%4.1-2)*13);
       body.morphTargetInfluences[1]=talking?.25+.21*Math.sin(time*19):Math.min(.35,shock);
       body.material.color.copy(m.material.color);
