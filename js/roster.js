@@ -73,9 +73,16 @@ function projectPortrait(T,body,id,height,map){
   for(let i=0;i<pos.count;i++){
     const u=pos.getX(i)/height,v=1-pos.getY(i)/height,z=pos.getZ(i)/height;
     const s=uv.getX(i),t=uv.getY(i);
-    // The front trouser photograph still has hands resting at its edges.
-    if(s>.5&&s<.626&&t>.32&&t<.5)uv.setX(i,.564+(s-.564)*.61);
     const joint=g.attributes.skinIndex.getX(i);
+    // The posed photos include hands at both hip edges and on the thigh tiles.
+    // Narrow only the front fabric UV islands, preserving the moving fingers.
+    if(joint===0||joint===19||joint===37){
+      const center=s>.75?.807:.557;
+      if(Math.abs(s-center)<.056&&t>.32&&t<.56){
+        const crop=.53*smooth(t,.355,.412)*(1-smooth(t,.53,.56));
+        uv.setX(i,s+(center-s)*crop);
+      }
+    }
     if(joint===6||joint===24){
       const cap=smooth(1-v,.73,.81);
       pos.setXYZ(i,(u-Math.sign(u)*.012*cap)*height,(1-v+.019*cap)*height,z*height*(1+.14*cap));

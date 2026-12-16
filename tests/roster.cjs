@@ -12,6 +12,11 @@ for(const id of ['jax','sable','dante','kira','maya','marcus','victor']){
   let jaw=0;
   for(let i=0;i<position.count;i++){
     const depth=1-original.getY(i)/height;
+    const joint=body.geometry.attributes.skinIndex.getX(i);
+    if([0,19,37].includes(joint)&&uv.getY(i)>.42&&uv.getY(i)<.526){
+      const s=uv.getX(i),offset=Math.abs(s-(s>.75?.807:.557));
+      assert(offset>.056||offset<.029,id+' trouser edge');
+    }
     if(depth>.13&&depth<.145&&uv.getX(i)<.5&&original.getZ(i)>.024*height){
       assert(position.getY(i)>original.getY(i),id+' chin profile');
       if(Math.abs(original.getX(i))<.014*height)assert(portrait.getZ(i)>.9,id+' chin coverage');
