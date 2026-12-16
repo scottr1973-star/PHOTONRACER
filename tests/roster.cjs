@@ -6,10 +6,17 @@ for(const id of ['jax','sable','dante','kira','maya','marcus','victor']){
   const body=rosterBody(T,pack(id),null,x=>x);
   assert.equal(body.skeleton.bones.length,41);assert.equal(body.morphTargetInfluences.length,2);
   const mixer=new T.AnimationMixer(body);
+  const pose=rosterLayer(body,mixer);
+  const joints=['Head','Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm'].map(n=>body.getObjectByName(n));
+  const neutral=joints.map(b=>b.quaternion.clone());
+  for(let i=0;i<600;i++){
+    pose(1/60,{tracking:i<450,strain:i%90===0?1:0},i<450?.5:0);
+    joints.forEach((b,j)=>assert(b.quaternion.angleTo(neutral[j])<(i===599?.002:1.3),id+' '+b.name+' frame '+i));
+  }
   for(const clip of Object.values(clips)){
     mixer.stopAllAction();mixer.clipAction(clip).play();
     for(let i=0;i<12;i++){
-      mixer.update(clip.duration/12);body.updateMatrixWorld(true);body.computeBoundingBox();
+      pose(clip.duration/12,{tracking:true},.3);body.updateMatrixWorld(true);body.computeBoundingBox();
       const size=body.boundingBox.getSize(new T.Vector3());
       assert(size.length()<3.5&&size.length()>1,id+' '+clip.name);
       if(clip.name==='idle')assert(Math.abs(body.boundingBox.min.y)<.14);

@@ -81,6 +81,32 @@ function projectPortrait(T,body,id,height,map){
       .replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=mix(diffuseColor.rgb, texture2D(facePage,vPortrait.xy).rgb, vPortrait.z);');
   };
 }
+// AnimationMixer skips unchanged tracks. Remove last frame's additive pose
+// before sampling, even when standing still or between two clips.
+function rosterLayer(body,mix){
+  const bones=['Chest','Head','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm'].map(n=>body.getObjectByName(n));
+  const base=bones.map(b=>b.quaternion.clone());
+  let guard=0,brace=0;
+  return (dt,u,shock)=>{
+    bones.forEach((b,i)=>b.quaternion.copy(base[i]));
+    mix.update(dt);
+    bones.forEach((b,i)=>base[i].copy(b.quaternion));
+    const blend=1-Math.exp(-dt*15);
+    guard+=(Number(!!u.tracking)-guard)*blend;
+    brace+=(Math.min(1,shock*5)-brace)*blend;
+    bones[0].rotateX(shock);
+    bones[1].rotateX(-shock*.47);
+    for(let i=0;i<2;i++){
+      bones[2+i].rotateX(-guard*(.66+i*.14)-(1-guard)*brace*.36);
+      bones[4+i].rotateX(-guard*1.24-(1-guard)*brace*.76);
+    }
+    if(u.strain>0){
+      bones[0].rotateZ(.19*u.strain);
+      bones[4].rotateX(.91*u.strain);
+      u.strain=Math.max(0,u.strain-dt*3);
+    }
+  };
+}
 function wingRoster(T,own,pending,asset){
   const pool=new Map();
   function load(id){
@@ -102,9 +128,7 @@ function wingRoster(T,own,pending,asset){
     projectPortrait(T,body,id,pack.doc.accessors[3].max[1],portraits);
     const u=m.userData;
     const actions=Object.fromEntries(Object.entries(clips).map(([k,c])=>[k,mix.clipAction(c)]));
-    const upper=body.getObjectByName('Chest'),head=body.getObjectByName('Head');
-    const shoulders=['L','R'].map(side=>body.getObjectByName(side+'_UpperArm'));
-    const arms=['L','R'].map(side=>body.getObjectByName(side+'_Forearm'));
+    const pose=rosterLayer(body,mix);
     let last,prior,x=m.position.x,z=m.position.z,angle;
     m.material.visible=false;m.add(body);u.rig=id;
     u.animate=(eye,time,walking,talking)=>{
@@ -122,14 +146,8 @@ function wingRoster(T,own,pending,asset){
       }
       if(u.fall>0){m.rotation.z=0;act.timeScale=act.getClip().duration/.55}
       else act.timeScale=speed>.035?T.MathUtils.clamp(speed/(speed>2?3.25:1.27),.48,1.4):1;
-      mix.update(dt);
-      const shock=(u.flinch||0)*.32+(u.stress||0)*.18;
-      upper.rotation.x+=shock;head.rotation.x-=shock*.47;
-      if(u.tracking||shock>.01)for(let i=0;i<arms.length;i++){
-        shoulders[i].rotation.x-=u.tracking?.66+i*.14:.36;
-        arms[i].rotation.x-=u.tracking?1.24:.76;
-      }
-      if(u.strain>0){upper.rotation.z+=.19*u.strain;arms[0].rotation.x+=u.strain*.91;u.strain=Math.max(0,u.strain-dt*3)}
+      const shock=Math.min(.5,(u.flinch||0)*.32+(u.stress||0)*.18);
+      pose(dt,u,shock);
       body.morphTargetInfluences[0]=Math.max(0,1-Math.abs((time+id.length*.73)%4.1-2)*13);
       body.morphTargetInfluences[1]=talking?.25+.21*Math.sin(time*19):Math.min(.35,shock);
       body.material.color.copy(m.material.color);
