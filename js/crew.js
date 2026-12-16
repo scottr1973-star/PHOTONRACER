@@ -41,6 +41,35 @@ function crewStep(zone,m,goal,speed,dt,clock,clear,stop){
   if(!clear(p,to,.26))return false;
   p.x=to.x;p.z=to.z;return true;
 }
+// Select a tempo at the start of each approach. Never change sides mid-step.
+const encounterMoves=[
+  {kind:'left',wind:.31,recover:.39,rest:.82,reach:1.41,scale:.78},
+  {kind:'right',wind:.47,recover:.52,rest:.84,reach:1.47,scale:1},
+  {kind:'push',wind:.6,recover:.59,rest:1.04,reach:1.37,scale:1.12}
+];
+function advanceEncounter(m,eye,clock,visible,enc){
+  const u=m.userData,p=m.position;
+  const dx=eye.x-p.x,dz=eye.z-p.z,d=Math.hypot(dx,dz);
+  if(!visible||u.flinch>.35||u.exiting||!enc.hp){
+    u.attack=null;
+    return 0;
+  }
+  if(!u.attack&&clock>=enc.next&&d<=1.29){
+    const index=u.sequence??0,move=encounterMoves[((u.style??0)+index)%3];
+    u.sequence=index+1;
+    u.attack={move,start:clock,x:dx/(d||1),z:dz/(d||1),yaw:Math.atan2(dx,dz),phase:0};
+    enc.next=clock+move.wind+move.recover+move.rest;
+  }
+  const a=u.attack;
+  if(!a)return 0;
+  const elapsed=clock-a.start,{wind,recover,reach,scale}=a.move;
+  a.phase=elapsed<wind?elapsed/wind:1+(elapsed-wind)/recover;
+  if(a.phase>=2){u.attack=null;return 0}
+  if(a.phase<1||a.spent)return 0;
+  a.spent=true;
+  // A missed animation stays missed, even if the player returns during recovery.
+  return d<=reach&&dx*a.x+dz*a.z>=.65*d?scale:0;
+}
 function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
   const u=m.userData,p=m.position;
   const range=Math.hypot(p.x-eye.x,p.z-eye.z),visible=range<12&&clear(p,eye,.03);
@@ -50,14 +79,17 @@ function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
       speak('Intruder','Hey! You there!');u.quietUntil=clock+15;
     }
     u.tracking=true;u.seen={x:eye.x,z:eye.z};u.until=clock+6;
-    goal=eye;pace=range>5?3.45:2.48;stop=1.55;
-    // Close from different sides. Break off the approach briefly after a hit.
-    if(u.flinch>.35)return {visible,walking:false};
-    if(range<4.5&&range>1.3){
-      const side=Math.sin(clock*1.8+(u.rig?.length||0))>0?1:-1;
+    u.style??=({jax:0,sable:1,dante:2,kira:3})[u.rig]??0;
+    if(u.flinch>.35||u.attack)return {visible,walking:false};
+    const style=(u.style+(u.sequence||0))%4;
+    goal=eye;stop=1.1;
+    pace=[3.65,1.47,range>5?1.82:3.22,2.65][style];
+    if(range<2)pace=Math.min(pace,1.53);
+    if((style===1||style===3)&&range>2.1&&range<7){
+      const side=style===1?-1:1;
       const x=(p.x-eye.x)/range,z=(p.z-eye.z)/range;
-      const offset={x:eye.x+1.51*x+side*z,z:eye.z+1.51*z-side*x};
-      if(clear(p,offset,.3)){goal=offset;stop=.22;pace=1.89}
+      const offset={x:eye.x+.75*x+side*z,z:eye.z+.75*z-side*x};
+      if(clear(p,offset,.3)){goal=offset;stop=.16}
     }
   }else if(clock<u.until){
     goal=u.seen;pace=1.88;

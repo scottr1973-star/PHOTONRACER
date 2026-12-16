@@ -94,16 +94,28 @@ function rosterLayer(body,mix){
     const blend=1-Math.exp(-dt*15);
     guard+=(Number(!!u.tracking)-guard)*blend;
     brace+=(Math.min(1,shock*5)-brace)*blend;
-    bones[0].rotateX(shock);
-    bones[1].rotateX(-shock*.47);
+    const a=u.attack,t=a?.phase||0,kind=a?.move.kind;
+    const ease=x=>x*x*(3-2*x);
+    const wind=Math.sin(Math.PI*Math.min(1,t/.65));
+    const extend=t<.4?0:t<1?ease((t-.4)/.6):1-ease(Math.min(1,t-1));
+    const turn=(kind==='left'?-1:kind==='right'?1:0)*(.32*extend-.14*wind);
+    bones[0].rotateX(shock+.12*extend);
+    bones[0].rotateY(turn);
+    bones[1].rotateX(-shock*.47-.06*extend);
+    bones[1].rotateY(-turn*.7);
     for(let i=0;i<2;i++){
-      bones[2+i].rotateX(-guard*(.66+i*.14)-(1-guard)*brace*.36);
-      bones[4+i].rotateX(-guard*1.24-(1-guard)*brace*.76);
-    }
-    if(u.strain>0){
-      bones[0].rotateZ(.19*u.strain);
-      bones[4].rotateX(.91*u.strain);
-      u.strain=Math.max(0,u.strain-dt*3);
+      const side=i===0?1:-1;
+      const active=kind==='push'||kind===(i?'right':'left');
+      const reach=active?extend:0;
+      const tuck=active?wind:0;
+      // Match the angle at contact, then let the elbow bend on return.
+      const raise=guard*(.49+i*.09+.04*Math.sin((u.poseTime||0)*3+i))+(1-guard)*brace*.36;
+      const bend=guard*1.53+(1-guard)*brace*.76;
+      bones[2+i].rotateX(-raise+(raise-1.49)*reach+.17*tuck);
+      bones[2+i].rotateY(-side*(.13*guard+(kind==='push'?.09:.32)*reach));
+      bones[2+i].rotateZ(side*(.08*guard+.11*tuck));
+      bones[4+i].rotateX(-bend+(bend-.16)*reach-.16*tuck);
+      bones[4+i].rotateY(-side*.31*guard*(1-reach));
     }
   };
 }
@@ -178,7 +190,8 @@ function wingRoster(T,own,pending,asset){
       const dx=m.position.x-x,dz=m.position.z-z;x=m.position.x;z=m.position.z;
       const speed=walking?Math.hypot(dx,dz)/Math.max(.001,dt):0;
       const face=Math.atan2(eye.x-x,eye.z-z);
-      const target=speed>.05&&!u.sideStep&&!u.tracking?Math.atan2(dx,dz):face;
+      const target=u.attack?.yaw??(speed>.05&&!u.sideStep&&!u.tracking?Math.atan2(dx,dz):face);
+      u.poseTime=time;
       angle??=target;
       angle+=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))*(1-Math.exp(-dt*13));
       m.rotation.y=angle;

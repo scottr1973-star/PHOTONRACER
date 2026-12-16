@@ -887,13 +887,14 @@ const shift=(()=>{
         if(state.floor==='A'||enemy.userData.outdoor){e.x=enemy.position.x;e.z=enemy.position.z}
         enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
         if(chase.visible){
-          if(!e.next){e.next=clock+4.5+(incident&&e===incident.team[1]?1.3:0);sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Hold Fire for continuous pulse':'Intruder • Strike at close range or retreat')}
+          if(!e.next){e.next=clock+1.3+(incident&&e===incident.team[1]?1.3:0);sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Hold Fire for continuous pulse':'Intruder • Strike at close range or retreat')}
           enemy.material.color.lerp(new THREE.Color(0xffffff),Math.min(1,dt*5));
-          if(clock>=e.next){
-            enemy.userData.strain=1;e.next=clock+2.6;state.hp=Math.max(0,state.hp-Math.round((state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
+          const impact=advanceEncounter(enemy,pos(),clock,true,e);
+          if(impact){
+            state.hp=Math.max(0,state.hp-Math.round(impact*(state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
             if(!state.hp)dialog('Knocked out • 0 HP','The intruder caught you. Recover at the passenger lift with full health and keep your progress. '+(state.flags.emitter?'Use Pulse or move out of sight.':'Get a photon emitter from Security on 01.'),[['Recover',()=>{state.hp=100;state.charge=3;travel(state.floor,'P')}]],true);
-          }else if(clock>=until)note('Intruder  /  Move behind cover');
-        }else e.next=0;
+          }else if(clock>=until&&!enemy.userData.attack)note('Intruder  /  Keep your distance');
+        }else {e.next=0;enemy.userData.attack=null}
       }
       if(zone.lifts.P){
         const powered=liftPower();

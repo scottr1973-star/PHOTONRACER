@@ -10,8 +10,8 @@ for(const id of ['jax','sable','dante','kira','maya','marcus','victor']){
   const joints=['Head','Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm'].map(n=>body.getObjectByName(n));
   const neutral=joints.map(b=>b.quaternion.clone());
   for(let i=0;i<600;i++){
-    pose(1/60,{tracking:i<450,strain:i%90===0?1:0},i<450?.5:0);
-    joints.forEach((b,j)=>assert(b.quaternion.angleTo(neutral[j])<(i===599?.002:1.3),id+' '+b.name+' frame '+i));
+    pose(1/60,{tracking:i<450,poseTime:i/60,attack:i<420?{move:{kind:['left','right','push'][Math.floor(i/60)%3]},phase:(i%60)/30}:null},i<450?.5:0);
+    joints.forEach((b,j)=>assert(b.quaternion.angleTo(neutral[j])<(i===599?.002:j>=4?1.85:j>=2?1.72:1.3),id+' '+b.name+' frame '+i));
   }
   for(const clip of Object.values(clips)){
     mixer.stopAllAction();mixer.clipAction(clip).play();
