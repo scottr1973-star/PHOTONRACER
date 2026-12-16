@@ -37,15 +37,28 @@ function loungeKit({T,part,own,asset,surface,metal,black,tube}){
       box(x+s*.409,.761,z+.223,.813,.501,.222,.083,s<0?[61,130,204,211]:[212,130,349,211],.105);
     }
   }
-  const vessel=own(crop(new T.BoxGeometry(),[891,287,1210,382]));
+  const vessel=pad(1,1,1,.085,[891,287,1210,382]);
+  const mulch=[0x392218,0x714532,0xa97147,0x503323].map(c=>surface(c));
+  const chips=mulch.map((_,i)=>own(new T.DodecahedronGeometry(.5,0).scale(1,.37,.46).rotateY(i*.83)));
   const bark=own(crop(new T.CylinderGeometry(.38,.5,1,9),[967,225,977,268]));
   const crown=own(crop(new T.SphereGeometry(.5,14,9),[871,43,1047,186]));
   const sunLeaf=own(leaf.clone());sunLeaf.color.setHex(0xf4f7cb);
   const sprig=own(crop(new T.PlaneGeometry(),[849,16,1047,211]));
   function planter(x,z,w){
     const h=.31*w;
-    part(x,h/2,z,w,h,.34*w,hide,true,vessel);
-    part(x,h,z,w*.94,.014,w*.29,black);
+    part(x,h*.08,z,w*.91,h*.16,.28*w,black);
+    part(x,h*.54,z,w,h*.87,.34*w,hide,true,vessel);
+    part(x,h*.98,z,w*.95,.016,w*.30,mulch[0]);
+    for(const s of [-1,1]){
+      part(x,h,z+s*w*.155,w*.98,.04,w*.032,metal,false,vessel);
+      part(x+s*w*.473,h,z,.034*w,.04,w*.284,metal,false,vessel);
+    }
+    for(let i=0;i<w*w*100;i++){
+      const a=Math.sin(i*35.37+x)*42758,b=Math.sin(i*86.3+z)*21871;
+      const size=.024+.044*(a-Math.floor(a));
+      part(x+w*.87*((i*.618034)%1-.5),h*.98+.011,z+w*.239*(b-Math.floor(b)-.5),
+        size,size,size,mulch[i%4],false,chips[Math.floor(i/4)%4],.3*Math.sin(i));
+    }
     for(const s of [-1,1]){
       const cx=x+s*w*.236;
       part(cx,w*.463,z,w*.056,w*.35,w*.056,hide,false,bark);
@@ -84,7 +97,8 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
   const plaster=surface(0xefe3d6,paint);
   const oakMap=asset('images/01_materials/office-surfaces.png',.49,.49);
   oakMap.offset.set(.005,.505);
-  const oak=surface(0xb17f56,oakMap),bronze=surface(0x986e44,null,.55);
+  const oak=surface(0xb17f56,oakMap),bronze=cityFinish(T,asset,surface,'15',1,1);
+  bronze.metalness=.46;bronze.roughness=.62;
   const slats=asset('images/01_materials/office-surfaces.png',.489,.489);
   slats.offset.set(.505,.005);
   const rib=surface(0xbe916a,slats);
@@ -119,7 +133,10 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     }
     for(const z of [-9,3,9]){
       part(s*15.7,3.1,z,.35,6.2,1.62,rib);
-      part(s*15.49,3,z,.08,5.6,.066,gold);
+      part(s*15.5,3,z,.064,5.72,.31,dark);
+      for(const edge of [-1,1])part(s*15.46,3,z+edge*.098,.084,5.65,.085,bronze);
+      part(s*15.465,3,z,.018,5.53,.024,gold);
+      for(const y of [.17,6.02])part(s*15.67,y,z,.46,.24,1.69,bronze);
     }
     for(const z of [-7,6]){
       part(s*10.6,3.22,z,.9,6.44,.9,rib,true);
@@ -374,7 +391,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
         const t=elapsed()-(flank?4.8:.54+i*.82);
         enemy.visible=t>=0;enemy.userData.exiting=t<2.42;
         enemy.userData.pursuing=t>=0;
-        enemy.position.set(side*(1.34+Math.min(1.04,Math.max(0,t)*2.2)),Math.max(0,.44-t),-10+Math.max(0,t-.45)*2.5);
+        enemy.position.set(side*(1.34+Math.min(1.04,Math.max(0,t)*2.2)),Math.max(0,.44-t),-9.9+Math.max(0,t-.45)*2.5);
         if(flank)enemy.position.set(-15.4+Math.max(0,t)*2,0,-5);
         if(!enemy.userData.exiting){e.x=enemy.position.x;e.z=enemy.position.z}
       };
@@ -382,7 +399,37 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     }
     const truck=glow(0xffffff,asset('images/06_props/interiors/delivery-damage.png'));
     truck.alphaTest=.45;
-    body(0,1.94,-10.18,2.73,3.23,3.32,dark,true);
+    solids.push({minX:-1.365,maxX:1.365,minZ:-11.84,maxZ:-8.52});
+    body(0,.69,-10.18,2.73,.73,3.32,dark);
+    body(0,3.42,-10.18,2.73,.27,3.32,zinc);
+    body(0,1.96,-8.86,2.72,2.65,.68,dark);
+    body(0,1.96,-11.45,2.72,2.65,.78,dark);
+    const smoked=surface(0x284656,null,.26);
+    smoked.transparent=true;smoked.opacity=.76;smoked.roughness=.14;
+    for(const s of [-1,1]){
+      body(s*.69,1.24,-10.49,.75,.34,.81,black);
+      body(s*.69,1.85,-10.86,.75,1.39,.2,black);
+      body(s*1.39,.69,-10.16,.33,.09,1.68,zinc);
+      const hinge=new T.Group();vehicle.add(hinge);hinge.position.set(s*1.368,0,-11.06);
+      const skin=(x,y,z,w,h,d,m)=>hinge.add(body(s*x,y,z,w,h,d,m));
+      skin(0,1.58,.93,.103,1.29,1.84,zinc);
+      skin(.056,1.55,.93,.021,.69,1.58,dark);
+      skin(.071,1.55,.93,.018,.64,1.52,metal);
+      skin(.08,2.02,1.54,.08,.083,.34,black);
+      skin(.123,2.03,1.54,.04,.043,.25,zinc);
+      skin(0,2.73,.93,.044,1.04,1.74,smoked);
+      for(const y of [2.23,3.25])skin(0,y,.93,.12,.085,1.84,black);
+      for(const z of [.06,1.8])skin(0,2.73,z,.11,1.06,.096,dark);
+      skin(.21,2.35,1.72,.42,.064,.067,black);
+      skin(.4,2.56,1.72,.22,.47,.114,dark);
+      skin(.4,2.56,1.655,.18,.41,.016,metal);
+      const swing=()=>{
+        const t=elapsed()-(s<0?.54:1.36);
+        const f=Math.max(0,Math.min(1,(t+.12)*3,(2.1-t)*1.7));
+        hinge.rotation.y=s*1.22*f*f*(3-2*f);
+      };
+      swing();moving.push(swing);
+    }
     body(0,1.89,-8.47,3.79,3.79,1,truck,false,quad);
     const shutter=asset('images/06_props/interiors/facility-atlas.png',.17,.181);
     shutter.offset.set(.423,.339);
