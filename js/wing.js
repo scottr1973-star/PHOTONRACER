@@ -544,6 +544,7 @@ const wingKit=(()=>{
       for(const [i,{enemy:m}] of (decor.threats||[]).entries())mount(m,['jax','sable','dante'][i]);
       for(const m of people){
         const key=m.userData.route?.key||m.userData.key;
+        if(key==='welcome'||key==='host')mount(m,'kira');
         if(key==='watch'||key==='guard')mount(m,'marcus');
         if(key==='evacWest'||key==='scope')mount(m,'maya');
         if(key==='evacEast')mount(m,'victor');

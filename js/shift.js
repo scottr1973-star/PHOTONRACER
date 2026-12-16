@@ -161,6 +161,8 @@ const shift=(()=>{
     }
     if(!state.flags.breach&&state.calendar.seconds>=7.25*3600){
       state.flags.breach=true;state.flags.impactTime=state.calendar.seconds;storyTime.breach(state);sound('vehicle_collision_metal');sound('glass_panel_break');
+      shiftAudio.play('steel_beam_impact',.72,.48);
+      shiftAudio.play('metal_debris',.38,.76);
       if(state.floor==='A'){
         const p=pos();
         const safe=Math.abs(p.x)<2.3&&p.z< -7.5?[0,-5,Math.PI]:[p.x,p.z,city.yaw];
@@ -493,7 +495,9 @@ const shift=(()=>{
       const hurt=(state.crew?.[k]??100)<100;
       const choices=hurt&&state.med?[['Give first aid',()=>{state.med--;state.crew[k]=100;save();speak(site.crew.mesh.userData.col===1?'Crew member':'Mechanic','Thank you. I can walk again.')}]]:[];
       if(!hurt)choices.push(['Trade supplies',()=>supplyExchange.show(state,dialog,()=>{sync();save()})]);
-      dialog('Production crew',hurt?'That hurt. Can you help me?':'Need anything for your shift?',choices);return true;
+      const greeting=hurt?'That hurt. Can you help me?':'Need anything for your shift?';
+      speak(site.crew.mesh.userData.col===1?'Crew member':'Mechanic',greeting);
+      dialog('Production crew',greeting,choices);return true;
     }
     const say=line=>dialog(name,line);
     const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;zone?.controls.update();save();note(line)};
@@ -681,7 +685,12 @@ const shift=(()=>{
       if(!f.pass)say('See Mara at reception after the Q1 emergency.');
       else if(f.emitter)say('Keep moving. I’ll stay by the radio.');
       else offer('Intruders entered the service levels. Take a photon field emitter or keep out of sight.','Accept emitter',()=>{f.equipped=true;sync();mark('emitter','Aim with the crosshair. Click or tap Pulse. R restores charge.')});
-    }else if(k==='tech')say(cascade.snapshot().priority==='worker'?'Thanks for getting me down. Prepare a bypass at the workshop bench with the repair kit.':cascade.snapshot().priority==='relay'?'The line has power. My lift still needs a backup cell.':'Morning. Dispatch wants that field kit checked.');
+    }else if(k==='tech'){
+      talker=worker;
+      const priority=cascade.snapshot().priority;
+      const line=priority==='worker'?'Thanks for getting me down. I owe you one. Check the workshop for a repair kit.':priority==='relay'?'The line has power. My lift still needs a backup cell.':'Morning. Dispatch wants that field kit checked.';
+      speak('Luis',line);say(line);
+    }
     else if(k==='bench'&&f.bypass&&!f.shipBoost){
       if(state.parts<3)say('Ship boost upgrade requires three parts.');
       else offer('Fit a 2.1× boost module to your ship for three parts?','Install',()=>{state.parts-=3;mark('shipBoost','Boost module fitted.')});
@@ -837,6 +846,8 @@ const shift=(()=>{
         el('fieldEmitter').animate?.([{transform:'translateY(0)'},{transform:'translateY(-4%)'},{transform:'translateY(0)'}],170);
         state.charge--;state.cool=clock+.23;sync();cascade.cue(1040);
         const aim=new THREE.Vector3();camera.getWorldDirection(aim);
+        shiftImpacts.pulse({origin:camera.position,direction:aim},state.emitterStyle);
+        shiftAudio.play('steel_beam_impact',.28,1.68);
         const ray=new THREE.Ray(camera.position,aim);
         const {enemy,e:enc}=targetEnemy(m=>clear(pos(),m.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(m.position.clone().setY(y))<.49));
         if(enemy){
@@ -868,6 +879,8 @@ const shift=(()=>{
     if(!zone){
       if(!state.flags.breach&&['return','done'].includes(cascade.snapshot().phase)){
         state.flags.breach=true;state.flags.impactTime=state.calendar.seconds;storyTime.breach(state);save();cascade.cue(214);sound('vehicle_collision_metal');sound('glass_panel_break');
+      shiftAudio.play('steel_beam_impact',.72,.48);
+      shiftAudio.play('metal_debris',.38,.76);
         speak('Security','A truck hit the public entrance. We have injured staff. Get to the Q2 lobby.');
       }
       worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);

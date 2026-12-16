@@ -2,12 +2,30 @@
 const shiftImpacts=(()=>{
   let root,quad,chip,group,particles=[],trail=[],materials=[],elapsed=0;
   const T=THREE;
+  let light,flashTime=0;
+  function pulse(ray,style){
+    if(!light)return;
+    light.position.copy(ray.origin).addScaledVector(ray.direction,.65);
+    light.position.y-=.18;
+    light.color.setHex(style==='violet'?0xc48aff:style==='amber'?0xffb046:0x70ebff);
+    light.intensity=24;flashTime=.12;
+  }
   function pattern(kind){
     const c=document.createElement('canvas');c.width=c.height=256;
     const g=c.getContext('2d');g.translate(128,128);
     let seed=65;
     const rand=()=>((seed=seed*16807%2147483647)/2147483647);
     const glass=kind!==0;
+    if(!glass){
+      const soot=g.createRadialGradient(0,0,21,0,0,110);
+      soot.addColorStop(0,'#171310dc');soot.addColorStop(.54,'#3b342b63');soot.addColorStop(1,'#332b2200');
+      g.fillStyle=soot;g.fillRect(-128,-128,256,256);
+      for(let i=0;i<260;i++){
+        const r=34+rand()**2*75,w=1+rand()**3*8;
+        g.rotate(2.4);g.fillStyle=rand()>.5?'#30272196':'#deceb38d';
+        g.fillRect(r,0,w,w*.58);
+      }
+    }
     g.shadowColor='#081224';g.shadowBlur=2;
     for(let i=0;i<(glass?23:11);i++){
       g.rotate(.77+rand());g.beginPath();g.moveTo(0,0);
@@ -28,6 +46,19 @@ const shiftImpacts=(()=>{
     }
     g.closePath();g.fillStyle=glass?'#071525dc':'#2e201b';g.fill();
     g.strokeStyle=glass?'#b3efffee':'#aa9b82';g.lineWidth=glass?3:7;g.stroke();
+    if(!glass){
+      // Recessed core, sunlit lower lip and granular fractured aggregate.
+      const rim=g.createLinearGradient(0,-56,0,50);
+      rim.addColorStop(0,'#201d1c');rim.addColorStop(.55,'#6a6057');rim.addColorStop(1,'#ecdfc8');
+      g.fillStyle=rim;g.fill();g.save();g.clip();
+      for(let i=0;i<320;i++){
+        g.fillStyle=rand()>.5?'#211d1899':'#fffbde66';
+        g.fillRect(rand()*110-55,rand()*110-55,rand()*5,rand()*6);
+      }
+      const cavity=g.createRadialGradient(-2,-7,13,0,0,39);
+      cavity.addColorStop(0,'#07080a');cavity.addColorStop(.6,'#100e0eee');cavity.addColorStop(1,'#17110c00');
+      g.fillStyle=cavity;g.fillRect(-60,-60,120,120);g.restore();
+    }
     const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
     return new T.MeshBasicMaterial({map,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,side:T.DoubleSide});
   }
@@ -37,7 +68,7 @@ const shiftImpacts=(()=>{
     const n=new T.Vector3(nx,ny,nz);
     mark.position.set(x,y,z).addScaledVector(n,.009);
     mark.quaternion.setFromUnitVectors(new T.Vector3(0,0,1),n);
-    mark.rotateZ((x+z+y)*5);mark.scale.setScalar([.59,1.13,1.7][kind]);
+    mark.rotateZ((x+z+y)*5);mark.scale.setScalar([.28,1.13,1.7][kind]);
     group.add(mark);trail.push(mark);
     if(trail.length>32)group.remove(trail.shift());
   }
@@ -46,6 +77,7 @@ const shiftImpacts=(()=>{
       quad=new T.PlaneGeometry();chip=new T.OctahedronGeometry(.055);
       materials=[0,1,2].map(pattern);
       group=new T.Group();group.name='Local surface damage';
+      light=new T.PointLight(0x70ebff,0,5);group.add(light);
       const bright=new T.MeshBasicMaterial({color:0xc2edff}),dust=new T.MeshBasicMaterial({color:0x98785d});
       for(let i=0;i<18;i++){
         const m=new T.Mesh(chip,bright);m.visible=false;group.add(m);
@@ -54,6 +86,7 @@ const shiftImpacts=(()=>{
     }
     for(const mark of trail)group.remove(mark);
     for(const {m} of particles)m.visible=false;
+    flashTime=light.intensity=0;
     trail=[];root=scene;root.add(group);elapsed=1;
     records.forEach(stamp);
   }
@@ -89,6 +122,7 @@ const shiftImpacts=(()=>{
     return glass?'Glass fractured':'Surface chipped';
   }
   function tick(dt){
+    if(flashTime>0){flashTime=Math.max(0,flashTime-dt);light.intensity=24*(flashTime/.12)**2}
     if(elapsed>.8)return;
     elapsed+=dt;
     for(const {m,v} of particles){
@@ -105,5 +139,5 @@ const shiftImpacts=(()=>{
       m.scale.set(.34,.52,.25);v.set(Math.random()*2-1,Math.random(),Math.random()*2-1);
     }
   }
-  return {mount,hit,tick,wound};
+  return {mount,hit,tick,wound,pulse};
 })();

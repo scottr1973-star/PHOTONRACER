@@ -449,7 +449,37 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       part(Math.sin(t)*d,.016+i%5*.004,-8.54+Math.abs(Math.cos(t))*d,w,w*.66,1,i%7?fragments:metal,false,shards,-pi/2);
     }
     const alert=new T.PointLight(0xff491e,35,9);alert.position.set(1.98,2.7,-7.45);scene.add(alert);
-    let t=0;moving.push(dt=>{t+=dt;alert.intensity=34+22*Math.sin(t*3)});
+    // A single pressure flash at impact, then a smaller fire behind the damaged cab.
+    const flames=asset('images/11_effects/explosions/v04_small_flame.png');
+    const smoke=asset('images/11_effects/explosions/v04_smoke_plume.png');
+    const plumes=Array.from({length:9},(_,i)=>{
+      const haze=i>=5;
+      const mat=own(new T.SpriteMaterial({map:haze?smoke:flames,transparent:true,depthWrite:false,
+        blending:T.AdditiveBlending,toneMapped:false,color:haze?0xadb0bb:0xffc687}));
+      const sprite=new T.Sprite(mat);
+      sprite.raycast=()=>{};vehicle.add(sprite);
+      return sprite;
+    });
+    let t=0;
+    moving.push(dt=>{
+      t+=dt;
+      const age=elapsed()-.28;
+      const burst=age<0?0:Math.exp(-age*3.6);
+      const flutter=.82+.12*Math.sin(t*13)+.07*Math.cos(t*23);
+      alert.intensity=age<0?0:28*flutter+410*burst;
+      plumes.forEach((p,i)=>{
+        const haze=i>=5;
+        const phase=(t*(haze?.32:1.27)+i*.43)%1;
+        const grow=haze?1+phase*1.8:1.25*flutter+.52*Math.sin(i+t*6);
+        const w=grow+burst*4.4;
+        p.visible=age>0;
+        p.position.set(1.21+.35*Math.sin(i*4+phase)+phase*.19-burst*i*.44,
+          haze?1.85+phase*2.3:1.54+phase*.39+burst*.6,-8.27+.14*Math.cos(i*4));
+        p.scale.set(w,w*(haze?1:1.65),1);
+        p.material.rotation=.12*Math.sin(t*3+i);
+        p.material.opacity=Math.sin(phase*Math.PI)*(haze?.34:.74);
+      });
+    });
     site('entry','Inspect damaged truck',0,-8.32);
     const injured=clinicActor(T,scene,asset,own,flags,moving);
     people.push(injured);

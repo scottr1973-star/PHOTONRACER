@@ -17,6 +17,11 @@ const kit=vm.runInNewContext(source+'\nwingKit',world);
     const flags={breach:id==='breach'};
     const zone=kit.build(id==='breach'?'A':id,{side:1},flags);
     await zone.ready;
+    if(id==='breach'){
+      for(let z=-60;z<=-16.5;z+=.25){
+        assert(!zone.solids.some(s=>s.minX<1.65&&s.maxX>-1.65&&s.minZ<=z&&s.maxZ>=z),'Truck approach obstructed at '+z);
+      }
+    }
     if(['A','breach','G','L','B'].includes(id)){
       const landing=zone.sites.find(site=>site.key==='stairs');
       assert(landing);
