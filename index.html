@@ -3007,19 +3007,24 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   const safety=new THREE.MeshStandardMaterial({color:0xd99c20,roughness:0.72,metalness:0.12});
   const neon=FACTORY_SECTORS.map(s=>new THREE.MeshBasicMaterial({color:s.color,toneMapped:false}));
 
-  const batches=new Map();
+  const batches=new Map(),lineBatches=new Map(),cellsInMotion=[];
+  let cellMotion=null;
   const boxGeo=new THREE.BoxGeometry(1,1,1);
   const tileGeo=new THREE.PlaneGeometry(12,12);
   tileGeo.rotateX(-Math.PI/2);
   const temp=new THREE.Object3D();
 
   function batch(geo,mat,x,y,z,w=1,h=1,d=1,angle=0){
-    let byMat=batches.get(geo);
-    if(!byMat){byMat=new Map();batches.set(geo,byMat);}
+    const target=cellMotion?lineBatches:batches;
+    let byMat=target.get(geo);
+    if(!byMat){byMat=new Map();target.set(geo,byMat);}
     let matrices=byMat.get(mat);
     if(!matrices){matrices=[];byMat.set(mat,matrices);}
     temp.position.set(x,y,z);temp.rotation.set(0,angle,0);temp.scale.set(w,h,d);
-    temp.updateMatrix();matrices.push(temp.matrix.clone());
+    temp.updateMatrix();
+    const base=temp.matrix.clone();
+    if(cellMotion)base.motion=cellMotion;
+    matrices.push(base);
   }
 
   function obstacle(id,x,z,w,d){
@@ -4493,14 +4498,18 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   function s5Span(geo,mat,a,b,w,d){
     const delta=new THREE.Vector3().subVectors(b,a),length=delta.length();
     if(length<.0001)return;
-    let byMat=batches.get(geo);
-    if(!byMat){byMat=new Map();batches.set(geo,byMat);}
+    const target=cellMotion?lineBatches:batches;
+    let byMat=target.get(geo);
+    if(!byMat){byMat=new Map();target.set(geo,byMat);}
     let matrices=byMat.get(mat);
     if(!matrices){matrices=[];byMat.set(mat,matrices);}
     temp.position.copy(a).addScaledVector(delta,.5);
     temp.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.divideScalar(length));
     temp.scale.set(w,length,d);
-    temp.updateMatrix();matrices.push(temp.matrix.clone());
+    temp.updateMatrix();
+    const base=temp.matrix.clone();
+    if(cellMotion)base.motion=cellMotion;
+    matrices.push(base);
   }
   function s5Product(x,y,z,size=1){
     batch(pipeX,arsFrame,x,y,z,1.80*size,.74*size,.74*size);
@@ -4516,16 +4525,21 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
     industrialPart(x,y+.48*size,z,.44*size,.12*size,.36*size,s5Black,.025);
     industrialPart(x,y+.55*size,z,.28*size,.025*size,.19*size,s5Cyan,.008);
   }
-  function s5Robot(x,z,targetX){
+  function s5Robot(x,z,targetX,product,travel){
     batch(cylinder,arsFrame,x,1.39,z,.86,.28,.86);
     batch(cylinder,arsEdge,x,1.565,z,.68,.07,.68);
     batch(cylinder,arsYellow,x,1.76,z,.59,.32,.59);
     const a=new THREE.Vector3(x,1.95,z);
     const b=new THREE.Vector3(x+(targetX-x)*.40,3.05,z);
-    const c=new THREE.Vector3(targetX,2.70,z);
+    const c=new THREE.Vector3(targetX,2.87,z);
+    const lower=[],upper=[],tool=[];
+    cellsInMotion.push({a,b,c,lower,upper,tool,product,travel});
+    cellMotion=lower;
     s5Span(s5LinkGeo,arsYellow,a,b,.29,.29);
+    cellMotion=upper;
     s5Span(s5LinkGeo,arsYellow,b,c,.24,.25);
     for(const p of [a,b,c]){
+      cellMotion=p===a?null:p===b?lower:tool;
       batch(pipeZ,arsDark,p.x,p.y,p.z,.46,.46,.36);
       for(const side of [-1,1]){
         batch(pipeZ,arsWorn,p.x,p.y,p.z+side*.195,.35,.35,.055);
@@ -4533,12 +4547,16 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       }
     }
     const hoseA=new THREE.Vector3(a.x-.10,a.y,a.z+.23);
-    const hoseB=new THREE.Vector3(b.x-.10,b.y-.12,b.z+.23);
+    const hoseB=new THREE.Vector3(b.x,b.y,b.z+.23);
     const hoseC=new THREE.Vector3(c.x,c.y+.10,c.z+.23);
+    cellMotion=lower;
     s5Span(cylinder,s5Black,hoseA,hoseB,.065,.065);
+    cellMotion=upper;
     s5Span(cylinder,s5Black,hoseB,hoseC,.065,.065);
-    batch(cylinder,arsWorn,c.x,2.47,c.z,.18,.27,.18);
-    for(const side of [-1,1])industrialPart(c.x+side*.105,2.31,c.z,.08,.16,.17,arsFrame,.015);
+    cellMotion=tool;
+    batch(cylinder,arsWorn,c.x,c.y-.23,c.z,.18,.27,.18);
+    for(const side of [-1,1])industrialPart(c.x+side*.105,c.y-.39,c.z,.08,.16,.17,arsFrame,.015);
+    cellMotion=null;
   }
   function s5Console(x,z,label){
     industrialPart(x,.62,z,.52,.33,.56,arsFrame,.04);
@@ -4576,11 +4594,14 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
       }
       industrialPart(x,1.13,z,tw,.18,td,arsWorn,.035);
       industrialPart(x,1.235,z,tw*.93,.045,td*.92,s5Black,.01);
-      for(let j=0;j<=3;j++){
-        batch(pipeZ,arsSteel,x+j*tw*.113,1.30,z,.09,.09,td*.85);
+      for(let j=-1;j<=8;j++){
+        batch(pipeZ,arsSteel,x+j*tw*.055,1.30,z,.09,.09,td*.85);
       }
+      const product=[];
+      if(kind==='robot')cellMotion=product;
       s5Product(x+w*.11,1.345+.49*Math.min(1,w*.19),z-d*.12,Math.min(1,w*.19));
-      if(kind==='robot')s5Robot(x-w*.27,z-d*.12,x+w*.11-.45);
+      cellMotion=null;
+      if(kind==='robot')s5Robot(x-w*.27,z-d*.12,x+w*.11,product,w*.29-1.15);
       for(const side of [-1,1]){
         industrialPart(x+side*w*.435,1.14,z,.10,1.26,.10,arsYellow,.015);
         industrialPart(x+side*w*.435,1.77,z,.11,.12,d*.87,arsYellow,.018);
@@ -5695,6 +5716,7 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
   }
 
   buildFactoryActors(environment,steel);
+  assemblyCycle(THREE,environment,cellsInMotion,lineBatches);
   factoryView.finish(obstacles,factoryActors,player,ai);
   return obstacles;
 }

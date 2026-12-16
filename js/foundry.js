@@ -1,5 +1,57 @@
 // Moonskai / factory rendering. Geometry stays in the factory layer.
 // A low resolution, unlit proxy scene supplies the floor with moving reflections.
+// A roller indexes the module under the vertical press, holds, then backs out.
+function assemblyCycle(T,root,cells,batches){
+  const moving=new T.Group(), transform=new T.Matrix4(), tmp=new T.Matrix4();
+  root.add(moving);
+  for(const [geo,materials] of batches)for(const [mat,list] of materials){
+    const mesh=new T.InstancedMesh(geo,mat,list.length);
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    list.forEach((base,i)=>{
+      mesh.setMatrixAt(i,base);
+      base.motion.push({mesh,i,base});
+      delete base.motion;
+    });
+    mesh.computeBoundingSphere();mesh.boundingSphere.radius+=2;
+    moving.add(mesh);
+  }
+  function pose(parts,angle,p,q){
+    const co=Math.cos(angle),si=Math.sin(angle);
+    transform.makeRotationZ(angle).setPosition(q.x-p.x*co+p.y*si,q.y-p.x*si-p.y*co,0);
+    for(const {mesh,i,base} of parts){
+      mesh.setMatrixAt(i,tmp.multiplyMatrices(transform,base));
+      mesh.instanceMatrix.needsUpdate=true;
+    }
+  }
+  const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
+  for(const [i,{a,b,c,lower,upper,tool,product,travel}] of cells.entries()){
+    const l=a.distanceTo(b),r=b.distanceTo(c),joint=b.clone(),tip=c.clone(),cart=c.clone();
+    const start=Math.atan2(b.y-a.y,b.x-a.x),end=Math.atan2(c.y-b.y,c.x-b.x);
+    cells[i].step=time=>{
+      const t=(time+i*1.37)%6;
+      const feed=1-smooth(t/1.45)+smooth((t-4.45)/1.55);
+      const down=smooth((t-1.55)/1.03)-smooth((t-3.25)/1.02);
+      cart.x=c.x+feed*travel;
+      tip.x=c.x-.52*(1-down);
+      tip.y=c.y+.42*(1-down);
+      const dx=tip.x-a.x,dy=tip.y-a.y,d=Math.hypot(dx,dy);
+      const angle=Math.atan2(dy,dx)+Math.acos(Math.max(-1,Math.min(1,(d*d+l*l-r*r)/(2*d*l))));
+      joint.set(a.x+l*Math.cos(angle),a.y+l*Math.sin(angle),a.z);
+      pose(lower,angle-start,a,a);
+      pose(upper,Math.atan2(tip.y-joint.y,tip.x-joint.x)-end,b,joint);
+      pose(tool,0,c,tip);
+      pose(product,0,c,cart);
+    };
+  }
+  root.userData.cycleFactory=(eye,time,power)=>{
+    let active=false;
+    for(const cell of cells)if(eye.distanceToSquared(cell.a)<65*65){
+      active=true;
+      if(power||!moving.visible)cell.step(time);
+    }
+    moving.visible=active;
+  };
+}
 function createFoundry(T,root,renderer,scene){
   const V=T.Vector3, matrix=new T.Matrix4(), eye=new V(), forward=new V();
   const proxies=new T.Scene(), glass=new T.Group(), batches=[], halos=[], tracks=[];
@@ -778,7 +830,8 @@ function createFoundry(T,root,renderer,scene){
       for(let j=0;j<(g.index?.count??position.count);j++){
         const i=g.index?g.index.getX(j):j;
         n.fromBufferAttribute(position,i).applyMatrix4(tr);pos.push(n.x,n.y,n.z);
-        n.fromBufferAttribute(normal,i).transformDirection(tr);norm.push(n.x,n.y,n.z);rgb.push(c.r,c.g,c.b);
+        n.fromBufferAttribute(normal,i).transformDirection(tr);norm.push(n.x,n.y,n.z);const shade=.83+.17*n.y+.08*Math.min(1,pos[pos.length-2]);
+        rgb.push(c.r*shade,c.g*shade,c.b*shade);
       }
     }
     function box(col,x,y,z,w,h,d,b=.012,...angles){add(chamfer(w,h,d,b),col,x,y,z,...angles)}
@@ -804,6 +857,11 @@ function createFoundry(T,root,renderer,scene){
     deck.box(edge,0,.986,-.04,1.13,.055,1.34);
     deck.add(new T.CylinderGeometry(.27,.34,.15,24),black,0,1.063,-.12);
     deck.add(new T.CylinderGeometry(.275,.275,.04,24),trim,0,1.105,-.12);
+    for(const s of [-1,1]){
+      deck.box(black,s*.412,1.017,.26,.23,.024,.54);
+      for(let j=0;j<8;j++)deck.box(edge,s*.412,1.035,.04+j*.062,.21,.022,.031,.005,-.28);
+      deck.box(trim,s*.423,1.019,-.39,.053,.014,.34,.005);
+    }
     deck.box(black,.4,1.19,-.56,.034,.49,.034);
     const tire=new T.TorusGeometry(.213,.099,8,24),hub=new T.CylinderGeometry(.163,.163,.24,18);
     const bolt=new T.CylinderGeometry(.016,.016,.02,6);
@@ -888,6 +946,7 @@ function createFoundry(T,root,renderer,scene){
     faceObserver(guard,eye,-Math.PI/2);
     guardEcho.visible=guard.visible;guardEcho.rotation.copy(guard.rotation);
     grid.value=renderer.toneMappingExposure<.8 ? .23 : 1;
+    root.userData.cycleFactory?.(eye,t,grid.value>.5);
     if(eye.distanceToSquared(prev)>3.24||forward.dot(dir)<.995||camera.projectionMatrix.elements[0]!==zoom)compact(camera);
     let i=proxyCount;
     for(const {pos,w,h,d,color,s} of tracks){
