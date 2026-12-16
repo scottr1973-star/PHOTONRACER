@@ -264,7 +264,11 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
       else part(u,h*.88,v,w+.02,.08,d+.02,soft?white:dark);
     }
   }
-  let service;
+  let service,stockScreen,stockPanel;
+  if(id==='R01'){
+    stockScreen=glow(0xffffff,asset('images/06_props/interiors/finish-kit.png'));
+    stockPanel=finishGeometry(own(new T.PlaneGeometry().rotateY(Math.PI)),5,744,622,1138);
+  }
   function serviceHall(){
     const kit=asset('images/06_props/interiors/finish-kit.png');
     const cabinetry=surface(0xffffff,kit,.23),display=glow(0xffffff,kit);
@@ -423,6 +427,21 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
       if(warehouse&&!rural){
         // Leave both the longitudinal picking aisle and the cross aisle open.
         const [left,back,right,front]=room.bounds,mid=(front+back)/2;
+        // Keep the cross aisle clear. Stock the inside picking faces according
+        // to the receiving department, with a marked service stock point.
+        const kitKey='stock-'+room.id,stockX=left+6,stockZ=mid+5;
+        const stock=site(kitKey,'Inspect service stock',stockX,stockZ-.95);
+        stock.goods=['cells','parts','water','med'][Number(room.id.slice(-1))-1];
+        part(stockX,.49,stockZ,3.28,.94,1.16,dark,true);
+        part(stockX,.99,stockZ,3.41,.064,1.22,metal);
+        part(stockX,.81,stockZ-.59,3.19,.11,.04,hazard);
+        for(const side of [-1,1]){
+          const mx=stockX+side*.95;
+          part(mx,1.38,stockZ+.15,1.32,.75,.084,dark);
+          part(mx,1.38,stockZ+.096,1.29,.724,1,stockScreen,false,stockPanel);
+          keyboard(mx,1.023,stockZ-.29,Math.PI);
+        }
+        label('Moonskai Labs   /   '+stock.goods,stockX,.53,stockZ-.62,3.1,Math.PI);
         for(const s of [-1,1]){
           ground((left+right)/2,mid+s*3.42,right-left-.8,.112,hazard,.05);
           for(let u=left+6;u<right-4;u+=12){
@@ -433,8 +452,14 @@ function buildPort({keyboard,controls,id,panel,T,scene,part,asset,own,surface,gl
               edge(u,v,8.19,1.56);
               part(u,2.85,v,8.12,5.59,1.42,dark);
               for(const side of [-1,1]){
-                for(const dx of [-2.69,0,2.69])for(const level of [0,1])
-                  panel('palletRack',u+dx,.052+level*2.84,v+side*.755,2.69,side>0?0:Math.PI);
+                for(const dx of [-2.69,0,2.69])for(const level of [0,1]){
+                  const angle=side>0?0:Math.PI;
+                  if(!level&&depth===9&&dx===0&&s!==side){
+                    if(index===1){
+                      for(const k of [-.67,.67])panel('server',u+k,.12,v+side*.755,1.33,angle);
+                    }else panel('robot',u,.12,v+side*.755,2.41,angle);
+                  }else panel('palletRack',u+dx,.052+level*2.84,v+side*.755,2.69,angle);
+                }
                 for(const level of [.15,2.88,5.7])part(u,level,v+side*.79,8.15,.096,.084,hazard);
                 for(const dx of [-4.04,-1.345,1.345,4.04])part(u+dx,2.91,v+side*.78,.088,5.75,.088,metal);
                 for(const angle of [-.46,.46])for(const level of [1.48,4.26])

@@ -7607,6 +7607,7 @@ for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addE
 window.addEventListener('keydown',e=>{
   if(!cityReady()||e.ctrlKey||e.altKey||e.metaKey||e.repeat)return;
   if(e.code==='KeyF'){e.preventDefault();cityAccessShip();}
+  if(e.code==='KeyE'&&activeMode.story&&!city.walking&&shift.gateDrive()){e.preventDefault();return}
   if(e.code==='KeyE' && activeMode.story && city.walking){e.preventDefault();if(!shift.use())cascade.use();}
   if(e.code==='KeyM'){e.preventDefault();cityToggleMap();}
   if(e.code==='KeyG'){e.preventDefault();cityToggleTrail();}

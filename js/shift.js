@@ -13,6 +13,13 @@ const shift=(()=>{
   const current=()=>activeMode?.story&&cityReady()&&city.walking&&!city.mapOpen;
   let state,zone,ui,modal,prompt,status,tools,worker,busy=false,generation=0,clock=0,feedback='',until=0;
   const hash=(seed,key)=>Array.from(key).reduce((h,c)=>Math.imul(h^c.charCodeAt(0),16777619)>>>0,seed);
+  function gateDrive(){
+    if(!activeMode.story||!cityReady()||city.walking||zone||busy||!state||Math.hypot(player.pos.x-60,player.pos.z+118)>9)return false;
+    if(!['return','done'].includes(cascade.snapshot().phase)){cityTell('Reset the Q1 rover first.');return true}
+    if(player.speed>.3){cityTell('Stop at Gate 01 to enter the industrial park.');return true}
+    citySetWalking(true);city.walkPos.set(60,0,-115);
+    travel('R01','personal');return true;
+  }
   function campaign(seed){
     const pick=(id,list)=>list[hash(seed,id)%list.length];
     return {seed,hp:100,med:0,cells:6,charge:3,flags:{},floor:'factory',
@@ -363,7 +370,9 @@ const shift=(()=>{
       else enter(core==='P'?13:-13,0,core==='P'?-Math.PI/2:Math.PI/2);
       if(zone?.fleet){if(core==='personal')zone.fleet.board('cyan');else zone.fleet.resume();sync()}
       if(!car&&(core==='P'||core==='F'))sound('freight_elevator_door');
-      if(!zone&&restore?.ship?.aboard)citySetWalking(false);
+      if(!zone&&core==='driveIn'){
+        player.pos.set(60,ARENA.y,-114);player.dir.set(0,0,1);citySetWalking(false);
+      }else if(!zone&&restore?.ship?.aboard)citySetWalking(false);
       close();save();cascade.cue(820);note(name);if(id==='W'||id==='R01'||id==='R02')sound('harbor_water_swell');if(id==='B')sound('boiler_room');
       return true;
     }catch(error){
@@ -492,6 +501,12 @@ const shift=(()=>{
       else say('The employee needs a first aid kit.');
       return true;
     }
+    if(k==='park'&&zone.fleet.active.key==='cyan'&&Math.hypot(pos().x-120,pos().z-477)<10&&Math.abs(zone.fleet.speed)<.5){
+      dialog('Gate 01','Return to the factory in the cyan racer?',[
+        ['Return to plant',()=>{zone.fleet.leave();delete f.yard.active;travel('factory','driveIn')}],
+        ['Park here',()=>{note(zone.fleet.leave());sync();save()}]]);
+      return true;
+    }
     if(k==='park'||k.startsWith('board-')){
       if(k==='park')note(zone.fleet.leave());else {zone.fleet.board(k.slice(6));note(zone.fleet.active.title+' • Brake before exiting')}
       resetDriveInput();mgeResetGait();sync();updateCityCamera();save();return true;
@@ -522,6 +537,13 @@ const shift=(()=>{
       if(site.name!=='Collect field emitter')return true;
       f.truckClaimed=f.emitter=f.equipped=true;state.charge=3;state.cells+=6;sync();save();
       note('Field emitter equipped • Hold Fire');return true;
+    }
+    if(site.goods){
+      const day=f.day||1,claims=f.stockDays??={};
+      if(claims[k]===day){say('Stock collected for this shift.');return true}
+      const count=site.goods==='cells'?4:site.goods==='med'?1:2;
+      claims[k]=day;state[site.goods]+=count;sync();save();sound('discovery_confirmed');
+      note('Collected '+count+' '+site.goods);return true;
     }
     if(site.freight){
       const {hold,kind}=site.freight;
@@ -919,5 +941,5 @@ const shift=(()=>{
     }
     cityText(status,clock<until?feedback:message);
   }
-  return {advanceTime,command,read:()=>state,goal:()=>objective(),contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get loading(){return busy},get blocked(){return busy||!!modal&&!modal.hidden}};
+  return {gateDrive,advanceTime,command,read:()=>state,goal:()=>objective(),contact,walkCrew,followCamera,install,reset,quiet,converse,clear,tick,use,travel,campaign,speak,save,get zone(){return zone},get loading(){return busy},get blocked(){return busy||!!modal&&!modal.hidden}};
 })();

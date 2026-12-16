@@ -89,7 +89,7 @@ function mountDeck(){
     const s=data();
     if(city.walking&&s&&(k==='map'||k==='supplies'))return shift.command(k==='map'?'deviceMap':'deviceSupplies');
     if(k==='map')return cityToggleMap();
-    if(k==='exit')return cityAccessShip();
+    if(k==='exit')return s&&shift.gateDrive()||cityAccessShip();
     if(city.walking){
       if(k==='crouch'){api.crouch=!api.crouch;get('[data-key=crouch]').classList.toggle('down',api.crouch);return}
       if(!s){if(k==='interact')cityAccessShip();return}
@@ -146,6 +146,7 @@ function mountDeck(){
       get('[data-key=attack]').title=f.equipped?'Fire emitter':'Unarmed strike';
       return;
     }
+    cityText(get('[data-key=exit] span'),s&&Math.hypot(player.pos.x-60,player.pos.z+118)<9?'Gate 01':'Exit Ship');
     const speed=api.speed.toFixed(1)+' u/s',power=player.boost.toFixed(2)+'× / '+limit()+'×';
     cityText(get('#velocity b'),speed);
     cityText(get('#boostGauge b'),player.boost.toFixed(2)+'×');
