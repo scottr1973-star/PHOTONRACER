@@ -23,4 +23,9 @@ for(const id of ['jax','sable','dante','kira','maya','marcus','victor']){
     }
   }
 }
+const player=pack('scott');
+const playerClips=rosterClips(T,player,['idle','walk_backward','walk_ik_locked','run_candidate','crouch']);
+assert.equal(Object.keys(playerClips).length,5);
+const avatar=rosterBody(T,player,null,x=>x);
+assert.equal(avatar.skeleton.bones.length,41);
 console.log('Seven VT_R02 rigs, bind matrices, morphs and 336 animated bounds verified');

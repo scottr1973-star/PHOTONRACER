@@ -17,10 +17,10 @@ function rosterData(bytes){
     return new Blob([new Uint8Array(bytes,start+(v.byteOffset||0),v.byteLength)],{type:img.mimeType});
   }};
 }
-function rosterClips(T,{doc,data}){
+function rosterClips(T,{doc,data},names=['idle','walk_ik_locked','run_candidate','natural_fall']){
   const result={};
   for(const a of doc.animations){
-    if(!['idle','walk_ik_locked','run_candidate','natural_fall'].includes(a.name))continue;
+    if(!names.includes(a.name))continue;
     const tracks=a.channels.map(({target,sampler})=>{
       const s=a.samplers[sampler],rotation=target.path==='rotation';
       const Track=rotation?T.QuaternionKeyframeTrack:T.VectorKeyframeTrack;
@@ -107,6 +107,48 @@ function rosterLayer(body,mix){
     }
   };
 }
+// Sample the same player pose for the chase camera and every mirror.
+async function loadShiftPlayer(T){
+  const response=await fetch('images/players/rig/scott.glb');
+  if(!response.ok)throw Error('Player model unavailable');
+  const pack=rosterData(await response.arrayBuffer());
+  const url=URL.createObjectURL(pack.image());
+  let map;
+  try{map=await new T.TextureLoader().loadAsync(url)}finally{URL.revokeObjectURL(url)}
+  map.flipY=false;map.colorSpace=T.SRGBColorSpace;
+  const clips=rosterClips(T,pack,['idle','walk_backward','walk_ik_locked','run_candidate','crouch']);
+  return function createAvatar(){
+    const body=rosterBody(T,pack,map,v=>v);
+    const mixer=new T.AnimationMixer(body);
+    const actions=Object.entries(clips).map(([key,clip])=>[key,mixer.clipAction(clip).play(),clip.duration]);
+    const joints=['Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm'].map(n=>body.getObjectByName(n));
+    const base=joints.map(b=>b.quaternion.clone());
+    body.userData.avatar=true;
+    body.visible=false;
+    body.userData.pose=(gait,yaw,crouch)=>{
+      joints.forEach((b,i)=>b.quaternion.copy(base[i]));
+      const reverse=gait.vx*Math.sin(yaw)+gait.vz*Math.cos(yaw)<-.15;
+      const run=reverse?0:gait.run;
+      const move=gait.weight;
+      const weights={idle:1-move,walk_backward:reverse?move:0,walk_ik_locked:reverse?0:move*(1-run),run_candidate:move*run,crouch:0};
+      const phase=gait.phase/(2*Math.PI);
+      for(const [key,act,duration] of actions){
+        const low=key==='crouch';
+        act.setEffectiveWeight(crouch?(low?1-move*.32:weights[key]*.32):weights[key]);
+        act.time=low?duration*.5:key==='idle'?(performance.now()*.001)%duration:phase*duration;
+      }
+      mixer.update(0);
+      joints.forEach((b,i)=>base[i].copy(b.quaternion));
+      const hit=Math.sin(Math.PI*(gait.strike||0)),left=gait.hand==='left';
+      joints[0].rotateY((left?-1:1)*hit*.34);
+      joints[left?1:2].rotateX(-1.51*hit);
+      joints[left?3:4].rotateX(-.22*hit);
+      body.rotation.y=yaw;
+      body.visible=true;
+    };
+    return body;
+  };
+}
 function wingRoster(T,own,pending,asset){
   const pool=new Map();
   function load(id){
@@ -129,7 +171,7 @@ function wingRoster(T,own,pending,asset){
     const u=m.userData;
     const actions=Object.fromEntries(Object.entries(clips).map(([k,c])=>[k,mix.clipAction(c)]));
     const pose=rosterLayer(body,mix);
-    let last,prior,x=m.position.x,z=m.position.z,angle;
+    let last,prior,pace=0,x=m.position.x,z=m.position.z,angle;
     m.material.visible=false;m.add(body);u.rig=id;
     u.animate=(eye,time,walking,talking)=>{
       const dt=Math.min(.1,Math.max(0,time-(last??time-.016)));last=time;
@@ -140,12 +182,17 @@ function wingRoster(T,own,pending,asset){
       angle??=target;
       angle+=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))*(1-Math.exp(-dt*13));
       m.rotation.y=angle;
-      const act=u.fall>0?actions.natural_fall:speed>2?actions.run_candidate:speed>.035?actions.walk_ik_locked:actions.idle;
+      pace+=((speed>0?Math.min(speed,5):0)-pace)*(1-Math.exp(-dt*18));
+      const running=pace>(prior===actions.run_candidate?1.8:2.1);
+      const act=u.fall>0?actions.natural_fall:running?actions.run_candidate:pace>.1?actions.walk_ik_locked:actions.idle;
       if(act!==prior){
-        prior?.fadeOut(.14);act.reset().fadeIn(.14).play();prior=act;
+        const phase=prior&&(prior===actions.walk_ik_locked||prior===actions.run_candidate)?prior.time/prior.getClip().duration:0;
+        prior?.fadeOut(.14);act.reset().fadeIn(.14).play();
+        if(act===actions.walk_ik_locked||act===actions.run_candidate)act.time=phase*act.getClip().duration;
+        prior=act;
       }
       if(u.fall>0){m.rotation.z=0;act.timeScale=act.getClip().duration/.55}
-      else act.timeScale=speed>.035?T.MathUtils.clamp(speed/(speed>2?3.25:1.27),.48,1.4):1;
+      else act.timeScale=act===actions.idle?1:T.MathUtils.clamp(speed*act.getClip().duration/(running?2.27:1.37),.12,1.5);
       const shock=Math.min(.5,(u.flinch||0)*.32+(u.stress||0)*.18);
       pose(dt,u,shock);
       body.morphTargetInfluences[0]=Math.max(0,1-Math.abs((time+id.length*.73)%4.1-2)*13);

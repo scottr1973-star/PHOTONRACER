@@ -11,6 +11,7 @@ function createFoundry(T,root,renderer,scene){
   const unit=new T.BoxGeometry(),plane=new T.PlaneGeometry();
   const silhouette=new T.MeshBasicMaterial({color:0xffffff});
   const fixtures=[], glints=[], panels=[];
+  let playerRig,mirrorRig;
   let chamfer,shadow,original,guard,guardEcho,portrait,bodyView,patrol,arc,arcMat;
   function atlas(w,h,draw){
     const c=document.createElement('canvas');c.width=w;c.height=h;
@@ -415,6 +416,10 @@ function createFoundry(T,root,renderer,scene){
       root.add(figure);return figure;
     }
     portrait=character(0);
+    loadShiftPlayer(T).then(make=>{
+      playerRig=make();mirrorRig=make();
+      root.add(playerRig,mirrorRig);
+    }).catch(e=>console.warn('Player photo fallback',e));
     const actionMap=new T.TextureLoader().load('images/07_character_references/player-action.png');
     actionMap.colorSpace=T.SRGBColorSpace;
     bodyView=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:actionMap,alphaTest:.45,toneMapped:false}));
@@ -615,6 +620,13 @@ function createFoundry(T,root,renderer,scene){
     faceObserver(body,virtual.position,
       Math.atan2(forward.x,forward.z));
 
+    if(mirrorRig){
+      body.visible=false;
+      if(mirrorRig.parent!==(room||root))(room||root).add(mirrorRig);
+      mirrorRig.position.copy(body.position);
+      mirrorRig.userData.pose(gait,city.yaw,deck.crouch);
+      mirrorRig.visible=guard.visible;
+    }
     if(body.visible){
       const col=Math.abs(body.userData.key||0);
       const bounds=portraitBounds(body)[col];
@@ -664,9 +676,16 @@ function createFoundry(T,root,renderer,scene){
     }
     prev.set(999,999,999);
   }
-  function hideReflection(){portrait.visible=false;if(portrait.parent!==root)root.add(portrait)}
-  function hideBody(){if(bodyView)bodyView.visible=false}
+  function hideReflection(){if(mirrorRig){mirrorRig.visible=false;if(mirrorRig.parent!==root)root.add(mirrorRig)}
+    portrait.visible=false;if(portrait.parent!==root)root.add(portrait)}
+  function hideBody(){if(playerRig)playerRig.visible=false;if(bodyView)bodyView.visible=false}
   function showBody(parent,eye,position,heading,gait){
+    if(playerRig){
+      if(playerRig.parent!==parent)parent.add(playerRig);
+      playerRig.position.copy(position);
+      playerRig.userData.pose(gait,heading,deck.crouch);
+      return;
+    }
     if(!bodyView?.material.map.image)return;
     if(bodyView.parent!==parent)parent.add(bodyView);
     bodyView.position.copy(position);
@@ -890,13 +909,13 @@ function createFoundry(T,root,renderer,scene){
   target.addEventListener("dispose",surfaces.dispose);
   function renderMirrors(room){
     surfaces.hide();
-    const visible=bodyView?.visible;hideBody();
+    const visible=bodyView?.visible,rigVisible=playerRig?.visible;hideBody();
     try{
       if((!room||room.userData.mirror)&&root.userData.hcpsRenderMirrors?.(room))return;
       surfaces.render(room||root,room||scene,camera,
         virtual=>reflectPlayer(camera,virtual,{physical:true,floorY:0},mgeGait,room),
         ()=>{hideReflection();room?.userData.updateFixtureViews?.(camera)});
-    }finally{if(bodyView)bodyView.visible=visible}
+    }finally{if(playerRig)playerRig.visible=!!rigVisible;if(bodyView)bodyView.visible=visible}
   }
   return {hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
     optics:factoryOptics(T,renderer,lean)};

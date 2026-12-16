@@ -103,13 +103,13 @@ const wingKit=(()=>{
       const lateral=dx*cos-dz*sin,depth=dx*sin+dz*cos;
       // Load the support hip through mid-stance. Limit lateral motion at speed.
       const sway=-(.022-.009*run)*Math.sin((phase-.025)*2*Math.PI)*weight;
-      const rise=(.023+.012*run)*weight*Math.sin((phase-.026)*2*Math.PI)**2;
+      const rise=(.031+.013*run)*weight*Math.sin((phase-.037)*2*Math.PI)**2;
       const breath=Math.sin(time*(2.2+stress*2)+col)*(.003+.006*stress);
       const flinch=m.userData.flinch||0,injured=m.userData.injured?1:0;
       const duck=stress*(.036+.004*Math.sin(time*2.4+col))+.145*injured+.09*flinch;
       const gaze=attention*.07+(1-attention)*(.022+.049*stress)*Math.sin(time*2.3+col);
       const tilt=injured*.14+attention*.048*Math.sin(time*4.7)+flinch*.1;
-      const twist=weight*.115*Math.sin(phase*Math.PI*2)+gaze*.3;
+      const twist=weight*.112*Math.cos((phase-.036)*Math.PI*2)+gaze*.3;
       // Cache the shoe center in world space until toe-off, independent of camera yaw.
       for(let j=0;j<2;j++){
         const leg=j?right:left,side=j?1:-1;
@@ -134,7 +134,8 @@ const wingKit=(()=>{
         leg.correctZ=lock.cx*sin+lock.cz*cos;
         const gesture=attention*(.5+.5*Math.sin(time*4+side))*(side>0?1:.34);
         const brace=stress*(side>0?.53:.31)+injured*.27;
-        const swing=side*Math.cos((phase-.018)*Math.PI*2)*weight*(.29+.13*run);
+        // Oppose actual foot travel, including a shorter swing on side steps.
+        const swing=-leg.ankle*weight*(.87+.13*run);
         leg.armX=(shuffle?.085:.31)*lateral*Math.sin(swing);
         const shoulder=swing*depth+brace*.26+gesture*.14;
         const forearm=shoulder+(.2+.27*run)*weight+gesture*.38+brace*.54
