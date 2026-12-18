@@ -161,6 +161,31 @@ function createModuleLine(T,root,{box,batch,pipeZ,cylinder,steel,dark,edge,beam,
   };
 }
 
+function fitReserveRotors(T,root,centers,material){
+  const count=12,fan=new T.InstancedMesh(new T.BoxGeometry(.096,.89,.222),material,count*centers.length);
+  fan.name='Q3 / Alternator cooling fans';
+  fan.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  fan.frustumCulled=false;
+  root.add(fan);
+  const pose=new T.Matrix4();
+  let phase=0,last;
+  root.userData.cooling=(eye,t,power)=>{
+    if(power&&last!=null)phase=(phase+Math.min(.1,Math.max(0,t-last))*2.15)%(2*Math.PI);
+    last=t;
+    let n=0;
+    for(const p of centers){
+      if(eye.distanceToSquared(p)>42*42)continue;
+      for(let i=0;i<count;i++){
+        const a=phase+i*Math.PI*2/count;
+        pose.makeRotationX(a+.18).setPosition(p.x,p.y+.791*Math.cos(a),p.z+.791*Math.sin(a));
+        fan.setMatrixAt(n++,pose);
+      }
+    }
+    fan.count=n;fan.visible=n>0;
+    if(n)fan.instanceMatrix.needsUpdate=true;
+  };
+}
+
 // Factory assistants walk a clear line between two work bays, pause to
 // inspect a station and yield to people and vehicles. They carry no weapons.
 function serviceWalkers(T,root,actors,assembly,shadow){

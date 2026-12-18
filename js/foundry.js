@@ -1294,6 +1294,7 @@ function createFoundry(T,root,renderer,scene){
     for(const screen of root.userData.stationScreens||[])screen.color.setScalar(grid.value);
     root.userData.cycleFactory?.(eye,t,grid.value>.5);
     root.userData.moduleLine?.(eye,t,grid.value>.5);
+    root.userData.cooling?.(eye,t,grid.value>.5);
     if(eye.distanceToSquared(prev)>3.24||forward.dot(dir)<.995||camera.projectionMatrix.elements[0]!==zoom)compact(camera);
     let i=proxyCount;
     for(const {pos,w,h,d,color,s} of tracks){
@@ -1331,7 +1332,13 @@ function createFoundry(T,root,renderer,scene){
         ()=>{hideReflection();room?.userData.updateFixtureViews?.(camera)});
     }finally{if(playerRig)playerRig.visible=!!rigVisible;if(bodyView)bodyView.visible=visible}
   }
-  return {serviceChest,compressor,get officer(){return officer},hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,fitTechnician,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
+  let hands;
+  function renderPunch(camera,gait){
+    if(!gait.strike)return;
+    hands??=createPunchView(T,assembly,renderer);
+    hands(camera,gait);
+  }
+  return {serviceChest,compressor,renderPunch,get officer(){return officer},hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,fitTechnician,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
     optics:factoryOptics(T,renderer,lean)};
 }
 // Depth-aware contact shading and light scatter. Factory only, no history buffers.

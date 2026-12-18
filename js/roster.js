@@ -321,13 +321,43 @@ function rosterLayer(body,mix){
     }
   };
 }
-// Blend the guard first. Extension comes from the elbow and shoulder together.
+// Solve the wrist in avatar space. Bend toward a low elbow pole, then convert
+// each direction back to the joint's parent so torso rotation cannot swing the fist wide.
+function aimPlayerArm(arm,elbow,side,reach,weight){
+  let root=arm;
+  while(root.parent&&root.isBone)root=root.parent;
+  const hand=elbow.children.find(o=>o.name.endsWith('_Hand'));
+  const v=arm.position.clone(),q=arm.quaternion.clone();
+  const shoulder=root.worldToLocal(arm.getWorldPosition(v.clone()));
+  const target=v.set(side*(.131-.091*reach),shoulder.y+.035,.29+.367*reach);
+  const upper=elbow.position.length(),lower=hand.position.length();
+  const axis=target.sub(shoulder);
+  const d=Math.min(axis.length(),upper+lower-.001);
+  axis.normalize();
+  const along=(d*d+upper*upper-lower*lower)/(2*d);
+  const pole=v.clone().set(side*.14,-1,0);
+  pole.addScaledVector(axis,-pole.dot(axis)).normalize();
+  const joint=shoulder.clone().addScaledVector(axis,along)
+    .addScaledVector(pole,Math.sqrt(Math.max(0,upper*upper-along*along)));
+  const wrist=shoulder.clone().addScaledVector(axis,d);
+  const base=arm.quaternion.clone();
+  function aim(bone,end,point){
+    const dir=bone.parent.worldToLocal(root.localToWorld(point)).sub(bone.position).normalize();
+    const current=end.position.clone().normalize().applyQuaternion(bone.quaternion);
+    bone.quaternion.premultiply(q.setFromUnitVectors(current,dir));
+  }
+  aim(arm,elbow,joint);
+  const rest=elbow.quaternion.clone();
+  aim(elbow,hand,wrist);
+  arm.quaternion.slerp(base,1-weight);
+  elbow.quaternion.slerp(rest,1-weight);
+}
 function playerUpperBody(joints,gait,move){
   const [chest,l,r,le,re,spine,head,lc,rc]=joints;
   const phase=gait.phase,run=gait.run||0,t=1-(gait.strike||0);
   const smooth=x=>x*x*(3-2*x);
   const ramp=(a,b)=>smooth(Math.max(0,Math.min(1,(t-a)/(b-a))));
-  const ready=ramp(0,.19)*(1-ramp(.64,1));
+  const ready=ramp(0,.14)*(1-ramp(.66,.86));
   const drive=ramp(.14,.38)*(1-ramp(.42,.74));
   const turn=(gait.hand==='left'?-1:1)*(.36*drive-.09*(ready-drive));
   const swing=(l.rotation.x-r.rotation.x)*.5*move*(1-ready);
@@ -342,12 +372,69 @@ function playerUpperBody(joints,gait,move){
     const reach=(side===1)===(gait.hand==='left')?drive:0;
     clavicle.rotateY(-side*.19*reach-swing*.19);
     clavicle.rotateZ(side*(.082*ready+.045*reach));
-    arm.rotation.x=arm.rotation.x*(1-ready)-.51*ready-1.0*reach;
-    arm.rotation.z=arm.rotation.z*(1-ready)+side*.11*(ready-reach);
-    elbow.rotation.x=elbow.rotation.x*(1-ready)-1.55*ready+1.38*reach;
-    elbow.rotateY(-side*.16*(ready-reach));
+    if(ready>0)aimPlayerArm(arm,elbow,side,reach,ready);
   }
   for(let i=9;i<joints.length;i++)joints[i].rotateX(-.22-.99*ready);
+}
+// Scott's packed asset has a separate ellipsoid for the beard. Its face page
+// already contains the beard, lips and glasses. Keep one continuous jaw surface.
+function fitShiftPlayer(T,body){
+  const g=body.geometry,{position:p,uv,skinIndex:j}=g.attributes;
+  const smooth=T.MathUtils.smoothstep;
+  const oldNormal=g.attributes.normal;
+  const beard=new Uint8Array(p.count);
+  const bell=(x,w)=>Math.exp(-((x/w)**2));
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i),side=Math.abs(x),id=j.getX(i);
+    const s=uv.getX(i),t=uv.getY(i);
+    if(id===4&&s<.25&&t>.5){beard[i]=1;continue}
+    if(id===4&&s<.5&&t<.5){
+      const front=smooth(z,.002,.074),jaw=1-smooth(y,1.585,1.681);
+      const brow=bell(y-1.716,.011),nose=bell(y-1.662,.019);
+      const bridge=bell(x,.014),orbit=bell(side-.031,.016)*bell(y-1.698,.012);
+      const width=1-.119*bell(y-1.625,.047)-.028*jaw;
+      const plane=.093+.004*brow+.023*nose*bridge+.009*bell(y-1.682,.029)*bridge
+        -.008*orbit+.005*bell(y-1.628,.022)-.017*(side/.064)**2;
+      const mask=front*smooth(y,1.55,1.606)*(1-smooth(y,1.735,1.775));
+      const chin=.015*bell(y-1.584,.024)*front;
+      p.setXYZ(i,x*width,y+(.016-.023*front)*jaw,z+(plane-z)*mask+chin);
+      if(s<.25){
+        // Center the glasses and mouth on a single uninterrupted UV strip.
+        const signed=(s-.126)/.124;
+        const face=1-smooth(Math.abs(signed),.26,.94);
+        uv.setX(i,s-.012*signed*face);
+        uv.setY(i,t-.011*face*bell(t-.23,.088));
+      }
+    }
+    if(id===5||id===6||id===23||id===24||id===2){
+      const cap=smooth(y,1.31,1.465)*smooth(side,.134,.202);
+      const outer=smooth(side,.19,.271);
+      p.setXYZ(i,x-Math.sign(x)*.025*cap,y+cap*(-.008-.021*outer),z*(1-.12*cap));
+    }
+  }
+  const kept=[],index=g.index.array;
+  for(let i=0;i<index.length;i+=3){
+    if(beard[index[i]]||beard[index[i+1]]||beard[index[i+2]])continue;
+    kept.push(index[i],index[i+1],index[i+2]);
+  }
+  g.setIndex(kept);
+  g.setAttribute('normal',oldNormal.clone());
+  g.computeVertexNormals();
+  for(let i=0;i<p.count;i++)if(p.getY(i)<1.31||beard[i])g.attributes.normal.copyAt(i,oldNormal,i);
+  // Remove the photographed beard printed on the shirt tile under the jaw.
+  body.material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying vec3 jacket;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      jacket=vec3(position.xy,step(skinIndex.x,2.)*step(.01,position.z));`);
+    shader.fragmentShader='varying vec3 jacket;\n'+shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float width=.049+.034*smoothstep(1.385,1.5,jacket.y);
+      float bib=jacket.z*(1.-smoothstep(width,width+.022,abs(jacket.x)))*smoothstep(1.32,1.418,jacket.y);
+      float trim=smoothstep(.031,.042,abs(jacket.x));
+      vec3 fabric=mix(vec3(.109,.116,.12),vec3(.016,.02,.025),trim);
+      fabric*=.41+.59*(1.-smoothstep(1.46,1.54,jacket.y));
+      diffuseColor.rgb=mix(diffuseColor.rgb,fabric,bib);`);
+  };
 }
 // Sample the same player pose for the chase camera and every mirror.
 async function loadShiftPlayer(T){
@@ -361,11 +448,10 @@ async function loadShiftPlayer(T){
   const clips=rosterClips(T,pack,['idle','walk_backward','walk_ik_locked','run_candidate','crouch']);
   return function createAvatar(){
     const body=rosterBody(T,pack,map,v=>v);
+    fitShiftPlayer(T,body);
     const weapon={player:true,equipped:false};
     const updateWeapon=fitProjector(T,body,weapon,v=>v);
     updateWeapon(0);
-    body.material.emissiveMap=map;
-    body.material.emissive.setRGB(.19,.17,.16);
     const mixer=new T.AnimationMixer(body);
     const actions=Object.entries(clips).map(([key,clip])=>[key,mixer.clipAction(clip).play(),clip.duration]);
     const joints=['Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm','Spine','Head','L_Clavicle','R_Clavicle'].map(n=>body.getObjectByName(n));

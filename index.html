@@ -2279,7 +2279,7 @@
     </section>
     <div class="card launchCard" hidden>
       <button type="button" id="backToModes">‹ Games</button>
-      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION</div>
+      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION &nbsp;·&nbsp; BUILD 18.2</div>
       <h1>PHOTON<span> RACER</span></h1>
       <div class="launchSubtitle">FUTURISTIC RACING &amp; SURVIVAL</div>
 
@@ -2396,37 +2396,37 @@
 <script src="js/wa01-r02.js"></script>
 <script src="js/bay-jobs.js"></script>
 <script src="js/bay.js"></script>
-<script src="js/racer.js"></script>
-<script src="js/fleet.js"></script>
+<script src="js/racer.js?v=4318a5ddf2"></script>
+<script src="js/fleet.js?v=91fceec1cc"></script>
 <script src="js/port.js"></script>
 <script src="js/port-missions.js"></script>
 <script src="js/quay.js"></script>
 <script src="js/office.js"></script>
 <script src="js/rooms.js"></script>
-<script src="js/lobby.js"></script>
+<script src="js/lobby.js?v=bcb2fa1222"></script>
 <script src="js/controls.js"></script>
 <script src="js/steam.js"></script>
-<script src="js/roster.js"></script>
-<script src="js/wing.js"></script>
-<script src="js/lines.js"></script>
-<script src="js/soundscape.js"></script>
-<script src="js/crew.js"></script>
+<script src="js/roster.js?v=1e242352c9"></script>
+<script src="js/wing.js?v=201f28263f"></script>
+<script src="js/lines.js?v=ec8c6c2202"></script>
+<script src="js/soundscape.js?v=4fc6eefd1a"></script>
+<script src="js/crew.js?v=f44687510a"></script>
 <script src="js/impacts.js"></script>
-<script src="js/employee.js"></script>
+<script src="js/employee.js?v=d981b522e7"></script>
 <script src="js/checkpoints.js"></script>
 <script src="js/players.js"></script>
 <script src="js/exchange.js"></script>
 <script src="js/story-time.js"></script>
 <script src="js/device.js"></script>
-<script src="js/shift.js"></script>
+<script src="js/shift.js?v=eccfd1cf16"></script>
 <script src="js/beam.js"></script>
-<script src="js/deck.js"></script>
-<script src="js/cascade.js"></script>
-<script src="js/reflections.js"></script>
-<script src="js/player-motion.js"></script>
-<script src="js/production.js"></script>
-<script src="js/foundry.js"></script>
-<script src="js/fixtures.js"></script>
+<script src="js/deck.js?v=dde39b7087"></script>
+<script src="js/cascade.js?v=ec7214d584"></script>
+<script src="js/reflections.js?v=a5d50f613b"></script>
+<script src="js/player-motion.js?v=7c290a8152"></script>
+<script src="js/production.js?v=9cdcd03975"></script>
+<script src="js/foundry.js?v=6a844bb56b"></script>
+<script src="js/fixtures.js?v=d1e937f4ca"></script>
 <script src="js/propulsion.js"></script>
 <script>
 /* ===== Crash surface ===== */
@@ -2469,7 +2469,7 @@ const mgeGait={vx:0,vz:0,phase:0,weight:0,run:0};
 
 function mgeResetGait(){
   mgeGait.vx=mgeGait.vz=0;
-  mgeGait.phase=0;mgeGait.strike=0;
+  mgeGait.phase=0;mgeGait.strike=0;mgeGait.hand=null;
   mgeGait.weight=0;
   mgeGait.run=0;
 }
@@ -3995,6 +3995,50 @@ function buildFactoryEnvironment(environment,bounds,surface,obstacles){
 
     // Cooling manifold connects all machines above the equipment zone.
     batch(pipeZ,machined,gx+6.2,7.6,61,.76,.76,82);
+    if(coupled){
+      const west=-102-gx-6.2;
+      batch(pipeZ,machined,west,7.6,61,.76,.76,82);
+      for(const z of genZ){
+        batch(pipeZ,frame,west,7.6,z,.92,.92,.30);
+        detail(west,z,.14,1.55,.14,frame,8.65);
+      }
+      // Smaller auxiliary alternators between the paired main turbine pads.
+      // Face the service aisle and keep the cross-sector vehicle route free.
+      const rotors=[];
+      for(const z of [29,93])for(const s of [-1,1]){
+        const x=-51-23*s,ax=x+s*3.42,y=2.14;
+        obstacle('q3-aux-'+rotors.length,x,z,8.8,4.1);
+        contact(x,z,9.1,4.4,.006);
+        detail(x,z,8.66,.36,4,concrete,.18);
+        detail(x,z,8.42,.31,3.82,frame,.515);
+        batch(pipeX,shell,x,y,z,6.52,2.61,2.61);
+        for(let j=-6;j<=6;j++)
+          batch(pipeX,j%3?copper:machined,x+j*.405,y,z,.188,2.78,2.78);
+        for(const k of [-1,1]){
+          batch(pipeX,frame,x+k*2.98,y,z,.48,2.96,2.96);
+          detail(x+k*2.98,z,.66,.67,3.26,wornSteel,.971);
+          detail(x,z+k*1.904,8.35,.067,.054,yellow,.59);
+        }
+        batch(pipeX,rim,ax-s*.152,y,z,.19,2.84,2.84);
+        batch(pipeX,recess,ax-s*.046,y,z,.067,2.58,2.58);
+        batch(pipeX,frame,ax+s*.17,y,z,.49,.77,.77);
+        batch(pipeX,greenLamp,ax+s*.424,y,z,.027,.48,.48);
+        for(let j=-4;j<=4;j++){
+          const h=j*.269;
+          batch(pipeZ,machined,ax+s*.32,y+h,z,.034,.034,2*Math.sqrt(1.64-h*h));
+        }
+        detail(x,z,4.2,.53,1.57,panel,3.72);
+        sign(signMaterial('AUX 0'+(rotors.length+1),'PHOTON RESERVE','#87ffcb'),
+          x+s*2.11,3.72,z,1.43,.384,s*Math.PI/2);
+        const drop=x-s*3.92;
+        batch(pipeX,machined,x-s*3.47,y,z,.94,.38,.38);
+        batch(cylinder,machined,drop,4.87,z,.38,5.46,.38);
+        batch(pipeX,machined,(drop-51-s*29.2)/2,7.6,z,2.28,.38,.38);
+        for(const h of [2.14,3.99,7.6])batch(cylinder,yellow,drop,h,z,.55,.18,.55);
+        rotors.push(new THREE.Vector3(ax+s*.117,y,z));
+      }
+      fitReserveRotors(THREE,environment,rotors,ceramic);
+    }
 
     for(const z of genZ){
       batch(pipeZ,frame,gx+6.2,7.6,z,.92,.92,.30);
@@ -8222,6 +8266,11 @@ requestAnimationFrame(function tick(now){
 
   const renderStart=performance.now();
   hcpsRenderWorld();
+  if(started&&activeMode.story&&city.walking&&mgeGait.strike&&!city.mapOpen&&!shift.blocked){
+    const state=shift.read();
+    if(state&&!state.third&&!state.flags.equipped&&!shift.zone?.fleet?.active&&!shift.zone?.bay?.afloat)
+      factoryView.renderPunch(camera,mgeGait);
+  }
   if(!activeMode.story)renderCityEquipment(dt);
 
   const radarStart=performance.now();

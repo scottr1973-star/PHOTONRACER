@@ -779,7 +779,7 @@ const shift=(()=>{
     return opponents().filter(({enemy,e})=>e.hp&&enemy.visible&&test(enemy))
       .sort((a,b)=>distance(a.enemy.position)-distance(b.enemy.position))[0]||{};
   }
-  function command(cmd,hand='right'){
+  function command(cmd,hand){
     if(!current()||busy)return;
     if(!state.hp)return;
     if(cmd==='close'||cmd==='journal'&&!modal.hidden){if(state.hp)close();return}
@@ -791,7 +791,9 @@ const shift=(()=>{
       return;
     }
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
-      state.cool=clock+.5;mgeGait.hand=hand;mgeGait.strike=1;sound('06_swing_whoosh_punch',.27);return;
+      state.cool=clock+.5;
+      mgeGait.hand=hand==='left'||hand==='right'?hand:mgeGait.hand==='right'?'left':'right';
+      mgeGait.strike=1;sound('06_swing_whoosh_punch',.27);return;
     }
     if(cmd==='strikeContact'&&!f.equipped&&!zone?.bay?.afloat){
 
@@ -921,7 +923,7 @@ const shift=(()=>{
     const previousStrike=mgeGait.strike||0;
     mgeGait.strike=Math.max(0,previousStrike-dt*2);
     if(previousStrike>.62&&mgeGait.strike<=.62)command('strikeContact');
-    firstPersonReach(el('workGlove'),mgeGait,state.third||state.flags.equipped||zone?.fleet?.active||zone?.bay?.afloat);
+    firstPersonReach(el('workGlove'),mgeGait,!!factoryView.renderPunch||state.third||state.flags.equipped||zone?.fleet?.active||zone?.bay?.afloat);
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
     prompt.hidden=!site;
