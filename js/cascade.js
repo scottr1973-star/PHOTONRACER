@@ -4,6 +4,20 @@ const cascade=(()=>{
   let walkOff=0,phase,elapsed,priority,lamps,beacon,panel,action,heading,brief,guide,lift;
   const sites={};
   let relayFaces=[];
+  let scissor;
+  const armPose=new THREE.Object3D();
+  function setPlatform(y){
+    lift.position.y=y;
+    // Pins slide along the tracks. Steel links retain their length throughout travel.
+    const rise=y-.30, angle=Math.asin(rise/1.34);
+    let i=0;
+    for(const side of [-1,1])for(const dir of [-1,1]){
+      armPose.position.set(-43,.155+rise/2,-46+side*(.54+.043*dir));
+      armPose.rotation.z=dir*angle;
+      armPose.updateMatrix();scissor.setMatrixAt(i++,armPose.matrix);
+    }
+    scissor.instanceMatrix.needsUpdate=true;
+  }
   const kit={x:-50,z:-56},relay={x:-55,z:-41};
   const locked=()=>['tools','choice','rover'].includes(phase);
   function install(group,part,solid,sign,label,dark,edge,yellow,cool,warm,fixtures,faceMaterial){
@@ -18,6 +32,11 @@ const cascade=(()=>{
     for(const [p,name,h] of [[kit,'FIELD KIT',1.12],[relay,'AUX POWER',2.05]]){
       const {x,z}=p;
       solid(name,x,z,.84,1.52);
+      if(p===kit){
+        factoryView.serviceChest(x,z,yellow);
+        for(const side of [-1,1])sign(label(name,'MOONSKAI LABS','#ffca56'),x,.67,z+side*.739,.51,.16,side>0?0:Math.PI);
+        continue;
+      }
       part(x,.08,z,.84,.16,1.52,dark);
       part(x,h/2+.08,z,.75,h-.12,1.45,yellow);
       part(x,h,z,.82,.09,1.52,edge);
@@ -26,12 +45,7 @@ const cascade=(()=>{
         if(p===relay)sign(label(name,'M/L   •   PRODUCTION 01','#ffca56'),x+side*.437,h*.82,z,1.16,.29,side*Math.PI/2);
         for(const dz of [-.66,.66])part(x+side*.38,h/2,z+dz,.07,h,.07,edge,.012);
       }
-      if(p===kit){
-        for(const side of [-1,1])sign(label(name,'MOONSKAI LABS','#ffca56'),x,.64,z+side*.761,.71,.22,side>0?0:Math.PI);
-        for(const dz of [-.2,.2])part(x,h+.12,z+dz,.06,.18,.06,dark);
-        part(x,h+.21,z,.07,.07,.46,dark);
-        for(const side of [-1,1])fixtures.panel('toolChest',x+side*.424,.1,z,1.01,side*Math.PI/2);
-      }else for(const side of [-1,1]){
+      for(const side of [-1,1]){
         const angle=side*Math.PI/2;
         const mesh=new THREE.Mesh(relayGeo,relayArt[1]);
         mesh.position.set(x+side*.45,1.11,z);mesh.rotation.y=angle;
@@ -47,13 +61,20 @@ const cascade=(()=>{
     solid('service lift',-43,-46,1.6,1.6);
     part(-43,.08,-46,1.6,.16,1.6,dark);
     for(const dz of [-.69,.69])part(-42.34,1.16,-46+dz,.13,2.32,.13,edge);
-    lift=new THREE.Group();group.add(lift);
+    lift=new THREE.Group();lift.name='Q1 / Maintenance platform';group.add(lift);
+    scissor=new THREE.InstancedMesh(new THREE.BoxGeometry(1.34,.105,.071),yellow,4);
+    scissor.name='Q1 / Lift linkage';
+    scissor.boundingSphere=new THREE.Sphere(new THREE.Vector3(-43,.83,-46),1.38);
+    group.add(scissor);
+    for(const dz of [-.54,.54])part(-43,.155,-46+dz,1.48,.081,.19,edge);
     const cube=new THREE.BoxGeometry();
     function rail(x,y,z,w,h,d,material){
       const mesh=new THREE.Mesh(cube,material);
       mesh.position.set(x,y,z);mesh.scale.set(w,h,d);lift.add(mesh);
     }
     rail(0,-.075,0,1.55,.15,1.55,yellow);
+    rail(0,-.009,0,1.47,.026,1.47,dark);
+    rail(.52,.87,-.69,.19,.24,.16,dark);
     for(const dz of [-.7,.7]){
       for(const dx of [-.69,.5])rail(dx,.52,dz,.06,1.04,.06,edge);
       for(const y of [.53,1.04])rail(-.09,y,dz,1.28,.06,.06,yellow);
@@ -89,7 +110,8 @@ const cascade=(()=>{
     elapsed=0;priority=null;walkOff=0;
     sites.kit.p=kit;sites.relay.p=relay;
     sites.worker.p=factoryActors.find(a=>a.kind==='human').pos;
-    sites.worker.p.set(-43,0,-46);lift.position.set(-43,1.48,-46);
+    sites.worker.p.set(-43,1.48,-46);lift.position.set(-43,1.48,-46);
+    setPlatform(1.48);
     sites.rover.p=factoryActors.find(a=>a.kind==='robot').pos;
     sites.ship.p=player.pos;
     city.walkPos.set(-56,0,-56);city.yaw=Math.PI/2;city.pitch=0;
@@ -122,6 +144,7 @@ const cascade=(()=>{
       show('choice','ONE BACKUP CELL','Use it on the technician’s lift or the power cabinet. The other system will stay offline.',['worker','relay']);
     }else if(n.id==='worker'||n.id==='relay'){
       priority=n.id;
+      if(priority==='worker')shiftAudio.playAt('hydraulic_retract',lift.position,camera,.58,.81);
       show('rover','PATROL LOCKDOWN',priority==='worker'
         ?'Technician  /  I’m clear. Lights are out. Reset the stalled rover with my badge.'
         :'Lights restored. The lift is stranded. Dispatch  /  Clear the rover fault at the patrol unit.',['rover']);
@@ -143,7 +166,7 @@ const cascade=(()=>{
     lamps[0].emissiveIntensity=outage ? .04 : 2.1;
     lamps[1].emissiveIntensity=outage ? .15 : 1.85;
     beacon.intensity=outage?55+140*pulse:0;
-    if(priority==='worker')lift.position.y=Math.max(.31,lift.position.y-dt*.86);
+    if(priority==='worker'&&lift.position.y>.31)setPlatform(Math.max(.31,lift.position.y-dt*.86));
     if(priority==='worker'&&lift.position.y<=.31){
       const previous=walkOff;
       walkOff=Math.min(3.15,walkOff+dt*1.24);
@@ -175,7 +198,7 @@ const cascade=(()=>{
     priority=data.priority;
     if(data.phase!=='shift'){
       show(data.phase,'DISPATCH',data.line,data.ids);
-      if(priority==='worker'){lift.position.y=.31;walkOff=3.15}
+      if(priority==='worker'){setPlatform(.31);walkOff=3.15}
       update(0);
     }
   }

@@ -38,6 +38,27 @@ function crewStep(zone,m,goal,speed,dt,clock,clear,stop){
   if(d<.001)return false;
   const step=Math.min(1,dt*speed/d);
   const to={x:p.x+(next.x-p.x)*step,z:p.z+(next.z-p.z)*step};
+  // Steer around nearby crew without invalidating the cached aisle route.
+  // A consistent right-hand bias keeps approaching pairs from deadlocking.
+  if(zone.people){
+    const stride=d*step,dx=(next.x-p.x)/d,dz=(next.z-p.z)/d;
+    for(const other of zone.people){
+      if(other===m||!other.visible||other.userData?.fall)continue;
+      const x=other.position.x-p.x,z=other.position.z-p.z;
+      const ahead=dx*x+dz*z,side=dz*x-dx*z;
+      if(ahead<0||ahead>1.32||Math.abs(side)>=.9)continue;
+      const gap=Math.hypot(x,z);
+      if(gap>=1.32)continue;
+      const turn=(side>.04?-1:1)*Math.min(1,(1.32-gap)/.42);
+      const slide=mem.slide??={x:0,z:0};
+      const advance=Math.sqrt(1-turn*turn);
+      slide.x=p.x+stride*(dx*advance+dz*turn);
+      slide.z=p.z+stride*(dz*advance-dx*turn);
+      if(clear(p,slide,.26)){to.x=slide.x;to.z=slide.z}
+      else if(gap<.9+stride)return false;
+      break;
+    }
+  }
   if(!clear(p,to,.26))return false;
   p.x=to.x;p.z=to.z;return true;
 }
@@ -95,7 +116,12 @@ function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
   let goal,pace=1.15,stop=.28;
   if(visible){
     if(!u.tracking&&!(clock<u.quietUntil)){
-      speak('Intruder','Hey! You there!');u.quietUntil=clock+15;
+      const female=u.rig==='sable'||u.rig==='kira';
+      const alert=
+        u.rig==='kira'?'Smart move would have been staying in the lobby.':
+        u.rig==='dante'?'Hand over the key card and nobody gets hurt.':
+        u.armed?(female?'Get that son of a bitch!':'Get that bastard!'):'Hey! You there!';
+      speak('Intruder',alert);u.quietUntil=clock+15;
     }
     u.tracking=true;u.seen={x:eye.x,z:eye.z};u.until=clock+6;
     u.style??=({jax:0,sable:1,dante:2,kira:3})[u.rig]??0;
@@ -118,7 +144,7 @@ function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
   }else if(clock<u.until){
     goal=u.seen;pace=1.88;
     if(u.tracking&&Math.hypot(p.x-goal.x,p.z-goal.z)<.55){
-      u.tracking=false;speak('Intruder','Where did they go?');
+      u.tracking=false;speak('Intruder',u.rig==='jax'?'Come on out, buddy. We just wanna talk.':'Where did they go?');
     }
   }else{
     u.tracking=false;

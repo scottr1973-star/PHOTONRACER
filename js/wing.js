@@ -331,13 +331,13 @@ const wingKit=(()=>{
       }
       bevels.set(axis,g);return g;
     }
-    function part(x,y,z,w,h,d,mat,solid=false,geo=cube,rx=0){
+    function part(x,y,z,w,h,d,mat,solid=false,geo=cube,rx=0,ry=0){
       if(geo===cube&&mat.isMeshStandardMaterial&&Math.min(w,h,d)>.055&&Math.max(w,h,d)<4.5&&
         (mat===metal||mat===trim||mat===dark||mat===office?.wood||mat===black)){
         const max=Math.max(w,h,d);
         geo=edgeProfile(max<2*Math.min(w,h,d)?'':max===w?'x':max===h?'y':'z');
       }
-      unit.position.set(x,y,z);unit.scale.set(w,h,d);unit.rotation.set(rx,0,0);unit.updateMatrix();
+      unit.position.set(x,y,z);unit.scale.set(w,h,d);unit.rotation.set(rx,ry,0);unit.updateMatrix();
       if(!batches.has(mat))batches.set(mat,new Map());
       const batch=batches.get(mat);
       if(!batch.has(geo))batch.set(geo,[]);
@@ -378,7 +378,7 @@ const wingKit=(()=>{
       face(x,y,z,w,w*.135,glow(0xffffff,t),angle);
     }
     const staff=asset(atlas);
-    const fixtures=createFixtureLibrary(T,scene,(file)=>asset('images/06_props/interiors/'+file+'.png'));
+    const fixtures=createFixtureLibrary(T,scene,(file)=>asset('images/06_props/interiors/'+file+'.png'),own);
     function panel(...args){
       const m=fixtures.panel(...args);own(m.geometry);own(m.material);
       if(['doubleDoor','door','window'].includes(args[0])&&typeof registerPane==='function')
@@ -400,8 +400,10 @@ const wingKit=(()=>{
     const site=(key,name,x,z)=>{const item={key,name,x,z};sites.push(item);return item};
     scene.environment=vehicleReflectionTarget.texture;
     scene.background=new T.Color(0x192635);scene.fog=new T.FogExp2(0x273a46,.023);
-    scene.add(new T.HemisphereLight(0xf8fcff,0x8e989e,office?1.36:basement?1.25:1.85));
-    const sun=new T.DirectionalLight(0xfff5dd,office?.76:1.45);sun.position.set(-4,7,3);scene.add(sun);
+    const interior=['A','B','L','WC','G','ST'].includes(id);
+    scene.add(new T.HemisphereLight(0xe7f2ff,0x948578,office?1.24:basement?1.12:interior?1.45:1.85));
+    const sun=new T.DirectionalLight(0xfff1dc,office?.92:interior?1.7:1.45);
+    sun.position.set(-4,7,interior?-4:3);scene.add(sun);
     let decor;
     if(id==='ST')decor=buildSteam({T,scene,own,asset,part,surface,photo,metal,dark,glow,site,panel,label,flags,quad});
     else if(id==='WC'){
@@ -525,7 +527,8 @@ const wingKit=(()=>{
     for(const [mat,groups] of batches)for(const [geo,poses] of groups){
       const m=new T.InstancedMesh(geo,mat,poses.length);poses.forEach((p,i)=>m.setMatrixAt(i,p));scene.add(own(m));
     }
-    // One floor contact map for all of the static furniture.
+    // Only bake a contact map for zones that actually use this floor.
+    if(batches.has(floor)){
     const ao=document.createElement('canvas');ao.width=1024;ao.height=768;
     const ctx=ao.getContext('2d');ctx.fillStyle='white';ctx.fillRect(0,0,1024,768);
     ctx.translate(512,384);
@@ -533,10 +536,14 @@ const wingKit=(()=>{
     else ctx.scale(32,32);
     for(const o of solids){
       if(o.softFootprint)continue;
-      ctx.shadowColor='#0009';ctx.shadowBlur=22;ctx.fillStyle='#292929';
-      ctx.fillRect(o.minX,o.minZ,o.maxX-o.minX,o.maxZ-o.minZ);
+      const w=o.maxX-o.minX,d=o.maxZ-o.minZ;
+      ctx.shadowColor='#0007';ctx.shadowBlur=id==='WC'?42:20;ctx.fillStyle='#343434';
+      ctx.fillRect(o.minX,o.minZ,w,d);
+      ctx.shadowColor='#000b';ctx.shadowBlur=id==='WC'?12:5;
+      ctx.fillRect(o.minX,o.minZ,w,d);
     }
-    floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=1.12;
+    floor.aoMap=own(new T.CanvasTexture(ao));floor.aoMapIntensity=.92;
+    }
     const enemy=!basement&&!lab?null:actor(3,state.side*5,0);
     if(typeof wingRoster==='function'&&people.length){
       const mount=wingRoster(T,own,pending,asset);

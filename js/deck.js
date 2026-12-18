@@ -142,13 +142,15 @@ function mountDeck(){
       cityText(get('[data-key=attackRight] span'),ride?'Rear':'Fire');
       cityText(get('[data-key=run] span'),ride?'Brake':helm?'Fast':'Run');
       cityText(get('[data-key=interact] span'),ride?'Exit':'Interact');
-      cityText(get('[data-key=attack] span'),ride?.fork?'Lift':'Fire');
+      cityText(get('[data-key=attack] span'),ride?.fork?(fleet.loaded?'Lower':'Lift'):'Fire');
       cityHost.classList.toggle('liftCab',!!ride?.fork);
       cityText(get('[data-key=left] span'),helm||ride?'Turn Left':'Strafe Left');
       cityText(get('[data-key=right] span'),helm||ride?'Turn Right':'Strafe Right');
       if(!s)return;
       if(ride){
-        cityText(el('vitals'),ride.title+'  /  '+Math.round(Math.abs(fleet.speed)*3.6)+' km/h  /  '+(100-ride.d.damage)+'%');
+        const gear=Math.abs(fleet.speed)<.08?'N':fleet.speed<0?'R':'D';
+        const status=ride.fork?'FORK  '+gear+'  /  '+(fleet.loaded?'LOADED':'EMPTY'):ride.title;
+        cityText(el('vitals'),status+'  /  '+Math.round(Math.abs(fleet.speed)*3.6)+' km/h  /  '+(100-ride.d.damage)+'%');
         return;
       }
       const f=s.flags,p=s.pin?.floor===s.floor?s.pin:null;

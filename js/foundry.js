@@ -1,6 +1,17 @@
 // Moonskai / factory rendering. Geometry stays in the factory layer.
 // A low resolution, unlit proxy scene supplies the floor with moving reflections.
-// A roller indexes the module under the vertical press, holds, then backs out.
+// Each clamped jig defines its own contact locations in metres from the wrist datum.
+function fabricationPath(cell,time,tip){
+  const {c,targets,period,seam}=cell;
+  const u=time/period,step=Math.floor(u),f=u-step;
+  const ease=t=>{t=Math.min(1,Math.max(0,t));return t*t*(3-2*t)};
+  // Reverse the order on alternate passes so the wrist never flies across a row.
+  const last=targets.length-1,index=i=>last-Math.abs((i%(2*last))-last);
+  const from=targets[index(step)],to=targets[index(step+1)];
+  const progress=seam?ease((f-.19)/.58):ease((f-.64)/.34);
+  const seat=ease((f-.02)/.17)-ease((f-(seam?.78:.42))/.18);
+  tip.set(c.x+from+(to-from)*progress,c.y+.29*(1-seat),c.z);
+}
 function assemblyCycle(T,root,cells,batches){
   const moving=new T.Group(), transform=new T.Matrix4(), tmp=new T.Matrix4();
   root.add(moving);
@@ -23,34 +34,52 @@ function assemblyCycle(T,root,cells,batches){
       mesh.instanceMatrix.needsUpdate=true;
     }
   }
-  const smooth=x=>{x=Math.max(0,Math.min(1,x));return x*x*(3-2*x)};
-  for(const [i,{a,b,c,lower,upper,tool,product,travel}] of cells.entries()){
-    const l=a.distanceTo(b),r=b.distanceTo(c),joint=b.clone(),tip=c.clone(),cart=c.clone();
+  let previous=null,elapsed=0;
+  for(const [i,{a,b,c,lower,upper,tool}] of cells.entries()){
+    const l=a.distanceTo(b),r=b.distanceTo(c),joint=b.clone(),tip=c.clone();
     const start=Math.atan2(b.y-a.y,b.x-a.x),end=Math.atan2(c.y-b.y,c.x-b.x);
+    cells[i].tip=tip;
     cells[i].step=time=>{
-      const t=(time+i*1.37)%6;
-      const feed=1-smooth(t/1.45)+smooth((t-4.45)/1.55);
-      const down=smooth((t-1.55)/1.03)-smooth((t-3.25)/1.02);
-      cart.x=c.x+feed*travel;
-      tip.x=c.x-.52*(1-down);
-      tip.y=c.y+.42*(1-down);
+      fabricationPath(cells[i],time+i*.39,tip);
       const dx=tip.x-a.x,dy=tip.y-a.y,d=Math.hypot(dx,dy);
       const angle=Math.atan2(dy,dx)+Math.acos(Math.max(-1,Math.min(1,(d*d+l*l-r*r)/(2*d*l))));
       joint.set(a.x+l*Math.cos(angle),a.y+l*Math.sin(angle),a.z);
       pose(lower,angle-start,a,a);
       pose(upper,Math.atan2(tip.y-joint.y,tip.x-joint.x)-end,b,joint);
       pose(tool,0,c,tip);
-      pose(product,0,c,cart);
+
     };
   }
   root.userData.cycleFactory=(eye,time,power)=>{
+    if(power&&previous!=null)elapsed+=Math.max(0,Math.min(.12,time-previous));
+    previous=time;
+    root.userData.weld=null;
     let active=false;
     for(const cell of cells)if(eye.distanceToSquared(cell.a)<65*65){
       active=true;
-      if(power||!moving.visible)cell.step(time);
+      if(cell.last!==elapsed){cell.step(elapsed);cell.last=elapsed;}
+      if(power&&cell.weld&&cell.tip.y<=cell.c.y+.001&&eye.distanceToSquared(cell.tip)<48**2)
+        root.userData.weld=cell.tip;
     }
     moving.visible=active;
   };
+}
+// Blender supplies a single packed primitive, baked linear vertex color and
+// metre-scale Y-up positions. The same accessor reader serves the character rigs.
+function foundryPropGeometry(T,buffer){
+  const {doc,data}=rosterData(buffer);
+  const {attributes:a,indices,extensions}=doc.meshes[0].primitives[0];
+  if(extensions?.KHR_draco_mesh_compression||a.COLOR_0==null||doc.meshes.length!==1)
+    throw Error('Expected uncompressed single-mesh factory prop');
+  const g=new T.BufferGeometry();
+  for(const [name,k,n] of [['position','POSITION',3],['normal','NORMAL',3],['color','COLOR_0',4]]){
+    const attr=doc.accessors[a[k]];
+    if(attr.type!=='VEC'+n||attr.count!==doc.accessors[a.POSITION].count)throw Error('Factory attribute mismatch');
+    g.setAttribute(name,new T.BufferAttribute(data(a[k]),n,!!attr.normalized));
+  }
+  g.setIndex(new T.BufferAttribute(data(indices),1));
+  g.computeBoundingBox();g.computeBoundingSphere();
+  return g;
 }
 function createFoundry(T,root,renderer,scene){
   const V=T.Vector3, matrix=new T.Matrix4(), eye=new V(), forward=new V();
@@ -58,13 +87,57 @@ function createFoundry(T,root,renderer,scene){
   proxies.background=new T.Color(0x121d2a);
   glass.scale.y=-1;glass.position.y=-.07;proxies.add(glass);
   const lean=matchMedia('(pointer:coarse)').matches || navigator.hardwareConcurrency<=4;
+  const props=[],propAssets=new Map();
+  function serviceChest(x,z,paint,yaw=0){
+    const proxy=new T.Mesh(new T.BoxGeometry(.82,1.04,1.5),paint);
+    proxy.position.set(x,.61,z);root.add(proxy);
+    proxy.rotation.y=yaw;
+    props.push({proxy,yaw,range:lean?12:24});
+  }
+  function compressor(x,z,paint){
+    const proxy=new T.Mesh(new T.CylinderGeometry(.38,.38,2.27,12),paint);
+    proxy.position.set(x,.65,z);proxy.rotation.x=Math.PI/2;root.add(proxy);
+    props.push({proxy,range:lean?14:22,stem:'workshop-air',yaw:Math.PI/2});
+  }
+  function loadProp(stem){
+    if(!propAssets.has(stem))propAssets.set(stem,fetch('images/06_props/'+stem+'.glb').then(r=>{
+      if(!r.ok)throw Error(r.status);
+      return r.arrayBuffer();
+    }).then(buffer=>({
+      g:foundryPropGeometry(T,buffer),
+      mat:new T.MeshStandardMaterial({vertexColors:true,roughness:.43,metalness:.32,envMapIntensity:.64})
+    })));
+    return propAssets.get(stem);
+  }
+  function updateProps(){
+    for(const p of props){
+      const d=eye.distanceToSquared((p.parent||p.proxy).position);
+      const range=p.range+(p.mesh?.visible?2:0);
+      if(!p.requested&&d<(range+5)**2){
+        p.requested=true;
+        const stem=p.stem||'field-kit';
+        loadProp(stem).then(({g,mat})=>{
+          const mesh=p.mesh=new T.Mesh(g,mat);
+          mesh.name=p.stem||'Q1 / Field kit';mesh.visible=false;
+          if(p.parent){p.parent.add(mesh);return}
+          mesh.rotation.y=p.yaw||0;
+          mesh.position.copy(p.proxy.position);mesh.position.y=-g.boundingBox.min.y;
+          root.add(mesh);
+        }).catch(e=>console.warn('Using factory proxy',p.stem,e));
+      }
+      if(p.mesh)p.mesh.visible=d<range*range;
+      p.proxy.visible=!p.mesh?.visible&&d<85*85;
+      if(p.glazing)p.glazing.visible=!!p.mesh?.visible;
+    }
+  }
   const target=new T.WebGLRenderTarget(lean?256:448,lean?144:252,{stencilBuffer:false});
   const grid={value:1}, field={value:null};
   const unit=new T.BoxGeometry(),plane=new T.PlaneGeometry();
   const silhouette=new T.MeshBasicMaterial({color:0xffffff});
-  const fixtures=[], glints=[], panels=[];
+  const fixtures=[], panels=[];
   let playerRig,mirrorRig;
-  let chamfer,shadow,original,guard,guardEcho,portrait,bodyView,patrol,arc,arcMat;
+  let chamfer,shadow,original,guard,guardEcho,officer,portrait,bodyView,patrol,arc,arcMat;
+  let guardLoaded=false;
   function atlas(w,h,draw){
     const c=document.createElement('canvas');c.width=w;c.height=h;
     draw(c.getContext('2d'),w,h);
@@ -89,9 +162,10 @@ function createFoundry(T,root,renderer,scene){
           +texture2D(mgeMirror,screen+vec2(spread*.55,spread)).rgb*.3
           +texture2D(mgeMirror,screen-vec2(spread*.55,spread)).rgb*.3;
         float fresnel=pow(1.-clamp(factoryReflectRay.y,0.,1.),3.);
-        float shine=(.06+.22*fresnel)*(1.-.65*factoryRough);
-        outgoingLight*=vec3(.36,.47,.58)*(.22+footprint*1.48);
-        outgoingLight+=footprint*vec3(.045,.065,.085);
+        float edge=min(min(screen.x,screen.y),min(1.-screen.x,1.-screen.y));
+        float shine=(.035+.21*fresnel)*(1.-.7*factoryRough)*smoothstep(0.,.05,edge);
+        outgoingLight*=vec3(.45,.5,.55)*(.19+footprint*1.53);
+        outgoingLight+=footprint*vec3(.038,.05,.061);
         outgoingLight=mix(outgoingLight,mirror*(.58+.42*mgePower),shine);
         outgoingLight+=factoryLightColor*factoryReflection*mgePower*.42;
         `);
@@ -216,9 +290,7 @@ function createFoundry(T,root,renderer,scene){
     });
     const skin=(k,x,y,z,w,h,angle)=>batch(skins[k],finish,x,y,z,w,h,1,angle);
     if(story)for(const s of [-1,1]){
-      skin(0,-50+s*.421,.578,-56,1.27,.91,s*Math.PI/2);
       skin(1,-55+s*.411,.94,-41,1.27,1.49,s*Math.PI/2);
-      for(const z of [-.39,.39])box(s5Dark,-50,1.175,-56+z,.79,.048,.108);
     }
     const glow=atlas(128,128,c=>{
       const g=c.createRadialGradient(64,64,0,64,64,64);
@@ -259,9 +331,127 @@ function createFoundry(T,root,renderer,scene){
     }),transparent:true,opacity:.58,depthWrite:false});
     const tube=new T.CylinderGeometry(.5,.5,1,8);
     const span=(a,b,r,mat)=>s5Span(tube,mat,new V(...a),new V(...b),r,r);
+    // Q1 crane runway. Hang the acoustic baffles above the cross aisles,
+    // leaving the transfer opening and existing maintenance route unobstructed.
+    if(story){
+      root.userData.moduleLine=createModuleLine(T,root,{box,batch,pipeZ,cylinder,steel,dark:s5Dark,
+        edge:s5Bright,beam,paint:ochre,light:white,assembly,obstacle,shade:arsGroundShade,sign,
+        label:api.signMaterial,shellAsset:()=>loadProp('patrol-07'),lean});
+      const green=new T.MeshBasicMaterial({color:0x66efb0,toneMapped:false});
+      // Keep the central transfer lane free between the two turbine banks.
+      for(const z of [20,38,84,102]){
+        for(const side of [-1,1]){
+          const x=-51+side*20;
+          for(const y of [7.25,8.36]){
+            batch(pipeZ,s5DuctMetal,x,y,z,.79,.79,18);
+            for(const dz of [-8,-4,0,4,8])batch(pipeZ,arsFrame,x,y,z+dz,.929,.929,.21);
+          }
+          for(const dz of [-7,7]){
+            box(beam,x,9.11,z+dz,.21,4.1,.22);
+            box(beam,x-side*2,7,z+dz,5,.19,.24);
+            span([x,9,z+dz],[x-side*2,7,z+dz],.178,s5Flange);
+          }
+          const run=-51+side*8;
+          box(steel,run,8.84,z,.431,.33,17.8);
+          for(const dz of [-5,0,5]){
+            box(green,run,8.639,z+dz,.214,.078,4.52);
+            flare(run,8.6,z+dz,5,2,0x48ef9c);
+            fixtures.push([run,0,z+dz,'#389571',8]);
+          }
+          box(green,-51+side*15.39,.022,z,.093,.024,11);
+        }
+        box(beam,-51,9.21,z,41,.31,.28);
+        for(let i=0;i<16;i++){
+          const x=-71+i*2.5;
+          span([x,i%2?11.22:9.21,z],[x+2.5,i%2?9.21:11.22,z],.205,arsWorn);
+        }
+      }
+      const powerSign=api.signMaterial('Q3    POWER SYSTEMS','MOONSKAI LABS   /   GENERATION HALL','#6fefb9');
+      sign(powerSign,-45,6.04,1.21,13.3,2.74,0);
+      for(const side of [-1,1]){
+        const z=-60+side*10.57;
+        // Flanged stanchions land on concrete curbs. The inspection windows
+        // between them stay open to the line and the rover's patrol lane.
+        const posts=side<0?[-45,-40,-34,-26,-20,-11,-5]:[-45,-41,-30,-23,-18,-11,-5];
+        for(const x of posts){
+          obstacle('runway-foot-'+side+'-'+x,x,z,.89,.93);
+          arsGroundShade(x,z,2.45,2.3);
+          box(beam,x,5.65,z,.32,11.22,.65);
+          for(const dx of [-.218,.218])box(arsWorn,x+dx,5.65,z,.114,11.24,.83);
+          box(steel,x,.624,z,.851,1.25,.889);
+          box(s5Flange,x,1.29,z,.856,.094,.894);
+          box(ochre,x,1.13,z,.86,.117,.905);
+          for(const end of [-1,1]){
+            skin(2,x,.392,z+end*.454,.783,.199,end>0?0:Math.PI);
+            for(const y of [.18,.94])for(const dx of [-.324,.324])
+              batch(pipeZ,s5Dark,x+dx,y,z+end*.452,.058,.058,.031);
+          }
+          span([x,7.65,z],[x,9.065,z-side*1.55],.259,arsWorn);
+        }
+        for(let i=1;i<posts.length;i++){
+          const a=posts[i-1],b=posts[i],x=(a+b)/2,w=b-a-.55;
+          // Cross aisles remain open at the ends and beside the maintenance lift.
+          if(b<=-40||a===-18||a===-20||side>0&&b===-30)continue;
+          obstacle('runway-curb-'+side+'-'+i,x,z,w+.12,.59);
+          box(steel,x,.383,z,w,.766,.574);
+          box(s5Flange,x,.787,z,w,.065,.609);
+          box(ochre,x,.672,z,w,.072,.586);
+          for(const end of [-1,1]){
+            if(side>0||a>-26){
+              box(arsWorn,x,1.169,z+end*.12,w,.741,.16);
+              box(ochre,x,1.56,z+end*.12,w,.067,.18);
+            }
+            for(let k=0;k<3;k++)skin(2,x+(k-1)*w/3,.299,z+end*.293,w/3,.142,end>0?0:Math.PI);
+          }
+          if(side<0&&a<=-26)continue;
+          box(arsWorn,x,3.02,z,w,2.93,.2);
+          for(let k=.14;k<w;k+=.286)box(steel,a+.27+k,3.05,z,.072,2.85,.276);
+          box(s5Dark,x,3.69,z,w,.22,.44);
+          box(ice,x,3.675,z-side*.235,w*.89,.085,.064);
+        }
+        for(const x of [-43,-31,-19,-7]){
+          box(steel,x,7.94,z,11.98,7.04,.21);
+          for(let i=0;i<24;i++)box(arsWorn,x-5.75+i*.5,8.62,z,.114,5.69,.34);
+          for(const y of [4.44,5.75,9.7])box(s5Dark,x,y,z,12,.25,.58);
+          box(ochre,x,4.62,z,11.94,.104,.28);
+          box(ice,x,5.56,z,9.65,.092,.31);
+          box(s5Bright,x,5.49,z,9.81,.043,.42);
+          for(const dz of [-.39,.39]){
+            box(beam,x-5.8,7.94,z+dz,.37,7.07,.36);
+            box(s5Flange,x-5.8,7.94,z+dz*1.49,.59,7.07,.064);
+          }
+          if(side<0){
+            box(beam,x,9.08,-60,.29,.28,21);
+            box(beam,x,11.24,-60,.29,.28,21);
+            for(let k=0;k<10;k++){
+              const a=-70.5+2.1*k;
+              span([x,k%2?11.24:9.08,a],[x,k%2?9.08:11.24,a+2.1],.225,arsWorn);
+            }
+          }
+        }
+        // Recessed electrical cabinets and cable trays on the transfer wall.
+        for(const offset of [13,23,33,43]){
+          const b=-60+side*offset;
+          box(arsWorn,-.83,4.5,b,.32,2.45,9.94);
+          for(const dz of [-4.74,4.74]){
+            box(beam,-.99,5.73,b+dz,.5,11.4,.48);
+            box(ochre,-1.26,.93,b+dz,.08,1.73,.54);
+          }
+          for(const y of [6.28,6.68,7.08])batch(pipeZ,s5DuctMetal,-1.16,y,b,.31,.31,10);
+          for(const dz of [-3,-1,1,3]){
+            box(steel,-.85,1.42,b+dz,.34,2.84,1.95);
+            box(arsWorn,-1.04,1.52,b+dz,.07,2.54,1.81);
+            box(s5Dark,-1.09,2.13,b+dz,.05,.55,1.31);
+            box(ice,-1.13,2.18,b+dz,.035,.09,.61);
+          }
+          box(white,-1.19,3.19,b,.21,.095,7.83);
+          fixtures.push([-2,0,b,'#8caeba',6]);
+        }
+      }
+    }
     // MGE-R04.W: Exterior glazing only.
     for(const q of sectors){
-      const display=panel(q),blue=q.id==='Q1'||q.id==='Q3',accent=blue?ice:amber;
+      const display=panel(q),blue=q.id==='Q1'||q.id==='Q3',accent=story&&q.id==='Q3'?new T.MeshBasicMaterial({color:0x63efac,toneMapped:false}):blue?ice:amber;
       for(let axis=0;axis<2;axis++){
         const pos=(u,y,v)=>axis?[q.cx+v,y,q.cz+u]:[q.cx+u,y,q.cz+v];
         const bar=(m,u,y,v,w,h,d)=>box(m,...pos(u,y,v),axis?d:w,h,axis?w:d);
@@ -374,7 +564,7 @@ function createFoundry(T,root,renderer,scene){
             box(inox,x,y,z+s*d*.5,w,.044,.06);
             box(inox,x+s*w*.5,y,z,.06,.044,d);
           }
-          if(dx!==-24){
+          if(dx!==-24||q.id==="Q2"){
             const rail=x+s*w*.435;
             box(inox,rail,1.704,z,.09,.028,d*.86);
             box(ochre,rail,.86,z,.08,.16,d*.862);
@@ -391,16 +581,6 @@ function createFoundry(T,root,renderer,scene){
           }
         }
         if(dx===24||dx===-20){
-          // Socket reduces the apparent gap between the rotor and its bed.
-          const cx=x+w*.11,cz=z-d*.12;
-          for(const s of [-1,1]){
-            box(arsFrame,cx+s*.78,1.44,cz,.28,.41,1.04);
-            box(s5Bright,cx+s*.78,1.53,cz,.3,.055,1.11);
-            for(let j=0;j<8;j++){
-              const a=j*Math.PI*.25;
-              batch(pipeX,arsWorn,cx+s*.917,1.835+Math.sin(a)*.376,cz+Math.cos(a)*.376,.062,.067,.067);
-            }
-          }
           box(steel,x, .804,z,w*.64,.60,d*.54);
           for(const s of [-1,1])for(let n=-2;n<=2;n++){
             skin(1,x+n*w*.126,.814,z+s*(d*.27+.006),w*.12,.56,s>0?0:Math.PI);
@@ -416,8 +596,7 @@ function createFoundry(T,root,renderer,scene){
         box(steel,x,4.5,z-d*.39,w*.91,.46,.45);
         box(white,x,4.23,z-d*.39,w*.76,.07,.34);
         flare(x,4.12,z-d*.39,w,2.4,0x98cfff);
-        fixtures.push([x,0,z,'#f2b17a',9]);
-        if(dx===24)glints.push(new V(x+.6,2.14,z-.3));
+        fixtures.push([x,0,z,q.id==='Q2'?'#d894c3':'#a6d7e8',9]);
       }
     }
     for(const q of sectors)for(const dx of [-36,-12,12,36])for(const dz of [-36,-12,12,36]){
@@ -438,18 +617,18 @@ function createFoundry(T,root,renderer,scene){
     arc=new T.Points(sparks,arcMat);arc.frustumCulled=false;root.add(arc);
     const glimmer=new T.Sprite(new T.SpriteMaterial({map:glow,color:0x94eaff,
       blending:T.AdditiveBlending,depthWrite:false,transparent:true,toneMapped:false}));
-    glimmer.scale.set(2.4,2.4,1);arc.add(glimmer);
+    glimmer.scale.set(.87,.87,1);arc.add(glimmer);
     const contact=atlas(128,128,c=>{
       const g=c.createRadialGradient(64,64,0,64,64,64);
       for(const [t,a] of [[0,1],[.35,.98],[.54,.77],[.78,.23],[1,0]])g.addColorStop(t,'rgba(0,0,0,'+a+')');
       c.fillStyle=g;c.fillRect(0,0,128,128);
     });
     shadow=new T.MeshBasicMaterial({map:contact,transparent:true,depthWrite:false,color:0});
-    shadow.opacity=.96;
+    shadow.opacity=.56;
     obstacle('guard-station',-40,-55,.64,.64);
     arsGroundShade(-40,-55,1.52,1.12);
     const sheet=new T.TextureLoader().load('images/07_character_references/moonskai-shift.png',()=>{
-      guard.visible=true;
+      guardLoaded=true;
     });
     sheet.colorSpace=T.SRGBColorSpace;
     function character(row){
@@ -478,6 +657,14 @@ function createFoundry(T,root,renderer,scene){
     bodyView.frustumCulled=false;bodyView.visible=false;root.add(bodyView);
     guard=character(1);guard.position.set(-40,-.085,-55);
     guardEcho=guard.clone();glass.add(guardEcho);
+    if(story){
+      officer=new T.Mesh(new T.BufferGeometry(),new T.MeshBasicMaterial({visible:false}));
+      officer.name='Q1 / Security duty';
+      officer.position.set(-40,0,-55);
+      officer.userData.fitEquipment=fitSecurity;
+      officer.userData.postHeading=-Math.PI/2;
+      root.add(officer);
+    }
   }
 
   // Vertical image planes share an atlas. Their UVs, not the texture, change
@@ -661,63 +848,30 @@ function createFoundry(T,root,renderer,scene){
     attr.needsUpdate=true;
   }
 
-  function reflectPlayer(camera,virtual,mirror,gait,room){
-    (room||root).userData.updateFixtureViews?.(virtual);
-    if(room)room.add(portrait);
+  function reflectPlayer(camera,virtual,floorY,gait,room){
+    const parent=room||root;
+    parent.userData.updateFixtureViews?.(virtual);
     const body=portrait;
-    body.visible=guard.visible;
-    body.position.copy(city.walkPos);
-    body.position.y=mirror.floorY;
-    camera.getWorldDirection(forward);
-    faceObserver(body,virtual.position,
-      Math.atan2(forward.x,forward.z));
-
+    body.visible=false;
     if(mirrorRig){
-      body.visible=false;
-      if(mirrorRig.parent!==(room||root))(room||root).add(mirrorRig);
-      mirrorRig.position.copy(body.position);
+      if(mirrorRig.parent!==parent)parent.add(mirrorRig);
+      mirrorRig.position.copy(city.walkPos);
+      mirrorRig.position.y=floorY;
       mirrorRig.userData.pose(gait,city.yaw,deck.crouch);
-      mirrorRig.visible=guard.visible;
-    }
-    let headY;
-    if(body.visible){
+    }else if(body.material.map.image){
+      if(body.parent!==parent)parent.add(body);
+      body.visible=true;
+      body.position.copy(city.walkPos);
+      body.position.y=floorY;
+      faceObserver(body,virtual.position,city.yaw);
       const col=Math.abs(body.userData.key||0);
       const bounds=portraitBounds(body)[col];
       const [feet,head]=bounds;
       const scale=1/Math.max(.5,head-feet);
 
       body.scale.set(.98*scale,1.98*scale,1);
-      body.position.y=mirror.floorY-feet*body.scale.y;
+      body.position.y=floorY-feet*body.scale.y;
       posePortrait(body,bounds,gait);
-
-      headY=body.position.y+head*body.scale.y;
-    }else if(mirrorRig?.visible){
-      headY=mirror.floorY+mirrorRig.geometry.boundingBox.max.y-(deck.crouch?.39:0);
-    }
-    if(headY!==undefined){
-      if(!mirror.physical&&new URLSearchParams(location.search).get('mirror')!=='physical'){
-        const distance=Math.max(.08,camera.position.x-mirror.x);
-        const coverage=T.MathUtils.clamp(.52+1.62/distance,.82,2.85);
-        const height=(headY-mirror.floorY)*.5/coverage;
-        const width=height*mirror.width/mirror.height;
-        // Keep the face inside the visible aperture even above a tall sink.
-        const framing=T.MathUtils.smoothstep(distance,1.05,3.5);
-        const close=T.MathUtils.clamp((camera.position.y+.36-mirror.y)/mirror.height,-.08,.34);
-        const cy=(headY+camera.position.y)*.5-height*T.MathUtils.lerp(close,.44,framing);
-        const cz=camera.position.z+
-          (mirror.z-camera.position.z)*width/mirror.width;
-        const k=virtual.near/distance;
-
-        virtual.projectionMatrix.makePerspective(
-          (cz-width*.5-camera.position.z)*k,
-          (cz+width*.5-camera.position.z)*k,
-          (cy+height*.5-camera.position.y)*k,
-          (cy-height*.5-camera.position.y)*k,
-          virtual.near,virtual.far
-        );
-        virtual.projectionMatrixInverse
-          .copy(virtual.projectionMatrix).invert();
-      }
     }
 
     if(room)return;
@@ -795,6 +949,9 @@ function createFoundry(T,root,renderer,scene){
   // One small lighting field for the whole site. All four floor materials
   // sample it at physical world coordinates, independently of tile rotation.
   function finish(obstacles,actors,player,ai){
+    const platform=root.getObjectByName('Q1 / Maintenance platform');
+    if(platform)fitLift(platform,actors.find(a=>a.kind==='human').mesh);
+    if(root.userData.moduleLine)serviceWalkers(T,root,actors,assembly,shadow);
     const tex=atlas(1024,1024,(c,w,h)=>{
       c.translate(w/2,h/2);c.scale(w/240,h/240);
       c.fillStyle='#263240';c.fillRect(-120,-120,240,240);
@@ -806,10 +963,12 @@ function createFoundry(T,root,renderer,scene){
       }
       c.globalCompositeOperation='source-over';
       for(const b of obstacles){
-        for(const spread of [2,1,.5,.25]){
-          c.fillStyle='rgba(1,5,12,.28)';
-          c.fillRect(b.minX-spread,b.minZ-spread,b.maxX-b.minX+2*spread,b.maxZ-b.minZ+2*spread);
-        }
+          // Bake the wide penumbra and tight base into the existing light field.
+          c.shadowColor='rgba(0,2,7,.72)';
+          c.shadowBlur=8;c.fillStyle='#080e15';
+          c.fillRect(b.minX,b.minZ,b.maxX-b.minX,b.maxZ-b.minZ);
+          c.shadowBlur=2;
+          c.fillRect(b.minX,b.minZ,b.maxX-b.minX,b.maxZ-b.minZ);
       }
     });
     tex.flipY=false;tex.colorSpace=T.NoColorSpace;field.value=tex;
@@ -843,62 +1002,241 @@ function createFoundry(T,root,renderer,scene){
     }
     return {add,box,done};
   }
+  function fitLift(lift,worker){
+    const steel=0x8896a1,paint=0xe5a124,rubber=0x18232c,kit=assembly(lift);
+    const pin=new T.CylinderGeometry(.022,.022,.022,8);
+    for(const side of [-1,1]){
+      kit.box(steel,0,-.123,side*.777,1.51,.044,.018,.005);
+      kit.box(rubber,0,.072,side*.703,1.46,.135,.033,.005);
+      kit.box(steel,0,.14,side*.703,1.47,.015,.037,.004);
+      for(const u of [-.69,.5]){
+        kit.box(steel,u,.087,side*.701,.106,.169,.088,.007);
+        kit.add(pin,rubber,u,.115,side*.749,Math.PI/2);
+      }
+      for(let i=-3;i<=3;i++){
+        kit.box(rubber,i*.176,-.053,side*.777,.089,.094,.007,.002,0,0,-.49);
+        kit.add(pin,steel,i*.176,-.119,side*.79,Math.PI/2);
+      }
+      for(let i=1;i<=5;i++)
+        kit.box(steel,0,.006,side*.11*i,1.42,.006,.016,.002);
+    }
+    kit.box(paint,.484,.944,-.664,.313,.209,.215,.023);
+    kit.box(rubber,.484,1.049,-.664,.279,.021,.187,.006);
+    for(const [x,color] of [[.403,0xc22c18],[.484,0x58df9e],[.565,steel]]){
+      kit.add(new T.CylinderGeometry(.036,.036,.021,16),steel,x,1.066,-.664);
+      kit.add(new T.CylinderGeometry(.029,.029,x<.45?.048:.023,16),color,x,1.086,-.664);
+    }
+    kit.box(rubber,.49,.909,-.55,.184,.076,.018,.004);
+    for(let k=-1;k<=1;k++)kit.box(0x8de9dd,.49+k*.05,.919,-.539,.034,.016,.005,.002);
+    kit.done().name='Q1 / Maintenance lift controls';
+    const pool=new T.Mesh(plane,shadow);
+    pool.rotation.x=-Math.PI/2;pool.scale.set(1.05,.84,1);
+    pool.position.y=.019;worker.add(pool);
+  }
+  // Diffuse bounce from the pale aisle floor. Keep this local to the two
+  // speaking rigs so no additional realtime light is evaluated on the plant.
+  function aisleBounce(body){
+    const fabric=body.material,portrait=fabric.onBeforeCompile;
+    fabric.customProgramCacheKey=()=>'q1-aisle-fill';
+    fabric.onBeforeCompile=shader=>{
+      portrait(shader);
+      shader.uniforms.aislePower=grid;
+      shader.fragmentShader='uniform float aislePower;\n'+shader.fragmentShader.replace('#include <lights_fragment_end>',`
+        #include <lights_fragment_end>
+        vec3 localN=inverseTransformDirection(normal,viewMatrix);
+        float wrap=.58-.33*localN.y;
+        reflectedLight.indirectDiffuse+=diffuseColor.rgb*vec3(.48,.51,.55)*wrap*aislePower;
+      `);
+    };
+  }
+  function fitTechnician(body){
+    aisleBounce(body);
+    // VT_R02 head and chest sockets follow Luis off the lift.
+    const cap=assembly(body.getObjectByName('Head'),.13,.46);
+    const safety=0xf8ae28,strap=0x1c2833;
+    cap.add(new T.SphereGeometry(1,28,12,0,Math.PI*2,0,Math.PI/2)
+      .scale(.108,.113,.132),safety,0,.104,.002);
+    cap.add(new T.CylinderGeometry(.112,.114,.014,32).scale(1,1,1.19),strap,0,.102,.002);
+    cap.add(new T.CylinderGeometry(.115,.116,.009,32).scale(1,1,1.33),safety,0,.096,.021);
+    cap.box(strap,0,.13,.133,.074,.046,.023,.008);
+    cap.box(0xe0e8df,0,.13,.146,.054,.027,.005,.002);
+    for(const s of [-1,1]){
+      cap.box(strap,s*.097,.067,-.003,.033,.1,.024);
+      cap.box(strap,s*.093,.029,-.003,.05,.091,.073,.022);
+      cap.box(safety,s*.109,.031,-.003,.03,.078,.061,.014);
+    }
+    cap.done().name='Q1 / Luis / safety helmet';
+    const radio=assembly(body.getObjectByName('Chest'),.23,.56);
+    radio.box(strap,.096,.021,.139,.072,.115,.04,.009);
+    radio.box(strap,.12,.106,.142,.01,.078,.011,.004);
+    for(let k=0;k<5;k++)radio.box(0x525c61,.096,.007+k*.009,.16,.052,.004,.003,.001);
+    radio.box(0x59e8b8,.111,.061,.161,.011,.006,.003,.001);
+    radio.done().name='Q1 / Luis / radio';
+    for(const side of ['L','R']){
+      const cuff=assembly(body.getObjectByName(side+'_Hand'),.06,.74);
+      cuff.add(new T.CylinderGeometry(.058,.049,.072,16).scale(1,1,.84),strap,0,.015,0);
+      cuff.add(new T.CylinderGeometry(.057,.056,.009,16).scale(1,1,.85),safety,0,.038,0);
+      cuff.box(0x39414a,0,.007,.039,.067,.029,.009,.004);
+      cuff.done();
+    }
+    // Bind-space reflective tape deforms with the coveralls.
+    const cloth=body.material,portraitShader=cloth.onBeforeCompile;
+    cloth.customProgramCacheKey=()=>'q1-maintenance-1';
+    cloth.onBeforeCompile=shader=>{
+      portraitShader(shader);
+      shader.vertexShader='varying vec3 workwear;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        float j=skinIndex.x;
+        bool glove=(j>=7. && j<=18.) || (j>=25. && j<=36.);
+        workwear=vec3(position.xy,glove ? -1. : step(j,2.));`);
+      shader.fragmentShader='varying vec3 workwear;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        if(workwear.z<-.8 && workwear.y<.97){
+          diffuseColor.rgb=vec3(.017,.023,.029)+diffuseColor.rgb*.052;
+        }
+        if(workwear.z>.8 && workwear.y>1.022 && workwear.y<1.52){
+          float band=min(abs(abs(workwear.x)-.101),abs(workwear.y-1.109));
+          float fabric=clamp(.48+dot(diffuseColor.rgb,vec3(2.4)),.49,1.15);
+          vec3 web=mix(vec3(.72,.78,.71),vec3(.94,.32,.018),smoothstep(.015,.018,band));
+          diffuseColor.rgb=mix(web*fabric,diffuseColor.rgb,smoothstep(.036,.039,band));
+        }`);
+    };
+  }
+  function fitSecurity(body){
+    aisleBounce(body);
+    const gear=assembly(body.getObjectByName('Chest'),.12,.65);
+    const cloth=0x25313f,web=0x121b26,clip=0x515d67;
+    // Body armour, stitched webbing, chest camera and a shoulder microphone.
+    gear.box(cloth,0,-.021,.106,.346,.322,.124,.048);
+    gear.box(web,0,-.03,.166,.277,.234,.024,.017);
+    for(const s of [-1,1]){
+      gear.box(web,s*.124,.104,.102,.073,.17,.081,.019,0,0,s*.08);
+      gear.box(clip,s*.124,.089,.145,.058,.024,.012,.004);
+      for(let i=0;i<4;i++)gear.box(cloth,s*.069,-.127+i*.029,.18,.125,.017,.009,.003);
+    }
+    gear.box(web,0,.02,.193,.064,.082,.033,.008);
+    for(const s of [-1,1]){
+      // Flapped utility pouches with folded gussets, pull tabs and snaps.
+      gear.box(web,.099*s,-.087,.198,.081,.125,.052,.012);
+      gear.box(cloth,.099*s,-.052,.224,.082,.053,.014,.006);
+      gear.box(web,.099*s,-.079,.232,.022,.056,.008,.003);
+      gear.add(new T.CylinderGeometry(.006,.006,.004,8),clip,.099*s,-.075,.238,Math.PI/2);
+      gear.box(clip,.134*s,.122,.126,.043,.009,.012,.002);
+    }
+    gear.add(new T.CylinderGeometry(.019,.019,.009,12),clip,0,.036,.214,Math.PI/2);
+    gear.add(new T.CylinderGeometry(.013,.013,.012,12),0x071220,0,.036,.217,Math.PI/2);
+    gear.box(0xdf6132,.014,-.004,.211,.007,.004,.003,.001);
+    gear.box(web,-.128,.095,.164,.064,.083,.04,.012);
+    for(let j=0;j<5;j++)gear.box(clip,-.128,.075+j*.009,.185,.042,.003,.003,.001);
+    // Wrap the carrier and attached fittings around the ribcage.
+    const carrier=gear.done().geometry;
+    const p=carrier.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i);
+      p.setXYZ(i,x*(1-.19*T.MathUtils.smoothstep(y,.044,.137)),y,
+        p.getZ(i)-1.68*x*x-.018*T.MathUtils.smoothstep(y,.042,.145));
+    }
+    carrier.computeVertexNormals();
+    const belt=assembly(body.getObjectByName('Hips'),.14,.56);
+    for(const s of [-1,1]){
+      belt.box(web,s*.133,.058,.128,.098,.111,.071,.013,0,s*.39);
+      belt.box(cloth,s*.137,.081,.151,.096,.048,.037,.01,0,s*.39);
+    }
+    belt.box(clip,0,.057,.156,.098,.063,.029,.008);
+    belt.box(web,0,.057,.172,.079,.043,.012,.005);
+    belt.done();
+    for(const side of ['L','R']){
+      const cuff=assembly(body.getObjectByName(side+'_Hand'),.1,.68);
+      cuff.add(new T.CylinderGeometry(.051,.044,.058,16).scale(1,1,.84),web,0,.006,0);
+      cuff.box(cloth,0,.007,.037,.046,.023,.008,.003);
+      cuff.done();
+    }
+    const {color,skinIndex,position}=body.geometry.attributes;
+    for(let i=0;i<position.count;i++){
+      const j=skinIndex.getX(i);
+      if(((j>=7&&j<=18)||(j>=25&&j<=36))&&position.getY(i)<.98)color.setXYZ(i,.09,.14,.21);
+    }
+  }
   function detailRover(rover,head){
-    const deck=assembly(rover),sensor=assembly(head);
-    const black=0x121c24,paint=0xd2dbdb,trim=0xff9b2b,edge=0x80909c;
+    const black=0x11181e,rubber=0x20262a,paint=0xd7dee0,trim=0xf38122,edge=0x86949f;
     const led=rover.children.find(o=>o.material?.isMeshBasicMaterial)?.material;
     const red=head.children[2];
-    // Keep the existing articulated scanner and lamp, replace the flat hull.
-    for(const child of [...rover.children])if(child!==head&&!child.material?.isMeshBasicMaterial)rover.remove(child);
-    for(const child of [...head.children])if(child!==red)head.remove(child);
-    deck.box(black,0,.38,0,1.27,.41,1.84,.12);
-    deck.box(paint,0,.693,0,1.52,.48,1.88,.115);
-    deck.box(black,0,.91,-.04,1.3,.15,1.47,.055);
-    deck.box(edge,0,.986,-.04,1.13,.055,1.34);
-    deck.add(new T.CylinderGeometry(.27,.34,.15,24),black,0,1.063,-.12);
-    deck.add(new T.CylinderGeometry(.275,.275,.04,24),trim,0,1.105,-.12);
-    for(const s of [-1,1]){
-      deck.box(black,s*.412,1.017,.26,.23,.024,.54);
-      for(let j=0;j<8;j++)deck.box(edge,s*.412,1.035,.04+j*.062,.21,.022,.031,.005,-.28);
-      deck.box(trim,s*.423,1.019,-.39,.053,.014,.34,.005);
+    rover.clear();rover.add(head);head.clear();head.add(red);
+    head.position.set(0,1.356,-.12);
+    const sensor=assembly(head);
+    sensor.add(new T.CylinderGeometry(.146,.205,.12,20),black,0,-.08,0);
+    sensor.add(new T.SphereGeometry(.162,20,14),paint,0,.052,0);
+    sensor.add(new T.CylinderGeometry(.102,.118,.105,20),black,0,.054,.148,Math.PI/2);
+    sensor.add(new T.CylinderGeometry(.068,.081,.026,20),0x26576b,0,.054,.212,Math.PI/2);
+    sensor.add(new T.SphereGeometry(.049,16,10),0x081222,0,.054,.214);
+    for(const s of [-1,1])sensor.add(new T.CylinderGeometry(.067,.067,.053,16),edge,.151*s,.04,0,0,0,Math.PI/2);
+    red.scale.set(.026,.016,.01);red.position.set(.065,.017,.203);
+    sensor.done();
+    const frame=assembly(rover);
+    frame.box(black,0,.505,0,.95,.458,1.8,.1);
+    frame.box(paint,0,.894,0,1.07,.42,1.66,.133);
+    frame.add(new T.CylinderGeometry(.25,.29,.15,16),black,0,1.155,-.12);
+    const low=frame.done();
+    // Follow the Blender cowl slopes. The laminated panes share one glossy draw.
+    const panes=[];
+    function pane(a,b,c,d){panes.push(...a,...b,...c,...a,...c,...d)}
+    pane([-.288,.927,.802],[.288,.927,.802],[.229,1.10,.562],[-.229,1.10,.562]);
+    pane([.248,.928,-.79],[-.248,.928,-.79],[-.222,1.093,-.614],[.222,1.093,-.614]);
+    for(const s of [-1,1])for(const [a,b] of [[-.418,.033],[.122,.389]]){
+      pane([s*.557,.914,-a],[s*.557,.914,-b],[s*.459,1.102,-b*.79],[s*.459,1.102,-a*.79]);
     }
-    deck.box(black,.4,1.19,-.56,.034,.49,.034);
-    const tire=new T.TorusGeometry(.213,.099,8,24),hub=new T.CylinderGeometry(.163,.163,.24,18);
-    const bolt=new T.CylinderGeometry(.016,.016,.02,6);
+    const windshield=new T.BufferGeometry();
+    windshield.setAttribute('position',new T.Float32BufferAttribute(panes,3));
+    windshield.computeVertexNormals();
+    const glassCab=new T.Mesh(windshield,new T.MeshPhysicalMaterial({
+      color:0x092234,metalness:.34,roughness:.175,clearcoat:1,envMapIntensity:1.18,side:T.DoubleSide
+    }));
+    glassCab.name='Patrol / laminated glazing';rover.add(glassCab);
+    glassCab.visible=false;
+    const strip=new T.Mesh(chamfer(.234,.014,.012,.003),led);
+    strip.position.set(0,.741,1.011);rover.add(strip);
+    const wheel=assembly(rover,.19,.65);
+    // Axle along X. Use one indexed profile and one shared set of tread blocks.
+    const profile=[[.17,-.123],[.27,-.143],[.331,-.133],[.365,-.101],[.374,-.071],
+      [.374,.071],[.365,.101],[.331,.133],[.27,.143],[.17,.123]];
+    wheel.add(new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),32),rubber,0,0,0,0,0,-Math.PI/2);
+    const block=new T.BoxGeometry(.143,.041,.076);
+    for(let j=0;j<24;j++)for(const s of [-1,1]){
+      const a=(j+s*.112)*Math.PI/12;
+      wheel.add(block,0x303336,s*.069,.369*Math.cos(a),.369*Math.sin(a),a,s*.41,0);
+      if(!(j%2))wheel.add(block,0x282b2e,s*.108,.332*Math.cos(a),.332*Math.sin(a),a,0,-s*.65);
+    }
+    for(const [radius,width,color,n] of [[.185,.247,edge,24],[.153,.261,black,24],[.08,.284,edge,12],[.049,.302,trim,8]]){
+      wheel.add(new T.CylinderGeometry(radius,radius,width,n),color,0,0,0,0,0,Math.PI/2);
+    }
+    for(let j=0;j<8;j++){
+      const a=j*Math.PI/4;
+      wheel.add(new T.CylinderGeometry(.013,.013,.276,6),paint,0,Math.sin(a)*.115,Math.cos(a)*.115,0,0,Math.PI/2);
+    }
     for(const s of [-1,1]){
-      deck.box(black,0,.53,s*.933,1.32,.19,.15,.042);
-      deck.box(black,0,.74,s*.942,1.14,.14,.045);
-      deck.box(black,s*.76,.705,0,.035,.25,1.32);
-      deck.box(trim,s*.784,.785,0,.02,.039,1.25);
-      for(let j=-3;j<=3;j++)deck.box(edge,s*.786,.666,j*.068,.025,.122,.026,.004,-.33);
-      for(const z of [-.572,.572]){
-        deck.add(tire,black,.745*s,.31,z,0,Math.PI/2);
-        deck.add(hub,edge,.751*s,.31,z,0,0,Math.PI/2);
-        deck.box(paint,s*.729,.65,z,.39,.135,.79,.061);
-        deck.box(black,s*.739,.587,z,.38,.057,.74);
-        deck.add(new T.CylinderGeometry(.112,.112,.023,16),black,.878*s,.31,z,0,0,Math.PI/2);
-        deck.add(new T.CylinderGeometry(.059,.059,.028,8),trim,.894*s,.31,z,0,0,Math.PI/2);
-        for(let i=0;i<6;i++)deck.add(bolt,paint,.885*s,.31+Math.cos(i*1.047)*.133,z+Math.sin(i*1.047)*.133,0,0,Math.PI/2);
-        for(let j=0;j<14;j++){
-          const a=j*Math.PI/7;
-          deck.box(0x29343d,.744*s,.31+Math.cos(a)*.306,z+Math.sin(a)*.306,.226,.025,.067,.006,a);
-        }
+      wheel.add(new T.TorusGeometry(.213,.009,6,32),0x3b4043,s*.137,0,0,0,Math.PI/2);
+      wheel.add(new T.TorusGeometry(.169,.012,6,32),edge,s*.134,0,0,0,Math.PI/2);
+      for(let i=0;i<8;i++){
+        const a=(i+.5)*Math.PI/4;
+        wheel.box(0x63717c,s*.136,.113*Math.cos(a),.113*Math.sin(a),.015,.087,.024,.003,a);
       }
-      if(led){const strip=new T.Mesh(chamfer(1.02,.044,.02,.005),led);strip.position.set(0,.75,s*.969);rover.add(strip)}
     }
-    sensor.box(paint,0,.038,0,.82,.34,.6,.09);
-    sensor.box(black,0,.028,.285,.715,.22,.08,.038);
-    sensor.box(trim,0,.164,0,.835,.036,.43);
-    red.position.z=.331;
-    deck.done();sensor.done();
-    const decal=atlas(512,128,(c,w,h)=>{
-      c.fillStyle='#13202d';c.fillRect(0,0,w,h);c.fillStyle='#e9f5ff';c.font='900 78px Arial';c.fillText('MSK  07',28,94);
-      c.fillStyle='#ff932e';c.fillRect(406,12,28,104);c.fillRect(449,12,28,104);
-    });
-    const badge=new T.MeshBasicMaterial({map:decal});
-    for(const s of [-1,1]){
-      const panel=new T.Mesh(plane,badge);panel.position.set(.777*s,.736,.425);panel.scale.set(.38,.095,1);panel.rotation.y=s*Math.PI/2;rover.add(panel);
-    }
+    const prototype=wheel.done();rover.remove(prototype);
+    const tires=new T.InstancedMesh(prototype.geometry,prototype.material,4);
+    rover.add(tires);
+    let roll=0,steer=0;
+    rover.userData.roll=(distance,turn=0)=>{
+      roll=(roll+distance/.389)%(2*Math.PI);
+      steer=(steer+turn*.753/.389)%(2*Math.PI);
+      let i=0;
+      for(const x of [-.753,.753]){
+        matrix.makeRotationX(roll-Math.sign(x)*steer);
+        for(const z of [-.575,.575])tires.setMatrixAt(i++,matrix.setPosition(x,.389,z));
+      }
+      tires.instanceMatrix.needsUpdate=true;
+    };
+    rover.userData.roll(0);
+    props.push({proxy:low,glazing:glassCab,range:lean?13:28,stem:'patrol-07',parent:rover});
   }
   const frustum=new T.Frustum(),prev=new V(999,999,999),dir=new V();
   const sphere=new T.Sphere();
@@ -943,10 +1281,19 @@ function createFoundry(T,root,renderer,scene){
   function prepare(camera,t){
     root.userData.updateFixtureViews(camera);
     camera.updateMatrixWorld();eye.copy(camera.position);camera.getWorldDirection(forward);
+    updateProps();
     faceObserver(guard,eye,-Math.PI/2);
-    guardEcho.visible=guard.visible;guardEcho.rotation.copy(guard.rotation);
+    const near=officer?.userData.rig&&eye.distanceToSquared(officer.position)<(officer.visible?24:20)**2;
+    if(officer){
+      officer.visible=!!near;
+      if(near)officer.userData.animate(eye,t,false,t<officer.userData.talkingUntil);
+    }
+    guard.visible=guardLoaded&&!near;
+    guardEcho.visible=guardLoaded;guardEcho.rotation.copy(guard.rotation);
     grid.value=renderer.toneMappingExposure<.8 ? .23 : 1;
+    for(const screen of root.userData.stationScreens||[])screen.color.setScalar(grid.value);
     root.userData.cycleFactory?.(eye,t,grid.value>.5);
+    root.userData.moduleLine?.(eye,t,grid.value>.5);
     if(eye.distanceToSquared(prev)>3.24||forward.dot(dir)<.995||camera.projectionMatrix.elements[0]!==zoom)compact(camera);
     let i=proxyCount;
     for(const {pos,w,h,d,color,s} of tracks){
@@ -955,10 +1302,10 @@ function createFoundry(T,root,renderer,scene){
       original.setMatrixAt(i,matrix);original.setColorAt(i++,color);
     }
     original.count=i;original.instanceMatrix.needsUpdate=true;original.instanceColor.needsUpdate=true;
-    const active=eye.x>0?1:0;
-    arc.position.copy(glints[active]);
-    arc.visible=grid.value>.5&&eye.distanceToSquared(arc.position)<2304&&t%3.2<1.26;
-    if(arc.visible){
+    const weld=root.userData.weld;
+    arc.visible=!!weld;
+    if(weld){
+      arc.position.copy(weld);arc.position.y-=.55;
       const a=arc.geometry.attributes.position;
       for(let k=0;k<a.count;k++){
         const f=(t*1.73+k*.618)%1;
@@ -980,11 +1327,11 @@ function createFoundry(T,root,renderer,scene){
     try{
       if((!room||room.userData.mirror)&&root.userData.hcpsRenderMirrors?.(room))return;
       surfaces.render(room||root,room||scene,camera,
-        virtual=>reflectPlayer(camera,virtual,{physical:true,floorY:0},mgeGait,room),
+        virtual=>reflectPlayer(camera,virtual,0,mgeGait,room),
         ()=>{hideReflection();room?.userData.updateFixtureViews?.(camera)});
     }finally{if(playerRig)playerRig.visible=!!rigVisible;if(bodyView)bodyView.visible=visible}
   }
-  return {hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
+  return {serviceChest,compressor,get officer(){return officer},hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,fitTechnician,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
     optics:factoryOptics(T,renderer,lean)};
 }
 // Depth-aware contact shading and light scatter. Factory only, no history buffers.
@@ -1038,9 +1385,10 @@ function factoryOptics(T,renderer,lean){
           occ+=horizon*(1.-smoothstep(.0,radius,d));
         }
         vec3 c=texture2D(lit,uv0+offset*px*19.).rgb;
-        glow+=clamp(c-.52,0.,4.);
+        float brightness=max(c.r,max(c.g,c.b));
+        glow+=min(c,vec3(4.))*smoothstep(.98,1.85,brightness);
       }
-      gl_FragColor=vec4(glow*.1,exp(-.57*occ));
+      gl_FragColor=vec4(glow*.1,max(.43,exp(-.66*occ)));
     }
   `);
   const grainMode=
@@ -1059,7 +1407,7 @@ function factoryOptics(T,renderer,lean){
       float ao=.38*a.a+.155*b.a;
       vec3 light=texture2D(lit,uv0).rgb;
       vec3 c=light*mix(ao,1.,smoothstep(.45,1.4,max(max(light.r,light.g),light.b)));
-      c+=(a.rgb+b.rgb)*.049;
+      c+=(a.rgb+b.rgb)*.034;
       vec2 v=uv0-.5;
       c*=1.12-.69*dot(v,v);
       gl_FragColor=vec4(c,1.);

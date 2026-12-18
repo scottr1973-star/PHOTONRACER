@@ -94,7 +94,8 @@ const employeeKit=(()=>{
 function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,save}){
   switch(k){
     case 'production':travel('factory','door');break;
-    case 'exit':travel(f.breach?'A':'R01',f.breach?'egress':'public');break;
+    case 'exit':travel('A','egress');break;
+    case 'eastReturn':travel('A','eastReturn');break;
     case 'admin':if(f.badge||f.pass)travel('G','door');else say('Register at the left desk for an employee badge.');break;
     case 'wash':travel('WC','door');break;
     case 'foyer':travel('A','wash');break;
@@ -118,10 +119,10 @@ function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,sa
       else say('Main entrance • Visitor arrivals open. Use the rear corridor to reach production.');
       break;
     case 'injured':
-      if(!f.aided)speak('Employee',state.med?'You found a kit. Can you stay with me a second? My hands won’t stop shaking.':'Wait… don’t pull me up. I can’t put weight on my ankle. There’s a first-aid cabinet on the east wall.');
+      if(!f.aided)speak('Employee',state.med?'You found a kit. Can you stay with me a second? My hands won’t stop shaking.':'Wait… don’t pull me up. I can’t put weight on my ankle. There’s a first-aid cabinet on the wall.');
       if(f.aided)say('The employee has checked in with Security.');
       else if(!state.med)say('Wait… don’t pull me up. I can’t put weight on my ankle. There’s a first-aid cabinet on the east wall.');
-      else offer('You found a kit. Can you stay with me a second? My hands won’t stop shaking.','Use one medical kit',()=>{state.med--;speak('Employee','Thanks. I can walk now. I’ll check in with security.');mark('aided','Return to the security desk for service access.')});
+      else offer('You found a kit. Can you stay with me a second? My hands won’t stop shaking.','Use one medical kit',()=>{state.med--;mark('aided','Return to the security desk for service access.');speak('Employee','Thank you. I’ll check with Security.')});
       break;
     case 'aidCase':
       if(f.caseOpen)say('The cabinet is empty.');

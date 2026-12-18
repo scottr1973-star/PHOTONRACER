@@ -49,7 +49,57 @@ function rosterBody(T,{doc,data},map,own){
   g.setIndex(new T.BufferAttribute(data(spec.indices),1));
   g.morphTargetsRelative=true;
   g.morphAttributes.position=spec.targets.map(t=>new T.BufferAttribute(data(t.POSITION),3));
-  const mat=own(new T.MeshStandardMaterial({map,roughness:.78,envMapIntensity:.21}));
+  // Keep both hand islands clear of the photographed cuff and atlas gutters.
+  // The original hand tiles contain fragments of sleeves, background and hair.
+  const uv=g.attributes.uv.clone(),joints=g.attributes.skinIndex;
+  const handShape=g.attributes.position.clone();
+  g.setAttribute('position',handShape);
+  const tips=new Map();
+  const contact=new T.BufferAttribute(new Uint8Array(uv.count*3),3,true);
+  for(let i=0;i<uv.count;i++){
+    const joint=joints.getX(i),s=uv.getX(i),t=uv.getY(i);
+    let shade=1;
+    if((joint>=8&&joint<=18)||(joint>=26&&joint<=36)){
+      const palm=joint===8||joint===26;
+      const along=T.MathUtils.clamp((t-(joint<26?.375:.8125))*8,0,1);
+      // Sample a continuous patch of the actor's own cheek. Preserve the
+      // knuckle gradients with a small baked occlusion term, even at low LOD.
+      uv.setXY(i,.175+.18*(s-.875),.309+.042*along);
+      shade=palm?.88+.12*along:.83+.17*along;
+      if(!palm){
+        const digit=(joint<26?joint-9:joint-27);
+        const tip=digit%2===1;
+        if(tip){
+          if(!tips.has(joint))tips.set(joint,[]);
+          tips.get(joint).push(i);
+        }
+        // Close the gaps between the palm and proximal phalanges.
+        if(!tip)handShape.setY(i,handShape.getY(i)+.003);
+        shade*=tip?.98:.91;
+      }
+    }else if(joint===3)shade=.69;
+    else if(joint===21||joint===22||joint===39||joint===40){
+      const center=s<.6875?.5625:.75;
+      if(t>.79)uv.setXY(i,center+T.MathUtils.clamp((s-center)*.42,-.032,.032),Math.min(.916,t));
+      shade=.8;
+    }
+    contact.setXYZ(i,shade,shade,shade);
+  }
+  // The source ends each finger in a flat triangle fan. Round its centre
+  // and soften the rim without extra triangles, skin weights or draw calls.
+  for(const ring of tips.values()){
+    let x=0,y=0,z=0;
+    for(const i of ring){x+=handShape.getX(i);y+=handShape.getY(i);z+=handShape.getZ(i)}
+    x/=ring.length;y/=ring.length;z/=ring.length;
+    for(const i of ring){
+      const dx=handShape.getX(i)-x,dz=handShape.getZ(i)-z;
+      const cap=Math.max(0,1-Math.hypot(dx,dz)/.006);
+      handShape.setXYZ(i,x+dx*.91,y-.004*cap,z+dz*.91);
+    }
+  }
+  g.setAttribute('uv',uv);g.setAttribute('color',contact);
+  const mat=own(new T.MeshStandardMaterial({map,roughness:.7,envMapIntensity:.26,
+    vertexColors:true,transparent:false,depthWrite:true}));
   const body=new T.SkinnedMesh(g,mat);body.add(bones[0]);body.bind(skeleton,new T.Matrix4());
   body.frustumCulled=false;return body;
 }
@@ -64,8 +114,7 @@ function projectPortrait(T,body,id,height,map){
     victor:[1040,91,140,29,.009,.04]
   })[id];
   // Loaded packs can be mounted more than once. Keep the source buffers immutable.
-  const g=body.geometry,uv=g.attributes.uv.clone();
-  g.setAttribute('uv',uv);
+  const g=body.geometry,uv=g.attributes.uv;
   const pos=g.attributes.position.clone(),normals=g.attributes.normal.clone();
   g.setAttribute('position',pos);g.setAttribute('normal',normals);
   const a=new T.BufferAttribute(new Float32Array(pos.count*3),3);
@@ -88,17 +137,21 @@ function projectPortrait(T,body,id,height,map){
       pos.setXYZ(i,(u-Math.sign(u)*.012*cap)*height,(1-v+.019*cap)*height,z*height*(1+.14*cap));
     }
     // The shirt tile includes a strip of the original jaw above the collar.
-    if(s>.5&&s<.75&&t<.04&&v<.17){
-      const collar=1-smooth(v,.134,.16);
+    if(joint===2&&t<.062&&v<.19){
+      const collar=1-smooth(v,.132,.175);
       const throat=(1-smooth(Math.abs(u),.021,.046))*smooth(z,.002,.022);
-      pos.setXYZ(i,u*height*(1-.22*collar),(1-v-.005*collar*throat)*height,
-        height*(z-.009*collar*throat));
-      uv.setY(i,.029+t*.4);
-      a.setXYZ(i,(x+u*435)/1120,1-(chin+11+smooth(v,.135,.16)*12)/210,collar*throat);
+      // Pull the whole top ring inside the neck, including the back seam.
+      pos.setXYZ(i,u*height*(1-.45*collar),(1-v-.007*collar)*height,
+        height*(z*(1-.41*collar)-.002*collar));
+      uv.setY(i,.023+t*.68);
+      g.attributes.color.setXYZ(i,1-.36*collar,1-.36*collar,1-.36*collar);
+      a.setXYZ(i,(x+u*420)/1120,1-(chin+10+smooth(v,.135,.16)*12)/210,throat*(1-smooth(v,.145,.16)));
       continue;
     }
-    if(s>.75&&t>.375&&t<.5&&v<.16){
-      a.setXYZ(i,(x+u*435)/1120,1-(chin+6+smooth(v,.11,.16)*12)/210,1);
+    if((joint===3||joint===4)&&s>.75&&t>.375&&t<.5&&v<.16){
+      const base=smooth(v,.12,.158);
+      pos.setXYZ(i,u*height*(1+.13*base),(1-v-.009*base)*height,z*height);
+      a.setXYZ(i,(x+u*385)/1120,1-(chin+5+base*11)/210,1);
       continue;
     }
     if(s>.5||t>.5||v>.15)continue;
@@ -110,17 +163,21 @@ function projectPortrait(T,body,id,height,map){
       uv.setX(i,s+((s<.125?strip:.25-strip)-s)*blend);
     }
     const jaw=smooth(v,.09,.143),front=smooth(z,-.025,.025);
-    const cheek=smooth(Math.abs(u),.005,.025);
-    const px=u*(1-taper*jaw-.055*smooth(Math.abs(u),.03,.049)),py=v-lift*jaw*.64;
-    // Limit the nose ridge to the bridge and bring the chin forward of the throat.
-    const pz=z-front*cheek*.014*Math.exp(-(((v-.083)/.014)**2))+front*jaw*(.002+.005*smooth(v,.13,.143));
+    const side=Math.abs(u),cheek=smooth(side,0,.019);
+    const px=u*(1-taper*jaw*.52-.075*smooth(side,.022,.049)),py=v-lift*jaw*.48;
+    // Recess the orbits and sides of the nose, retaining the central bridge.
+    const socket=Math.exp(-(((v-.067)/.009)**2+((side-.019)/.013)**2));
+    const ridge=Math.exp(-(((v-.083)/.014)**2));
+    const pz=z+front*(jaw*(.003+.008*smooth(v,.12,.143))-.005*socket
+      -.015*cheek*ridge+.003*(1-cheek)*ridge);
     pos.setXYZ(i,px*height,(1-py)*height,pz*height);
     const alpha=Math.max(smooth(z,.023,.054),jaw*smooth(z,.01,.022)*(1-smooth(Math.abs(u),.014,.03)))*smooth(v,.012,.041);
     const soft=new T.Vector3(px,(.071-py)*.85,pz-.006).normalize();
     const n=new T.Vector3().fromBufferAttribute(normals,i).lerp(soft,alpha*.82).normalize();
     normals.setXYZ(i,n.x,n.y,n.z);
-    const limit=width*(.94-.42*jaw);
-    const tx=T.MathUtils.clamp(u*(730-160*smooth(Math.abs(u),.028,.052)),-limit,limit);
+    // Use a monotonic projection. Hard clamps used to stretch a single
+    // portrait column across the temples and fold it back onto the jaw.
+    const tx=px*(width/.042)*(1-.09*smooth(side,.025,.048));
     a.setXYZ(i,(x+tx)/1120,1-(y+(v-.067)*(chin-y)/.073)/210,alpha);
   }
   body.geometry.setAttribute('portrait',a);
@@ -139,25 +196,39 @@ function fitProjector(T,body,u,own){
   const shell=own(new T.MeshStandardMaterial({color:0x354559,roughness:.34,metalness:.52}));
   const rim=own(new T.MeshStandardMaterial({color:0x98aaba,roughness:.33,metalness:.46}));
   const glow=own(new T.MeshBasicMaterial({color:0xff6939,toneMapped:false}));
-  const cube=own(new T.BoxGeometry());
-  function panel(y,z,w,h,d,mat){
-    const mesh=new T.Mesh(cube,mat);
-    mesh.position.set(0,y,z);mesh.scale.set(w,h,d);prop.add(mesh);
-    return mesh;
+  // Local -Y follows the hand's aim. Stack octagonal sleeves around a recessed core.
+  const bore=own(new T.MeshStandardMaterial({color:0x101824,roughness:.58,metalness:.32}));
+  const cylinder=own(new T.CylinderGeometry(1,1,1,10));
+  const taper=own(new T.CylinderGeometry(1,.63,1,10));
+  function sleeve(y,z,r,length,mat,shape=cylinder,x=0){
+    const m=new T.Mesh(shape,mat);
+    m.position.set(x,y,z);m.scale.set(r,length,r);prop.add(m);return m;
   }
-  panel(-.122,.053,.077,.262,.091,shell);
-  panel(-.127,.102,.059,.215,.014,rim);
-  panel(-.151,.058,.081,.127,.018,glow);
-  panel(-.256,.052,.084,.027,.091,rim);
-  u.tip=panel(-.274,.053,.054,.018,.056,glow);
+  const grip=sleeve(-.048,-.018,.026,.154,bore);
+  grip.rotation.x=1.27;
+  sleeve(-.084,.056,.052,.14,shell);
+  sleeve(-.01,.056,.046,.028,rim);
+  sleeve(-.151,.056,.054,.018,rim);
+  sleeve(-.192,.056,.032,.073,glow);
+  for(const side of [-1,1]){
+    sleeve(-.136,.056,.014,.203,bore,cylinder,side*.045);
+    sleeve(-.099,.056,.006,.105,glow,cylinder,side*.057);
+    for(let i=0;i<4;i++)sleeve(-.168-i*.016,.056,.017,.006,rim,cylinder,side*.044);
+  }
+  sleeve(-.241,.056,.052,.031,shell);
+  sleeve(-.266,.056,.05,.022,rim,taper);
+  sleeve(-.278,.056,.029,.009,bore);
+  u.tip=sleeve(-.283,.056,.019,.003,glow);
+  sleeve(-.071,.117,.016,.084,bore);
+  sleeve(-.114,.117,.011,.004,glow);
   const flare=new T.Mesh(own(new T.OctahedronGeometry(.08)),glow);
   prop.add(flare);flare.position.set(0,-.31,.05);
   return dt=>{
     u.flash=Math.max(0,(u.flash||0)-dt);
-    prop.visible=!u.fall;
+    prop.visible=!u.fall&&u.equipped!==false;
     flare.visible=u.flash>0;
     flare.scale.set(1,2.2,1).multiplyScalar(u.flash/.12);
-    glow.color.setHex(u.flash?0xfff5b2:u.charge?0xff6725:0x872113);
+    glow.color.setHex(u.flash?0xfff5b2:u.player?0x36dfff:u.charge?0xff6725:0x872113);
   };
 }
 // Derive shoulder motion from the sampled stride so it follows clip crossfades.
@@ -178,21 +249,39 @@ function rosterLayer(body,mix){
   const base=bones.map(b=>b.quaternion.clone());
   const fingers=body.skeleton.bones.filter(b=>/Finger/.test(b.name));
   const rest=fingers.map(b=>b.quaternion.clone());
+  const wrists=['L_Hand','R_Hand'].map(n=>body.getObjectByName(n));
+  const wristRest=wrists.map(b=>b.quaternion.clone());
   let guard=0,brace=0,aim=0;
-  return (dt,u,shock)=>{
+  return (dt,u,shock,idle=0)=>{
     bones.forEach((b,i)=>b.quaternion.copy(base[i]));
+    if(u.fitEquipment)wrists.forEach((b,i)=>b.quaternion.copy(wristRest[i]));
     mix.update(dt);
     bones.forEach((b,i)=>base[i].copy(b.quaternion));
     const blend=1-Math.exp(-dt*15);
     guard+=(Number(!!u.tracking)-guard)*blend;
     aim+=(Number(!!u.armed&&!u.attack&&!u.fall&&(u.tracking||u.exiting))-aim)*blend;
     brace+=(Math.min(1,shock*5)-brace)*blend;
-    if(!u.fall)settleStride(bones[0],bones[2],bones[3],bones[4],bones[5],1-guard);
+    if(!u.fall){
+      settleStride(bones[0],bones[2],bones[3],bones[4],bones[5],1-guard);
+      const breath=Math.sin((u.poseTime||0)*1.72+(u.rig?.length||0))*idle*(1-guard);
+      bones[0].rotateX(-.009*breath);
+      bones[1].rotateX(.006*breath);
+    }
+    // Rotate the palms inward on unarmed duty rigs, preserving the clip's wrist keys.
+    if(u.fitEquipment&&!u.armed){
+      wrists.forEach((b,i)=>{
+        wristRest[i].copy(b.quaternion);
+        b.rotateY((i?1:-1)*.94*(1-guard));
+      });
+    }
     // The source clips leave fingers straight. Curl both joints from rest.
     fingers.forEach((b,i)=>{
       const tip=b.name.endsWith('_2');
       b.quaternion.copy(rest[i]);
-      b.rotateX(-(tip?.24:.16)-guard*(tip?.96:1.03));
+      const index=Number(b.name.at(-3)),grip=u.armed&&b.name.startsWith('R_');
+      const relaxed=u.fitEquipment ? .21+.042*index : 0;
+      const curl=grip?(index===1?.45:.87):relaxed+guard*(.83-relaxed);
+      b.rotateX(-(.1+index*.048+curl)*(tip?.86:1));
     });
     const a=u.attack,t=a?.phase||0,kind=a?.move.kind;
     const ease=x=>x*x*(3-2*x);
@@ -272,6 +361,11 @@ async function loadShiftPlayer(T){
   const clips=rosterClips(T,pack,['idle','walk_backward','walk_ik_locked','run_candidate','crouch']);
   return function createAvatar(){
     const body=rosterBody(T,pack,map,v=>v);
+    const weapon={player:true,equipped:false};
+    const updateWeapon=fitProjector(T,body,weapon,v=>v);
+    updateWeapon(0);
+    body.material.emissiveMap=map;
+    body.material.emissive.setRGB(.19,.17,.16);
     const mixer=new T.AnimationMixer(body);
     const actions=Object.entries(clips).map(([key,clip])=>[key,mixer.clipAction(clip).play(),clip.duration]);
     const joints=['Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm','Spine','Head','L_Clavicle','R_Clavicle'].map(n=>body.getObjectByName(n));
@@ -295,6 +389,9 @@ async function loadShiftPlayer(T){
       mixer.update(0);
       joints.forEach((b,i)=>base[i].copy(b.quaternion));
       playerUpperBody(joints,gait,move);
+      weapon.equipped=typeof shift!=='undefined'&&!!shift.read()?.flags.equipped;
+      weapon.flash=Math.max(0,.12-(performance.now()-(gait.lastPulse??-1000))*.001);
+      updateWeapon(0);
       body.rotation.y=yaw;
       body.visible=true;
     };
@@ -320,6 +417,7 @@ function wingRoster(T,own,pending,asset){
     map.flipY=false;map.colorSpace=T.SRGBColorSpace;
     const body=rosterBody(T,pack,map,own),mix=new T.AnimationMixer(body);
     projectPortrait(T,body,id,pack.doc.accessors[3].max[1],portraits);
+    m.userData.fitEquipment?.(body);
     const u=m.userData;
     const actions=Object.fromEntries(Object.entries(clips).map(([k,c])=>[k,mix.clipAction(c)]));
     const pose=rosterLayer(body,mix);
@@ -331,7 +429,8 @@ function wingRoster(T,own,pending,asset){
       const dx=m.position.x-x,dz=m.position.z-z;x=m.position.x;z=m.position.z;
       const speed=walking?Math.hypot(dx,dz)/Math.max(.001,dt):0;
       const face=Math.atan2(eye.x-x,eye.z-z);
-      const target=u.attack?.yaw??u.charge?.yaw??(speed>.05&&!u.sideStep&&!u.tracking?Math.atan2(dx,dz):face);
+      const watch=u.postHeading!=null&&!talking&&Math.hypot(eye.x-x,eye.z-z)>3.2?u.postHeading:face;
+      const target=u.attack?.yaw??u.charge?.yaw??(speed>.05&&!u.sideStep&&!u.tracking?Math.atan2(dx,dz):watch);
       u.poseTime=time;
       angle??=target;
       angle+=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))*(1-Math.exp(-dt*13));
@@ -348,7 +447,7 @@ function wingRoster(T,own,pending,asset){
       if(u.fall>0){m.rotation.z=0;act.timeScale=act.getClip().duration/.55}
       else act.timeScale=act===actions.idle?1:T.MathUtils.clamp(speed*act.getClip().duration/(running?2.27:1.37),.12,1.5);
       const shock=Math.min(.5,(u.flinch||0)*.32+(u.stress||0)*.18);
-      pose(dt,u,shock);updateProjector?.(dt);
+      pose(dt,u,shock,actions.idle.getEffectiveWeight()*(act===actions.idle?1:0));updateProjector?.(dt);
       body.morphTargetInfluences[0]=Math.max(0,1-Math.abs((time+id.length*.73)%4.1-2)*13);
       body.morphTargetInfluences[1]=talking?.25+.21*Math.sin(time*19):Math.min(.35,shock);
       body.material.color.copy(m.material.color);

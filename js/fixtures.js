@@ -29,7 +29,7 @@ function cutoutEdges(T,own,group,image,size,depth,material){
   group.add(new T.Mesh(geo,material));
 }
 
-function createFixtureLibrary(T,root,resolveMap){
+function createFixtureLibrary(T,root,resolveMap,own=o=>o){
   const materials=new Map(),templates=new Map(),views=[];
   const tiles={
     locker:[16,9,245,87],restroom:[259,9,455,86],showers:[471,9,669,86],
@@ -111,6 +111,41 @@ function createFixtureLibrary(T,root,resolveMap){
       obj.rotation.set(view===4?-1.26:-Math.min(.38,Math.max(0,elevation-.24)),view===4?0:yaw,0,'YXZ');
     }
   };
+  // Work in metres, independent of the counter's nonuniform scale. All three
+  // mixers share one mesh, one material and one instance buffer.
+  function mixerGeometry(){
+    const xyz=[],normal=[],color=[];
+    const metal=0xdce5ea,seal=0x20292f,brushed=0x909da3;
+    function add(g,finish,x,y,z,rx=0){
+      const c=new T.Color(finish);
+      g.rotateX(rx);g.translate(x,y,z);
+      const {position:p,normal:n}=g.attributes;
+      for(let k=0;k<(g.index?.count??p.count);k++){
+        const i=g.index?g.index.getX(k):k;
+        xyz.push(p.getX(i),p.getY(i),p.getZ(i));
+        normal.push(n.getX(i),n.getY(i),n.getZ(i));
+        color.push(c.r,c.g,c.b);
+      }
+      g.dispose();
+    }
+    const ring=(r,h,y,z,finish)=>add(new T.CylinderGeometry(r,r,h,24),finish,0,y,z);
+    ring(.057,.006,.913,0,seal);
+    ring(.055,.009,.92,0,metal);
+    add(new T.LatheGeometry([[.053,.924],[.052,.928],[.04,.933],[.034,.954],[.031,1.018],
+      [.027,1.056],[.024,1.065]].map(([r,h])=>new T.Vector2(r,h)),24),metal,0,0,0);
+    const curve=new T.CatmullRomCurve3([[0,1.046,0],[0,1.109,.006],[0,1.161,.046],
+      [0,1.18,.11],[0,1.173,.176],[0,1.145,.218],[0,1.104,.231]].map(p=>new T.Vector3(...p)));
+    add(new T.TubeGeometry(curve,22,.024,16,false),metal,0,0,0);
+    ring(.025,.021,1.102,.231,brushed);
+    ring(.024,.004,1.09,.231,seal);
+    ring(.025,.011,1.083,.231,metal);
+    ring(.019,.002,1.077,.231,seal);
+    add(new T.SphereGeometry(1,14,8).scale(.013,.022,.005),seal,0,.984,.031);
+    add(new T.SphereGeometry(.004,10,6),0x619da4,0,.992,.036);
+    const g=new T.BufferGeometry();
+    for(const [key,data] of [['position',xyz],['normal',normal],['color',color]])g.setAttribute(key,new T.Float32BufferAttribute(data,3));
+    return g;
+  }
   function washstation(x,y,z,width,depth){
     const unit=place('triple washstation','moonskai-washstation',()=>{
       // One mesh for all views. Preserve the photographed scale and spacing
@@ -152,23 +187,24 @@ function createFixtureLibrary(T,root,resolveMap){
         const t=V<854?990+(854-V)*.14:923+Math.abs(923-V)*.97;
         return [u-.5,h,.055+.945*v,U,t];
       });
-      // Each tap shares the sensor head and neck from the side elevation.
-      for(const center of centers){
-        const cx=(center-15)/786-.5;
-        surface(12,10,(u,v)=>{
-          const a=u*Math.PI*2,turn=v*1.83;
-          const radius=(.011+.009*(1-v)**4)*(v===1?0:1);
-          return [cx+Math.cos(a)*radius,.909+.205*Math.sin(turn)+Math.sin(a)*radius*3.4*Math.sin(turn),
-            .14+.19*(1-Math.cos(turn))+Math.sin(a)*radius*4*Math.cos(turn),
-            1424-79*v+Math.cos(a)*6,572-49*Math.sin(turn)+Math.cos(a)*3];
-        });
-      }
       const g=new T.BufferGeometry();
       g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
       g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
       g.setIndex(indices);g.computeVertexNormals();return g;
     },x,y,z,Math.PI/2);
     unit.scale.set(width,1,depth);
+    const key='sensor mixer';
+    if(!templates.has(key)){
+      templates.set(key,own(mixerGeometry()));
+      materials.set(key,own(new T.MeshStandardMaterial({vertexColors:true,metalness:.81,roughness:.22,envMapIntensity:1.52})));
+    }
+    const taps=own(new T.InstancedMesh(templates.get(key),materials.get(key),3));
+    taps.name='Fixture / sensor mixers';
+    const matrix=new T.Matrix4().makeRotationY(Math.PI/2);
+    [182,432,683].forEach((u,i)=>{
+      taps.setMatrixAt(i,matrix.setPosition(x+depth*.163,y,z-width*((u-15)/786-.5)));
+    });
+    root.add(taps);
     return unit;
   }
   return {panel,eyewash,washstation,toilet};

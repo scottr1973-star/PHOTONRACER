@@ -14,20 +14,25 @@ function createSurfacePass(T,renderer,lean){
     transparent:true,depthWrite:false,toneMapped:false,
     vertexShader:`
       uniform mat4 project;
+      varying vec3 vWorld,paneNormal;
       varying vec4 ref;
       varying vec2 tex;
       void main(){
         vec4 p=modelMatrix*vec4(position,1.);
+        vWorld=p.xyz;
+        paneNormal=normalize(modelMatrix[2].xyz);
         ref=project*p;
         tex=uv;
         gl_Position=projectionMatrix*viewMatrix*p;
       }`,
     fragmentShader:`
       uniform sampler2D image;
+      varying vec3 vWorld,paneNormal;
       uniform float metal,fade;
       varying vec4 ref;
       varying vec2 tex;
       void main(){
+        if(ref.w<=0.)discard;
         vec2 q=.5+.5*ref.xy/ref.w;
         vec2 fringe=min(q,1.-q);
         float border=smoothstep(0.,.035,min(fringe.x,fringe.y));
@@ -37,7 +42,8 @@ function createSurfacePass(T,renderer,lean){
         c+=.17*(texture2D(image,q+blur).rgb+texture2D(image,q-blur).rgb+
           texture2D(image,q+vec2(blur.x,-blur.y)).rgb+texture2D(image,q+vec2(-blur.x,blur.y)).rgb);
         c=mix(c,vec3(dot(c,vec3(.21,.72,.07))),metal*.68);
-        gl_FragColor=vec4(c,border*fade*mix(.62,.34,metal)*(.98-.28*grime));
+        float grazing=1.-clamp(abs(dot(normalize(cameraPosition-vWorld),paneNormal)),0.,1.);
+        gl_FragColor=vec4(c,border*fade*mix(.095+.19*grazing*grazing,.035,metal)*(.98-.28*grime));
         #include <colorspace_fragment>
       }`
   }));
@@ -62,6 +68,7 @@ function createSurfacePass(T,renderer,lean){
     }
     if(!wall)return;
     const {nx,nz,plane}=wall,d=eye.x*nx+eye.z*nz-plane;
+    if(d<=.45)return;
     const now=performance.now();
     if(lastWall!==wall||now-lastTime>(lean?66:33)){
       if(!target){
@@ -91,7 +98,7 @@ function createSurfacePass(T,renderer,lean){
       if(Math.abs(p.plane-plane)>.012||nx*p.nx+nz*p.nz<.999)continue;
       if(Math.abs((eye.x-p.x)*nz-(eye.z-p.z)*nx)>p.w/2+24)continue;
       const mat=materials[Number(p.metal)];
-      mat.uniforms.fade.value=Math.min(1,(16-best)/4);
+      mat.uniforms.fade.value=Math.min(1,(16-best)/4)*T.MathUtils.smoothstep(d,.35,2.2);
       if(!pool[count]){
         const mesh=new T.Mesh(quad,mat);mesh.raycast=()=>{};mesh.name='Surface reflection';
         pool.push(mesh);

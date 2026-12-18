@@ -1,3 +1,85 @@
+// Reflect the entrance at reduced resolution. Other render passes (mirrors,
+// probes) never recurse. Reproject the last capture between updates.
+function rainStreet(T,scene,own,road){
+  const capture=own(new T.WebGLRenderTarget(480,240));
+  const mirror=new T.PerspectiveCamera(),project=new T.Matrix4(),forward=new T.Vector3();
+  const clip=[new T.Plane(new T.Vector3(0,1,0),-.055)];
+  const amount={value:0};
+  let last=-Infinity;
+  scene.onBeforeRender=(renderer,world,cam)=>{
+    if(renderer.getRenderTarget()||!cam.isPerspectiveCamera)return;
+    cam.getWorldDirection(forward);
+    const eye=cam.position;
+    amount.value=T.MathUtils.smoothstep(-eye.z,10,17)*(1-T.MathUtils.smoothstep(forward.y,.25,.7));
+    const now=performance.now();
+    if(!amount.value||now-last<65)return;
+    last=now;
+    mirror.position.copy(eye);mirror.position.y*=-1;
+    forward.y*=-1;
+    mirror.up.set(0,1,0).applyQuaternion(cam.quaternion);mirror.up.y*=-1;
+    mirror.lookAt(forward.add(mirror.position));
+    mirror.projectionMatrix.copy(cam.projectionMatrix);
+    mirror.projectionMatrix.elements[0]*=.91;
+    mirror.projectionMatrix.elements[5]*=.91;
+    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
+    mirror.updateMatrixWorld();
+    project.multiplyMatrices(mirror.projectionMatrix,mirror.matrixWorldInverse);
+    const planes=renderer.clippingPlanes,clear=renderer.autoClear;
+    road.visible=false;
+    try{
+      renderer.clippingPlanes=clip;renderer.autoClear=true;
+      renderer.setRenderTarget(capture);renderer.render(scene,mirror);
+    }finally{
+      renderer.setRenderTarget(null);renderer.autoClear=clear;
+      renderer.clippingPlanes=planes;road.visible=true;
+    }
+  };
+  road.onBeforeCompile=shader=>{
+    shader.uniforms.rainView={value:project};
+    shader.uniforms.rainScene={value:capture.texture};
+    shader.uniforms.rainAmount=amount;
+    shader.vertexShader='varying vec3 roadPoint;\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      vec4 rp=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        rp=instanceMatrix*rp;
+      #endif
+      roadPoint=(modelMatrix*rp).xyz;
+    `);
+    shader.fragmentShader=`
+      varying vec3 roadPoint;
+      uniform mat4 rainView;
+      uniform sampler2D rainScene;
+      uniform float rainAmount;
+      float grain(vec2 v){
+        vec3 p=fract(v.xyx*vec3(.1031,.103,.0973));
+        p+=dot(p,p.yzx+33.33);
+        return fract((p.x+p.y)*p.z);
+      }
+      float patchNoise(vec2 v){
+        vec2 a=floor(v),b=fract(v);
+        b=b*b*(3.-2.*b);
+        return mix(mix(grain(a),grain(a+vec2(1,0)),b.x),
+          mix(grain(a+vec2(0,1)),grain(a+1.),b.x),b.y);
+      }
+    `+shader.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 p=roadPoint.xz*vec2(.82,.4);
+      float rain=.57*patchNoise(p)+.27*patchNoise(3.8*p)+.16*patchNoise(15.*p);
+      float pool=smoothstep(.48,.61,rain);
+      float shallow=1.-clamp(normalize(cameraPosition-roadPoint).y,0.,1.);
+      vec4 projected=rainView*vec4(roadPoint,1.);
+      vec2 uvRain=.5+.5*projected.xy/max(projected.w,.001);
+      vec2 warp=texture2D(normalMap,vNormalMapUv).xy-.5;
+      uvRain+=warp*mix(.089,.013,pool);
+      vec2 edge=min(uvRain,1.-uvRain);
+      float fade=smoothstep(.0,.04,min(edge.x,edge.y))*rainAmount;
+      vec3 reflection=texture2D(rainScene,uvRain).rgb;
+      float strength=(.06+.55*pool)*(.17+.72*shallow*shallow);
+      outgoingLight=mix(outgoingLight*(1.-.23*pool),reflection,fade*strength);
+      #include <opaque_fragment>
+    `);
+  };
+}
 // Sample individual upholstery panels from the production photograph. Each
 // cushion has its own curved edges, a darker underside and a welt at its seam.
 function loungeKit({T,part,own,asset,surface,metal,black,tube}){
@@ -200,8 +282,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
   }
   part(0,5.5,-11.61,31.8,1.96,.45,dark);
   part(0,4.49,-11.32,31.8,.075,.13,breach?red:ice);
-  face(0,5.52,-11.31,1.82,1.82,emblem);
-  label('MOONSKAI LABS   /   moonskailabs.com',-5.3,5.5,-11.32,7.8);
+  label('00   /   Visitor services',-5.3,5.5,-11.32,7.8);
   label('Public entrance',5.3,5.5,-11.32,7.8);
   // Solid factory partition with one controlled doorway.
   // The east shaft lines up with G, L and B. Only production shares the rear wall.
@@ -265,7 +346,8 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     face(0,2.2,-11.74,3.93,4.42,glass);
     for(const x of [-.18,.18])part(x,1.42,-11.52,.065,1.05,.08,metal);
     site('entry','Visitor entrance',0,-11.25);
-  }else{
+  }
+  if(breach||flags.approach){
     // Public approach. Keep the footpath open on both sides of the truck.
     const sky=harborSky(T,scene,own,asset,glow);
     const streetFinish=(id,u=1,v=1)=>surface(0xffffff,asset('images/01_materials/cascade/'+id+'.jpg',u,v));
@@ -284,15 +366,33 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     lampMap.offset.set(.43,.837);
     const lamp=glow(0xffffff,lampMap);lamp.alphaTest=.45;
     const cover=cityFinish(T,asset,surface,'08',1,5);
-    const screens=campaignScreens({T,part,face,label,asset,glow,own,dark},
-      [[-15.9,4.8,-29,pi/2,true],[15.9,4.8,-29,-pi/2,false]],'studio');
-    if(screens)moving.push(screens);
+    rainStreet(T,scene,own,cover);
+
     const barrier=cutout('concrete_road_barrier');
-    part(0,-.11,-16,32,.22,8,paving);
+    
+    // Flush curb cut all the way to the broken doors. Keep both walks clear.
+    for(const s of [-1,1])part(s*10.5,-.11,-16,11,.22,8,paving);
+    part(0,-.1,-16,10,.2,8,cover);
+    const stripe=surface(0xc6b888,null,0);
+    const rubber=surface(0x17181a,null,0);
+    rubber.transparent=true;rubber.opacity=.62;rubber.depthWrite=false;
+    for(const side of [-1,1]){
+      part(side*4.82,.003,-41.25,.105,.005,57.5,stripe);
+      if(!breach)continue;
+      // Twin tyre marks veer back into line with the stationary cab.
+      for(let n=0;n<14;n++){
+        const path=i=>side*.98+.65*(1-Math.cos(i*.18));
+        const dx=path(n+1)-path(n);
+        part((path(n)+path(n+1))/2,.008,-16.5-n,.235,.005,Math.hypot(1,dx)+.012,rubber,false,undefined,0,-Math.atan(dx));
+      }
+    }
+    // The road texture already carries a dashed lane divider.
+    for(let i=-5;i<=5;i++)part(i*.79,.006,-22,.42,.008,2.2,white);
+    part(0,.006,-24.1,8.85,.008,.23,white);
     part(0,-.1,-41,10,.2,42,cover);
     part(0,4.64,-15.14,15,.25,6.5,metal);
     part(0,4.52,-18.36,15,.07,.06,ice);
-    label('MOONSKAI LABS    /    PUBLIC ENTRANCE',0,4.65,-18.44,7.8,pi);
+    label('00    /    Public entrance',0,4.65,-18.44,7.8,pi);
     face(0,12,-12.19,32,13,offices,pi);
     // Shared soft contact and canopy shade, no dynamic shadow map.
     const tex=document.createElement('canvas');tex.width=tex.height=96;
@@ -309,6 +409,7 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       const m=new T.Mesh(quad,material);m.rotation.x=-pi/2;m.scale.set(w,h,1);m.position.set(x,.012,z);scene.add(m);
     }
     shadow(0,-13,25,17);
+    if(flags.breach)shadow(0,-12.5,4.8,10);
     for(const s of [-1,1]){
       face(s*9.65,2.77,-12.16,12.66,5.54,glass,pi);
       part(s*6.95,2.26,-17.74,.45,4.52,.45,metal,true);
@@ -341,10 +442,10 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       part(s*4.53,2.25,-57,.37,4.5,.37,metal,true);
     }
     // The north gate feeds the entrance directly. Parking bays flank the lanes.
-    part(0,-.1,-74,10,.2,24,cover);
+    part(0,-.1,-66,10,.2,8,cover);
     for(const s of [-1,1]){
-      part(s*5.22,.29,-74,.44,.58,24,paving);
-      part(s*5.73,2.4,-74,.58,4.8,24,metal);
+      part(s*5.22,.19,-66,.44,.38,8,paving,true);
+      part(s*5.73,1.14,-66,.24,2.28,8,metal);
       for(let z=-23;z>-61;z-=5)part(s*10.6,.009,z,9.4,.016,.08,white);
     }
     for(const x of [-4.62,4.62])for(const z of [-25,-36,-51])
@@ -352,10 +453,47 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     part(2.34,.012,-31,1.16,.022,1.16,streetFinish(5));
 
     part(0,4.5,-57,9.4,.7,.49,dark);
-    label('MOONSKAI LABS   /   moonskailabs.com',0,5.26,-56.72,6.7);
     label('GATE 01    /    INDUSTRIAL PARK',0,4.5,-56.72,7.6);
     for(const s of [-1,1])part(s*10.6,.31,-62,10.8,.62,.42,metal,true);
-    site('publicRoad','Walk to Gate 01',0,-56);
+    // The apron meets an east/west frontage road. Keep the full mouth of
+    // the T junction open for the truck and close the walkable perimeter.
+    const road=cityFinish(T,asset,surface,'08',1,14);
+    part(0,-.1,-76,12,.2,144,road,false,undefined,0,pi/2);
+    part(0,.004,-81.62,144,.008,.11,stripe);
+    part(0,.004,-68.25,8,.008,.26,white);
+    part(0,.085,-83.5,144,.17,3,paving);
+    part(0,.39,-85,144,.78,.24,metal,true);
+    for(const s of [-1,1]){
+      part(s*38.5,.004,-70.36,67,.008,.11,stripe);
+      part(s*38.5,.09,-66,67,.18,8,paving);
+      part(s*38.5,1.4,-62,67,2.8,.4,metal,true);
+      part(s*46,.42,-73.5,1,.84,23,paving,true);
+      for(let i=0;i<4;i++){
+        const x=s*(11+i*16);
+        part(x,4.55,-89,15.8,9.1,6,metal);
+        face(x,4.6,-85.95,15.75,9,i%2?offices:bay);
+        part(x,3.42,-82.86,.17,6.84,.17,zinc,false,tube);
+        part(x,6.76,-81.66,.13,.13,2.5,metal);
+        part(x,6.67,-80.55,.66,.13,1.38,white);
+        shadow(x,-80.44,8,9,pool);
+        for(const h of [.39,.72])part(x,h,-84.76,15.96,.095,.11,zinc);
+      }
+      for(let x=5;x<45;x+=4)part(s*x,.58,-84.75,.1,1.16,.1,dark);
+    }
+    part(0,2.17,-84.51,9.15,1.46,.21,dark);
+    for(const s of [-1,1])part(s*3.5,1.2,-84.6,.13,2.4,.12,zinc);
+    label('←  Waterfront    /    Industrial park  →',0,2.17,-84.38,8.9);
+    site('publicRoad','Follow frontage road to Gate 01',0,-72);
+    // Return through the east passage even when the main doors are sealed.
+    part(11.5,1.55,-12.27,3.56,3.1,.23,dark);
+    panel('doubleDoor',11.5,1.37,-12.42,3.12,pi);
+    label('East passage   /   Foyer',11.5,3.32,-12.48,3.75,pi);
+    site('eastReturn','East passage to foyer',11.5,-12.86);
+    if(!breach){
+      face(0,2.2,-12.17,6.6,4.42,glass,pi);
+      moving.push(()=>{cover.color.setScalar(.63);pool.opacity=.16});
+      return {moving,threats};
+    }
     const responder=actor(4,3.55,-15.3);
     responder.name='Entrance response';responder.visible=false;
     responder.userData.route={key:'response',x:3.55,z:-15.3,span:.67};
@@ -397,24 +535,30 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       };
       exit();moving.push(exit);
     }
-    const truck=glow(0xffffff,asset('images/06_props/interiors/delivery-damage.png'));
-    truck.alphaTest=.45;
+    const truckArt='images/06_props/interiors/crash-truck/';
+    const finish=(name,metalness=.28,flip=false)=>{
+      const map=asset(truckArt+name+'.webp',flip?-1:1);
+      if(flip)map.offset.x=1;
+      return surface(0xffffff,map,metalness);
+    };
     solids.push({minX:-1.365,maxX:1.365,minZ:-11.84,maxZ:-8.52});
     body(0,.69,-10.18,2.73,.73,3.32,dark);
     body(0,3.42,-10.18,2.73,.27,3.32,zinc);
-    body(0,1.96,-8.86,2.72,2.65,.68,dark);
+    body(0,1.96,-9.02,2.72,2.65,.72,dark);
     body(0,1.96,-11.45,2.72,2.65,.78,dark);
     const smoked=surface(0x284656,null,.26);
     smoked.transparent=true;smoked.opacity=.76;smoked.roughness=.14;
     for(const s of [-1,1]){
       body(s*.69,1.24,-10.49,.75,.34,.81,black);
       body(s*.69,1.85,-10.86,.75,1.39,.2,black);
-      body(s*1.39,.69,-10.16,.33,.09,1.68,zinc);
+      // The steps sit aft of the tyre sweep, clear of the front hub.
+      for(const y of [.46,.746]){
+        body(s*1.33,y,-10.55,.39,.087,1.07,dark);
+        body(s*1.34,y+.052,-10.55,.4,.019,1.02,zinc);
+      }
       const hinge=new T.Group();vehicle.add(hinge);hinge.position.set(s*1.368,0,-11.06);
       const skin=(x,y,z,w,h,d,m)=>hinge.add(body(s*x,y,z,w,h,d,m));
       skin(0,1.58,.93,.103,1.29,1.84,zinc);
-      skin(.056,1.55,.93,.021,.69,1.58,dark);
-      skin(.071,1.55,.93,.018,.64,1.52,metal);
       skin(.08,2.02,1.54,.08,.083,.34,black);
       skin(.123,2.03,1.54,.04,.043,.25,zinc);
       skin(0,2.73,.93,.044,1.04,1.74,smoked);
@@ -423,6 +567,9 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       skin(.21,2.35,1.72,.42,.064,.067,black);
       skin(.4,2.56,1.72,.22,.47,.114,dark);
       skin(.4,2.56,1.655,.18,.41,.016,metal);
+      const doorFace=body(s*.068,2.245,.93,1.77,2.005,1,finish('cab-door',.24,s<0),false,quad);
+      doorFace.rotation.y=s*pi/2;
+      hinge.add(doorFace);
       const swing=()=>{
         const t=elapsed()-(s<0?.54:1.36);
         const f=Math.max(0,Math.min(1,(t+.12)*3,(2.1-t)*1.7));
@@ -430,18 +577,39 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       };
       swing();moving.push(swing);
     }
-    body(0,1.89,-8.47,3.79,3.79,1,truck,false,quad);
-    const shutter=asset('images/06_props/interiors/facility-atlas.png',.17,.181);
-    shutter.offset.set(.423,.339);
-    const cargo=surface(0xbcc5cd,shutter,.25);
+    const fascia=own(new T.PlaneGeometry(1,1,16,20));
+    const points=fascia.attributes.position;
+    for(let i=0;i<points.count;i++){
+      const x=points.getX(i),y=points.getY(i);
+      const shoulder=1-Math.pow(Math.abs(x)*2,2.4);
+      const bow=.18*shoulder-.2*Math.max(0,y);
+      const crushed=Math.exp(-((x+.19)**2*36+(y+.31)**2*65));
+      points.setZ(i,bow-.085*crushed);
+    }
+    fascia.computeVertexNormals();
+    body(0,1.935,-8.51,2.73,2.72,1,finish('cab-damage',.17),false,fascia);
+    const cargo=finish('rollup-door');
     const shell=surface(0xc7cdd2,photo('walls/corrugated_galvanized_wall',2,1),.24);
     solids.push({minX:-1.355,maxX:1.355,minZ:-15.81,maxZ:-11.77});
-    for(const s of [-1,1])body(s*1.31,2.15,-13.79,.09,2.73,4.04,shell);
+    for(const s of [-1,1]){
+      body(s*1.31,2.15,-13.79,.09,2.73,4.04,shell);
+      const siding=body(s*1.358,2.15,-13.79,4.04,2.73,1,finish('cargo-side',.32,s<0),false,quad);
+      siding.rotation.y=s*pi/2;
+    }
     body(0,3.5,-13.79,2.71,.09,4.04,shell);
     body(0,.84,-13.79,2.71,.12,4.04,streetFinish(45,2,3));
     body(0,2.14,-11.87,2.6,2.66,.1,dark);
-    const hatch=body(0,2.16,-15.89,2.52,2.57,1,cargo,false,quad);
+    const shutterTop=3.04,shutterHeight=2.18;
+    const hatch=body(0,shutterTop-shutterHeight*.5,-15.93,1.94,shutterHeight,1,cargo,false,quad);
     hatch.rotation.y=pi;
+    const rearTrim=(x,y,w,h,art,flip=false)=>{
+      const trim=body(x,y,-15.97,w,h,1,finish(art,.29,flip),false,quad);
+      trim.rotation.y=pi;
+    };
+    rearTrim(0,3.28,2.72,.47,'rear-header');
+    rearTrim(1.17,1.94,.4,2.2,'rear-jamb');
+    rearTrim(-1.17,1.94,.4,2.2,'rear-jamb',true);
+    rearTrim(0,.64,2.72,.46,'rear-bumper');
     const tool=cityFinish(T,asset,surface,'04',1,1);
     body(0,1.07,-15.25,1.65,.36,.84,black);
     // A separate equipment cradle keeps the first-person gloves out of the truck.
@@ -466,25 +634,39 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     let raised=flags.truckOpen?1:0;
     moving.push(dt=>{
       raised=Math.min(1,raised+(flags.truckOpen?dt*1.23:0));
-      hatch.scale.y=2.57-2.33*raised;hatch.position.y=3.445-hatch.scale.y*.5;
+      hatch.scale.y=shutterHeight-2.03*raised;
+      hatch.position.y=shutterTop-hatch.scale.y*.5;
+      cargo.map.repeat.y=hatch.scale.y/shutterHeight;
       pickup.visible=!flags.truckClaimed;
       tail.name=flags.truckClaimed?'Truck searched':raised>.85?'Collect field emitter':'Open truck shutter';
     });
     body(0,.61,-13.7,2.08,.35,4.22,dark);
     body(0,.49,-15.91,2.76,.17,.24,zinc);
-    const tire=own(new T.CylinderGeometry(.5,.5,1,22).rotateZ(pi/2));
+    const wheel=commercialWheel(T,own);
+    const wheels=own(new T.InstancedMesh(wheel.g,wheel.mat,6));
+    wheels.name='Wreck / six road wheels';vehicle.add(wheels);
+    const mount=new T.Object3D();
+    let wheelIndex=0;
+    const axle=own(new T.CylinderGeometry(.5,.5,1,12).rotateZ(pi/2));
+    for(const z of [-14.82,-12.44,-9.42])body(0,.451,z,2.48,.16,.16,black,false,axle);
     for(const s of [-1,1]){
       body(s*1.31,2.12,-15.86,.116,2.81,.122,metal);
       body(s*.94,.69,-15.874,.47,.14,.069,red);
       body(s*1.21,3.46,-15.94,.117,.067,.04,gold);
-      for(const z of [-14.82,-12.44]){
-        body(s*1.13,.436,z,.42,.87,.87,black,false,tire);
-        body(s*1.34,.436,z,.05,.52,.52,metal,false,tire);
+      for(const z of [-14.82,-12.44,-9.42]){
+        const front=z===-9.42,r=front?1:.92;
+        mount.position.set(s*(front?1.267:1.247),.484*r,z);
+        mount.rotation.y=(s<0?pi:0)+(front?.085:0);
+        mount.scale.setScalar(r);mount.updateMatrix();
+        wheels.setMatrixAt(wheelIndex++,mount.matrix);
+        shadow(mount.position.x,z,1.18,1.55);
+        body(s*1.305,.985*r,z,.34,.065,1.09,dark);
+        body(s*1.257,.49,z-.526,.368,.68,.046,black);
       }
+      body(s*1.17,.54,-11.38,.33,.42,.53,zinc);
     }
     shadow(0,-13,5.85,9.6);
     for(const s of [-1,1]){
-      body(s*1.12,.5,-9.43,.54,1,1.58,black);
       const rail=new T.Mesh(own(new T.BoxGeometry(.14,.12,4.11)),metal);
       rail.position.set(s*2.28,.08,-9.22);rail.rotation.y=s*.27;scene.add(rail);
     }
@@ -495,15 +677,27 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
       const w=.032+.18*(i%7)/7;
       part(Math.sin(t)*d,.016+i%5*.004,-8.54+Math.abs(Math.cos(t))*d,w,w*.66,1,i%7?fragments:metal,false,shards,-pi/2);
     }
-    const alert=new T.PointLight(0xff491e,35,9);alert.position.set(1.98,2.7,-7.45);scene.add(alert);
-    // A single pressure flash at impact, then a smaller fire behind the damaged cab.
-    const flames=asset('images/11_effects/explosions/v04_small_flame.png');
+    const alert=new T.PointLight(0xff632c,0,7);alert.position.set(0,1.7,-7.98);vehicle.add(alert);
+    // The supplied front-view video is keyed into a looping flame atlas.
+    // Mount the flames on the engine bay so the effect works from both sides.
+    const flames=asset(truckArt+'flames.webp');
     const smoke=asset('images/11_effects/explosions/v04_smoke_plume.png');
-    const plumes=Array.from({length:9},(_,i)=>{
-      const haze=i>=5;
+    const plumes=Array.from({length:8},(_,i)=>{
+      const haze=i>=4;
       const mat=own(new T.SpriteMaterial({map:haze?smoke:flames,transparent:true,depthWrite:false,
-        blending:T.AdditiveBlending,toneMapped:false,color:haze?0xadb0bb:0xffc687}));
+        toneMapped:false,color:haze?0x4a4745:0xffffff}));
       const sprite=new T.Sprite(mat);
+      if(!haze){
+        const cell=sprite.userData.cell={value:new T.Vector2()};
+        mat.onBeforeCompile=shader=>{
+          shader.uniforms.flameCell=cell;
+          shader.fragmentShader='uniform vec2 flameCell;\n'+shader.fragmentShader.replace(
+            '#include <map_fragment>',
+            'diffuseColor *= texture2D(map,(flameCell+mix(vec2(.018,.014),vec2(.982,.986),vMapUv))/vec2(6.,4.));'
+          );
+        };
+        sprite.center.set(.5,.08);
+      }
       sprite.raycast=()=>{};vehicle.add(sprite);
       return sprite;
     });
@@ -511,20 +705,27 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     moving.push(dt=>{
       t+=dt;
       const age=elapsed()-.28;
-      const burst=age<0?0:Math.exp(-age*3.6);
-      const flutter=.82+.12*Math.sin(t*13)+.07*Math.cos(t*23);
-      alert.intensity=age<0?0:28*flutter+410*burst;
+      const burst=age<0?0:Math.exp(-age*4.5);
+      const flutter=.9+.12*Math.sin(t*13)+.07*Math.cos(t*23);
+      alert.intensity=age<0?0:17*flutter+64*burst;
       plumes.forEach((p,i)=>{
-        const haze=i>=5;
-        const phase=(t*(haze?.32:1.27)+i*.43)%1;
-        const grow=haze?1+phase*1.8:1.25*flutter+.52*Math.sin(i+t*6);
-        const w=grow+burst*4.4;
+        const haze=i>=4;
         p.visible=age>0;
-        p.position.set(1.21+.35*Math.sin(i*4+phase)+phase*.19-burst*i*.44,
-          haze?1.85+phase*2.3:1.54+phase*.39+burst*.6,-8.27+.14*Math.cos(i*4));
-        p.scale.set(w,w*(haze?1:1.65),1);
-        p.material.rotation=.12*Math.sin(t*3+i);
-        p.material.opacity=Math.sin(phase*Math.PI)*(haze?.34:.74);
+        if(haze){
+          const phase=(t*.31+i*.23)%1;
+          const width=.65+phase*1.7;
+          p.position.set((i%2?.46:-.49)+phase*.45,1.85+phase*2.1,-8.22-phase*.28);
+          p.scale.set(width,width*1.16,1);
+          p.material.rotation=.22*Math.sin(t*1.2+i);
+          p.material.opacity=Math.sin(phase*pi)*.48*Math.min(1,age*1.5);
+        }else{
+          const frame=(Math.floor(Math.max(0,age)*(10+i))+i*7)%24;
+          p.userData.cell.value.set(frame%6,3-Math.floor(frame/6));
+          const width=(i===2?.55:i===3?.66:.86)*flutter+burst*.28;
+          p.position.set(i===0?-.49:i===1?.58:i===3?.49:.11,i===2?.87:i===3?2.05:1.33,-8.27+i*.019);
+          p.scale.set(width,width*1.52,1);
+          p.material.opacity=.94;
+        }
       });
     });
     site('entry','Inspect damaged truck',0,-8.32);
