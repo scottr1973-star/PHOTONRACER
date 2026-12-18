@@ -519,10 +519,36 @@ function createFoundry(T,root,renderer,scene){
             for(const f of [-1,1])sign(display,...pos(u+f*.75,7.27,0),6.52,1.63,angle+(f<0?Math.PI:0));
             bar(s5Dark,u,7.25,0,1.46,1.8,6.68);
             bar(hot,u,6.31,0,.18,.08,6.56);
+            if(story&&q.id==='Q1'){
+              // Bridge stiffeners, underslung trolley and twin reeved cables.
+              // Park the hook over the machine side, clear of the centre lane.
+              const v=side*(Math.abs(u)===19?5.3:-4.6);
+              for(const f of [-1,1]){
+                for(const y of [6.87,7.94])bar(s5Flange,u+f*.72,y,0,.13,.115,22);
+                for(const end of [-1,1])for(const z of [3.39,7.18,10.88]){
+                  bar(steel,u+f*.748,7.41,end*z,.15,1.04,.125);
+                  if(!lean)for(const y of [7.02,7.8])bar(inox,u+f*.837,y,end*z,.04,.072,.072);
+                }
+                bar(steel,u+f*.51,6.45,v,.22,.51,1.48);
+                bar(ochre,u+f*.63,6.45,v,.049,.29,1.33);
+                for(const offset of [-.36,.36])
+                  span(pos(u+f*.28,6.08,v+offset),pos(u+f*.105,4.68,v+offset*.38),.035,s5Dark);
+              }
+              bar(s5Dark,u,6.13,v,1.36,.23,1.52);
+              bar(s5Flange,u,5.96,v,.95,.17,1.19);
+              bar(ochre,u,4.56,v,.39,.38,.64);
+              for(const dz of [-.22,0,.22])bar(s5Dark,u,4.56,v+dz,.41,.39,.069);
+              const hook=[[0,4.4],[0,4.19],[-.14,4.06],[-.11,3.92],[.04,3.87],[.17,3.98],[.17,4.09]];
+              for(let i=1;i<hook.length;i++){
+                const point=([dv,y])=>pos(u,y,v+dv);
+                span(point(hook[i-1]),point(hook[i]),.082,s5Flange);
+              }
+            }
             if(Math.abs(u)===19)for(let k=0;k<6;k++){
               let v=-9+k*3;
-              span(pos(u-.43,6.48,v),pos(u-.43,5.88,v+1.5),.046,s5Dark);
-              span(pos(u-.43,5.88,v+1.5),pos(u-.43,6.48,v+3),.046,s5Dark);
+              const n=story&&q.id==='Q1'&&!lean?8:2;
+              const cable=t=>pos(u-.43,6.48-2.4*t*(1-t),v+3*t);
+              for(let i=0;i<n;i++)span(cable(i/n),cable((i+1)/n),.046,s5Dark);
             }
           }
           for(const t of [-36,-12,12,36]){
@@ -1129,6 +1155,101 @@ function createFoundry(T,root,renderer,scene){
         }`);
     };
   }
+  // The intruders share one set of fitted meshes. Keep the stock side of
+  // the chest clear and leave the face visible above the vest collar.
+  const carrierParts=new Map();
+  function fitIntruder(body,role){
+    aisleBounce(body);
+    const shell=role===0?0x464f50:role===1?0x605842:0x374653;
+    const web=0x22282a,clip=0x85867a,pad=0x121719,tab=0xbf6232;
+    function mount(bone,build){
+      const parent=body.getObjectByName(bone),key=role+bone;
+      if(carrierParts.has(key)){parent.add(carrierParts.get(key).clone());return}
+      const kit=assembly(parent,.13,.61);
+      build(kit);
+      const mesh=kit.done();
+      if(bone==='Chest'){mesh.position.z=.033;mesh.scale.x=1.17}
+      mesh.name='Breach team / '+bone;
+      carrierParts.set(key,mesh);
+    }
+    mount('Chest',k=>{
+      k.box(web,0,-.022,.085,.348,.337,.145,.053);
+      k.box(shell,0,-.023,.146,.292,.279,.064,.032);
+      k.box(web,0,-.03,-.105,.33,.312,.112,.048);
+      k.box(shell,0,-.041,-.163,.246,.279,.067,.033);
+      k.box(pad,0,.069,.18,.177,.043,.007,.003);
+      for(const s of [-1,1]){
+        k.box(web,s*.121,.101,.072,.067,.17,.115,.024,0,0,s*.13);
+        k.box(clip,s*.122,.09,.135,.054,.028,.011,.005);
+        k.box(shell,s*.129,.107,-.068,.06,.129,.096,.019);
+        k.box(pad,s*.158,-.093,0,.048,.142,.241,.016);
+        for(let i=0;i<4;i++){
+          k.box(web,s*.068,.023-i*.034,.179,.128,.02,.01,.003);
+          k.box(web,s*.057,.041-i*.037,-.196,.105,.023,.009,.002);
+        }
+      }
+      for(let i=-1;i<=1;i++){
+        const x=.087*i;
+        k.box(web,x,-.102,.194,.081,.119,.052,.009);
+        k.box(shell,x,-.065,.218,.078,.047,.018,.006);
+        k.box(pad,x,-.094,.229,.017,.05,.005,.002);
+        k.add(new T.CylinderGeometry(.006,.006,.007,8),clip,x,-.104,.234,Math.PI/2);
+        k.box(i===role-1?tab:clip,x*.36,.069,.185,.022,.014,.005,.002);
+      }
+      k.box(pad,.151,.061,.122,.047,.091,.063,.009);
+      for(let i=0;i<5;i++)k.box(clip,.151,.044+i*.008,.156,.029,.003,.004,.001);
+    });
+    mount('Head',k=>{
+      const cup=new T.CylinderGeometry(.034,.038,.026,16);
+      for(const s of [-1,1]){
+        k.add(cup,web,s*.092,.044,-.009,0,0,Math.PI/2);
+        k.add(new T.CylinderGeometry(.025,.029,.014,16),shell,s*.108,.044,-.009,0,0,Math.PI/2);
+        k.box(pad,s*.092,.083,-.014,.012,.064,.023,.004);
+      }
+      const wire=new T.CatmullRomCurve3([new V(.103,.042,0),new V(.101,.009,.048),new V(.073,-.006,.089),new V(.041,-.011,.112)]);
+      k.add(new T.TubeGeometry(wire,10,.0028,5,false),pad,0,0,0);
+      k.box(web,.038,-.011,.114,.024,.014,.014,.005);
+    });
+    // The jacket photos include stationary arms on both side seams.
+    // Sample clean cloth inside each front/back island, including the hip seam.
+    mount('Hips',k=>{
+      for(const s of [-1,1]){
+        k.box(web,s*.214,.014,-.018,.069,.14,.139,.018);
+        k.box(shell,s*.246,.038,-.018,.023,.064,.135,.011);
+        k.box(pad,s*.259,.009,-.018,.009,.069,.034,.003);
+        k.box(clip,s*.265,-.013,-.018,.006,.018,.027,.002);
+      }
+    });
+    mount('R_Thigh',k=>{
+      for(const y of [-.139,-.248]){
+        const strap=new T.CylinderGeometry(.126,.125,.033,20,1,true);
+        strap.scale(.96,1,1.08);
+        k.add(strap,web,-.004,y,0);
+      }
+      k.box(web,-.117,-.19,.007,.057,.187,.132,.017);
+      k.box(shell,-.146,-.146,.007,.022,.067,.13,.009);
+      k.box(pad,-.16,-.193,.007,.014,.106,.026,.005);
+      k.box(clip,-.169,-.215,.007,.007,.026,.032,.003);
+    });
+    const {skinIndex,color,uv,position}=body.geometry.attributes;
+    for(let i=0;i<color.count;i++){
+      const j=skinIndex.getX(i),s=uv.getX(i),t=uv.getY(i);
+      if(j<=2){
+        const center=t<.375?(s<.75?.625:.875):(s<.625?.5625:.6875);
+        const scale=t>=.375?.46:s<.75?.73:.43;
+        uv.setX(i,center+(s-center)*scale);
+      }else if((j===19||j===37)&&t<.55){
+        const center=s<.625?.5625:s<.75?.6875:s<.875?.8125:.9375;
+        uv.setX(i,center+(s-center)*.41);
+      }
+      if(j<=2||j===19||j===37){
+        const seam=T.MathUtils.smoothstep(Math.abs(position.getX(i)),.173,.212);
+        const shade=1-.94*seam;
+        color.setXYZ(i,shade,shade,shade);
+      }
+      if((j>=8&&j<=18)||(j>=26&&j<=36))color.setXYZ(i,.055,.078,.106);
+    }
+  }
   function fitSecurity(body){
     aisleBounce(body);
     const gear=assembly(body.getObjectByName('Chest'),.12,.65);
@@ -1365,7 +1486,7 @@ function createFoundry(T,root,renderer,scene){
     hands??=createPunchView(T,assembly,renderer);
     hands(camera,gait);
   }
-  return {serviceChest,compressor,renderPunch,get muzzle(){return playerRig?.visible?playerRig.userData.muzzle:null},get officer(){return officer},hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,fitTechnician,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
+  return {serviceChest,compressor,fitIntruder,renderPunch,get muzzle(){return playerRig?.visible?playerRig.userData.muzzle:null},get officer(){return officer},hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,fitTechnician,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
     optics:factoryOptics(T,renderer,lean)};
 }
 // Depth-aware contact shading and light scatter. Factory only, no history buffers.

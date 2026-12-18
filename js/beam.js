@@ -54,10 +54,11 @@ function createPhotonBeam(T,scene){
 function photonColor(style){
   return style==='violet'?0xb576ff:style==='amber'?0xffab35:0x22efff;
 }
-function photonProjector(T,own=o=>o,first=false){
+function photonProjector(T,own=o=>o,first=false,carbine=false){
   const root=new T.Group(),slide=new T.Group(),tip=new T.Group();
   root.name='Photon / P3 emitter';root.add(slide,tip);
-  tip.position.set(0,.07,-.434);
+  if(carbine)root.name='Intruder / induction carbine';
+  tip.position.set(0,.07,carbine?-.557:-.434);
   const dark=0x111922,alloy=0x8698a6,white=0xb4c1ca,grip=0x252e37,trim=0x344856;
   const opaque=new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.33,envMapIntensity:1.08});
   const luminous=new T.MeshBasicMaterial({color:photonColor(),toneMapped:false});
@@ -144,6 +145,25 @@ function photonProjector(T,own=o=>o,first=false){
     }
     box(dark,0,.137,.036,.089,.022,.059);
     box(alloy,0,.141,-.279,.011,.025,.033);
+    if(carbine){
+      // Skeleton stock, insulated cheek rest and vented emitter shroud.
+      box(trim,0,.067,.193,.062,.043,.178);
+      box(dark,0,.036,.198,.037,.025,.211,.29);
+      box(grip,0,.092,.221,.074,.037,.109);
+      box(grip,0,.035,.302,.084,.154,.032,-.09);
+      for(let i=0;i<6;i++)box(trim,0,-.016+i*.02,.321,.072,.006,.006);
+      ring(dark,-.473,.043,.112);
+      ring(alloy,-.466,.052,.014);
+      ring(trim,-.522,.057,.053);
+      ring(dark,-.551,.048,.01);
+      box(dark,0,-.052,-.201,.052,.103,.057,.18);
+      for(let i=0;i<5;i++)box(trim,0,-.034-i*.016,-.202-i*.003,.06,.008,.062);
+      for(const s of [-1,1]){
+        box(trim,s*.042,.154,-.067,.012,.065,.049);
+        for(let i=0;i<4;i++)box(grip,s*.049,.069,-.491-i*.012,.012,.036,.006);
+      }
+      box(dark,0,.187,-.067,.09,.013,.049);
+    }
     if(first){
       box(grip,.003,-.045,.017,.12,.125,.126,-.23);
       for(let i=0;i<4;i++)box(dark,-.026,-.006-i*.027,-.039,.088,.026,.042,-.1);
@@ -176,6 +196,11 @@ function photonProjector(T,own=o=>o,first=false){
     for(let i=-2;i<=2;i++)box(white,i*.01,.102,.114,.007,.004,.003);
   });
   batch(root,lit,(box,ring)=>{
+    if(carbine){
+      ring(white,-.556,.031,.002);
+      ring(white,-.482,.044,.006);
+      box(white,0,.16,-.09,.005,.005,.006);
+    }
     ring(white,-.432,.041,.005);
     for(const s of [-1,1]){
       box(white,s*.084,.069,-.18,.004,.012,.109);

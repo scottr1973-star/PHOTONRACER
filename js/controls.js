@@ -81,9 +81,11 @@ function controlKit({T,asset,own,pending,face,surface}){
     let last;
     function update(){
       const on=!!read();if(last===on)return;
+      const image=texture(motor?'motor-'+(on?'on':'off'):key).image;
+      if(!image)return; // The floor can open while the panel art is streaming.
       last=on;const g=panel.ctx;
       g.clearRect(0,0,w,h);
-      g.drawImage(texture(motor?'motor-'+(on?'on':'off'):key).image,0,0,w,h);
+      g.drawImage(image,0,0,w,h);
       const color=on?'#75ffc1':'#ffad62';
       if(key==='badge')paint(g,154,130,on?'ACCESS':'BADGE',28,color);
       if(key==='fingerprint')paint(g,128,101,on?'READY':'LOCKED',22,color);

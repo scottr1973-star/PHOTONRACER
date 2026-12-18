@@ -191,22 +191,22 @@ function projectPortrait(T,body,id,height,map){
 }
 // Anchor the fictional pulse projector to the animated palm.
 function fitProjector(T,body,u,own){
-  const model=photonProjector(T,own),prop=model.root;
+  const model=photonProjector(T,own,false,!u.player),prop=model.root;
   body.getObjectByName('R_Hand').add(prop);
   prop.rotation.x=-Math.PI/2;
   u.tip=body.userData.muzzle=model.tip;
   return dt=>{
     u.flash=Math.max(0,(u.flash||0)-dt);
-    prop.visible=!u.fall&&u.equipped!==false;
+    prop.visible=!u.fall&&!u.attack&&u.equipped!==false;
     if(!prop.visible)return;
     const kick=Math.min(1,u.flash/.12);
     model.update(u.player?u.style:'amber',kick);
-    if(u.player){
+    if(u.player||u.armed){
       // Cancel wrist twist so the emitter points along the player's forward axis.
       const q=prop.quaternion;
       prop.parent.getWorldQuaternion(q).invert();
       q.multiply(body.getWorldQuaternion(q.clone()));
-      prop.rotateY(Math.PI);prop.rotateX(.04+kick*.102);
+      prop.rotateY(Math.PI);prop.rotateX((u.player?.04:-.36*(1-(u.raise||0)))+kick*.102);
       prop.position.set(0,-.044,0);
     }
   };
@@ -231,16 +231,29 @@ function rosterLayer(body,mix){
   const rest=fingers.map(b=>b.quaternion.clone());
   const wrists=['L_Hand','R_Hand'].map(n=>body.getObjectByName(n));
   const wristRest=wrists.map(b=>b.quaternion.clone());
+  const settled=bones.map(b=>b.quaternion.clone());
+  for(let i=0;i<2;i++){
+    const side=i?-1:1;
+    settled[2+i].setFromEuler(bones[2+i].rotation.clone().set(-.045,0,side*(i?.24:.43)));
+    settled[4+i].setFromEuler(bones[4+i].rotation.clone().set(-.07,0,-side*(i?.38:.11)));
+  }
   let guard=0,brace=0,aim=0;
   return (dt,u,shock,idle=0)=>{
     bones.forEach((b,i)=>b.quaternion.copy(base[i]));
-    if(u.fitEquipment)wrists.forEach((b,i)=>b.quaternion.copy(wristRest[i]));
+    if(u.fitEquipment&&!u.armed)wrists.forEach((b,i)=>b.quaternion.copy(wristRest[i]));
     mix.update(dt);
     bones.forEach((b,i)=>base[i].copy(b.quaternion));
     const blend=1-Math.exp(-dt*15);
     guard+=(Number(!!u.tracking)-guard)*blend;
     aim+=(Number(!!u.armed&&!u.attack&&!u.fall&&(u.tracking||u.exiting))-aim)*blend;
     brace+=(Math.min(1,shock*5)-brace)*blend;
+    if(u.fall){
+      // Release the two-handed guard as the shoulders reach the floor.
+      const t=Math.min(1,Math.max(0,1-u.fall/.25));
+      for(let i=2;i<bones.length;i++)bones[i].quaternion.slerp(settled[i],t*t*(3-2*t));
+      fingers.forEach((b,i)=>{b.quaternion.copy(rest[i]);b.rotateX(-.25)});
+      return;
+    }
     if(!u.fall){
       settleStride(bones[0],bones[2],bones[3],bones[4],bones[5],1-guard);
       const breath=Math.sin((u.poseTime||0)*1.72+(u.rig?.length||0))*idle*(1-guard);
@@ -258,7 +271,7 @@ function rosterLayer(body,mix){
     fingers.forEach((b,i)=>{
       const tip=b.name.endsWith('_2');
       b.quaternion.copy(rest[i]);
-      const index=Number(b.name.at(-3)),grip=u.armed&&b.name.startsWith('R_');
+      const index=Number(b.name.at(-3)),grip=u.armed&&(b.name.startsWith('R_')||aim>.55);
       const relaxed=u.fitEquipment ? .21+.042*index : 0;
       const curl=grip?(index===1?.45:.87):relaxed+guard*(.83-relaxed);
       b.rotateX(-(.1+index*.048+curl)*(tip?.86:1));
@@ -290,20 +303,16 @@ function rosterLayer(body,mix){
       bones[2+i].rotateZ(side*(.08*guard+.11*tuck));
       elbow.rotation.x=(elbow.rotation.x*(1-guard)-bend)*(1-reach)-.16*reach-.16*tuck;
       bones[4+i].rotateY(-side*.31*guard*(1-reach));
-      if(aim>.001){
-        const recoil=(u.flash||0)*1.8;
-        arm.rotation.x+=( (i?-1.31-recoil:-.55)-arm.rotation.x)*aim;
-        arm.rotation.z*=1-aim;
-        arm.rotation.y+=( (i?.23:-.16)-arm.rotation.y)*aim;
-        elbow.rotation.x+=((i?-.34:-1.4)-elbow.rotation.x)*aim;
-        elbow.rotation.y*=1-aim;
+      if(u.armed&&!u.attack&&!u.fall){
+        u.raise=aim;
+        aimPlayerArm(arm,elbow,side,(u.flash||0)/.12,1,true,aim);
       }
     }
   };
 }
 // Solve the wrist in avatar space. Bend toward a low elbow pole, then convert
 // each direction back to the joint's parent so torso rotation cannot swing the fist wide.
-function aimPlayerArm(arm,elbow,side,reach,weight,armed=false){
+function aimPlayerArm(arm,elbow,side,reach,weight,armed=false,carbineAim=null){
   let root=arm;
   while(root.parent&&root.isBone)root=root.parent;
   const hand=elbow.children.find(o=>o.name.endsWith('_Hand'));
@@ -311,6 +320,11 @@ function aimPlayerArm(arm,elbow,side,reach,weight,armed=false){
   const shoulder=root.worldToLocal(arm.getWorldPosition(v.clone()));
   const target=v.set(side*(.131-.091*reach),shoulder.y+.035,.29+.367*reach);
   if(armed)target.set(side>0?-.012:-.083,shoulder.y+(side>0?-.033:.025),.465-.053*reach+(side>0?.05:0));
+  if(carbineAim!==null){
+    const low=1-carbineAim;
+    target.set(side>0?-.043:-.102,shoulder.y+(side>0?-.033-.275*low:.012-.20*low),
+      (side>0?.545:.355)-.036*reach);
+  }
   const upper=elbow.position.length(),lower=hand.position.length();
   const axis=target.sub(shoulder);
   const d=Math.min(axis.length(),upper+lower-.001);
@@ -467,20 +481,29 @@ function wingRoster(T,own,pending,asset){
     }).then(rosterData));
     return pool.get(id);
   }
+  const textures=new Map();
+  async function uniformMap(pack){
+    const url=URL.createObjectURL(pack.image());
+    try{
+      const map=own(await new T.TextureLoader().loadAsync(url));
+      map.flipY=false;map.colorSpace=T.SRGBColorSpace;
+      return map;
+    }finally{URL.revokeObjectURL(url)}
+  }
   let bank;
   async function mount(m,id){
     const portraits=asset('images/players/rig/portraits.png');
     bank??=load('motion').then(pack=>rosterClips(T,pack));
     const [pack,clips]=await Promise.all([load(id),bank]);
-    const url=URL.createObjectURL(pack.image());
-    let map;
-    try{map=own(await new T.TextureLoader().loadAsync(url))}finally{URL.revokeObjectURL(url)}
-    map.flipY=false;map.colorSpace=T.SRGBColorSpace;
+    if(!textures.has(id))textures.set(id,uniformMap(pack));
+    const map=await textures.get(id);
     const body=rosterBody(T,pack,map,own),mix=new T.AnimationMixer(body);
     projectPortrait(T,body,id,pack.doc.accessors[3].max[1],portraits);
     m.userData.fitEquipment?.(body);
     const u=m.userData;
     const actions=Object.fromEntries(Object.entries(clips).map(([k,c])=>[k,mix.clipAction(c)]));
+    actions.natural_fall.setLoop(T.LoopOnce,1);
+    actions.natural_fall.clampWhenFinished=true;
     const pose=rosterLayer(body,mix);
     const updateProjector=u.armed?fitProjector(T,body,u,own):null;
     let last,prior,pace=0,x=m.position.x,z=m.position.z,angle;
@@ -494,7 +517,7 @@ function wingRoster(T,own,pending,asset){
       const target=u.attack?.yaw??u.charge?.yaw??(speed>.05&&!u.sideStep&&!u.tracking?Math.atan2(dx,dz):watch);
       u.poseTime=time;
       angle??=target;
-      angle+=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))*(1-Math.exp(-dt*13));
+      if(!u.fall)angle+=Math.atan2(Math.sin(target-angle),Math.cos(target-angle))*(1-Math.exp(-dt*13));
       m.rotation.y=angle;
       pace+=((speed>0?Math.min(speed,5):0)-pace)*(1-Math.exp(-dt*18));
       const running=pace>(prior===actions.run_candidate?1.8:2.1);

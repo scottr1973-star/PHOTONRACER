@@ -154,3 +154,73 @@ function pursue(zone,eye,clock,dt,clear,speak,note,m=zone.enemy){
   }
   return {visible,walking:crewStep(zone,m,goal,pace,dt,clock,clear,stop)};
 }
+
+
+// Factory population is separate from the annex grid. Only materialize rigs
+// inside the local visibility radius, and keep damage per actor in the save.
+function factoryRaid(parent,mount,texture,fit){
+  const posts=[
+    [-20,-59,1,0],[-7,-54,1,0],[-44,-22,0,1],[32,-55,1,0],[74,-55,1,0],
+    [108,-54,0,1],[-36,30,1,0],[54,54,0,1],[92,80,1,0],[-64,-80,0,1]
+  ];
+  const slots=[],patrol={people:[],threats:[]};
+  let lastState;
+  const open=(a,b,r)=>cityStaticClear(a,b,r)&&cityShipClear(a,b,player,r)&&cityShipClear(a,b,ai,r);
+  function reset(){
+    for(const m of patrol.people){
+      m.visible=false;m.rotation.set(0,0,0);
+      Object.assign(m.userData,{fall:0,attack:null,charge:null,until:0,tracking:false,flinch:0,flash:0,quietUntil:0,shot:null});
+    }
+    lastState=null;patrol.threats.length=0;
+  }
+  function step(state,eye,clock,dt){
+    if(lastState!==state){reset();lastState=state}
+    if(!state.flags.breach)return patrol;
+    const saved=state.encounters.factory??={team:[]};
+    for(const [i,[x,z,dx,dz]] of posts.entries()){
+      let e=saved.team[i];
+      if(!e){
+        const p={x,z};
+        for(let n=0;n<40;n++){
+          p.x=x+Math.round(Math.cos(n*2.4)*n*.36);
+          p.z=z+Math.round(Math.sin(n*2.4)*n*.36);
+          if(open(p,p,.52)&&factoryActorClear(p,p,.48))break;
+        }
+        if(!open(p,p,.52)||!factoryActorClear(p,p,.48))continue;
+        e=saved.team[i]={...p,hp:i%3?2:3,next:0,dir:1};
+      }
+      const d=Math.hypot(eye.x-e.x,eye.z-e.z);
+      let m=slots[i];
+      if(!e.hp&&e.remain)e.remain=Math.max(0,e.remain-dt);
+      if(d>35||(!e.hp&&!e.remain)){
+        if(m)m.visible=false;
+        continue;
+      }
+      if(!m){
+        m=wingKit.person(parent,i%2?0:2,e.x,e.z,texture);
+        m.name='Factory / intruder '+(i+1);
+        Object.assign(m.userData,{armed:true,outdoor:true,fitEquipment:body=>fit(body,i%3)});
+        slots[i]=m;patrol.people.push(m);
+        mount(m,['dante','jax','sable','kira'][i%4]);
+      }
+      if(!m.userData.rig){m.visible=false;continue}
+      let item=patrol.threats.find(o=>o.enemy===m);
+      if(!item){item={enemy:m,e};patrol.threats.push(item);e.next=0}
+      m.userData.patrolling=false;
+      m.visible=true;m.position.set(e.x,0,e.z);
+      if(e.hp&&d>12&&!(m.userData.until>clock)){
+        const step=e.dir*dt*1.24;
+        const target={x:e.x+dx*step,z:e.z+dz*step};
+        if((target.x-x)*dx*e.dir+(target.z-z)*dz*e.dir>6||!open(m.position,target,.35)||!factoryActorClear(m.position,target,.33)){
+          e.dir*=-1;
+        }else{
+          m.position.set(target.x,0,target.z);
+          m.userData.patrolling=true;
+          e.x=target.x;e.z=target.z;
+        }
+      }
+    }
+    return patrol;
+  }
+  return {step,reset,patrol};
+}

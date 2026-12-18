@@ -418,6 +418,7 @@ const shift=(()=>{
     }finally{clearTimeout(timer);if(ticket===generation){busy=false;modal.classList.remove('cabin')}}
   }
   function clear(a,b,pad=.35){
+    if(!zone)return cityStaticClear(a,b,pad)&&cityShipClear(a,b,player,pad)&&cityShipClear(a,b,ai,pad);
     if(zone.clear)return zone.clear(a,b,pad);
     return !zone.solids.some(o=>segmentHitsObstacle(a,b,o,pad));
   }
@@ -785,8 +786,13 @@ const shift=(()=>{
     return true;
   }
   function opponents(){
+    if(!zone)return breachTeam?.patrol.threats.filter(({enemy})=>enemy.visible)||[];
     if(zone?.threats)return zone.threats;
     return zone?.enemy?[{enemy:zone.enemy,e:state.encounters[state.floor]}]:[];
+  }
+  function defeatMessage(){
+    const remaining=zone?opponents().some(o=>o.e.hp):state.encounters.factory?.team.some(e=>e?.hp);
+    return remaining?'One intruder down':'Area clear';
   }
   function targetEnemy(test){
     return opponents().filter(({enemy,e})=>e.hp&&enemy.visible&&test(enemy))
@@ -816,9 +822,9 @@ const shift=(()=>{
         const angle=Math.atan2(enemy.position.x-pos().x,enemy.position.z-pos().z)-city.yaw;
         if(Math.cos(angle)>.56){
           enemy.userData.flinch=1;enc.next=clock+1.4;
-          enc.hp--;sound(mgeGait.hand==='left'?'01_punch_jab_light':'02_punch_hook_heavy',.46);
-          if(!enc.hp){sound('09_body_fall_thud',.36);state.parts++;state.cells+=3;enemy.userData.fall=.55}
-          note(enc.hp?'Strike connected':(opponents().some(o=>o.e.hp)?'One intruder down':'Area clear'));save();return;
+          shiftImpacts.wound(enemy.position);enc.hp--;sound(mgeGait.hand==='left'?'01_punch_jab_light':'02_punch_hook_heavy',.46);
+          if(!enc.hp){sound('09_body_fall_thud',.36);state.parts++;state.cells+=3;enc.remain=65;enemy.userData.fall=.55}
+          note(enc.hp?'Strike connected':defeatMessage());save();return;
         }
       }
       note('Strike • No contact');return;
@@ -916,15 +922,16 @@ const shift=(()=>{
         if(enemy){
           ray.closestPointToPoint(enemy.position.clone().setY(1.15),endpoint);
           shiftImpacts.wound(enemy.position);enemy.userData.flinch=1;sound('metal_debris',.31);
-          enc.hp--;enc.next=clock+1.45;enemy.visible=!!enc.hp;
-          enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':(opponents().some(o=>o.e.hp)?'One intruder down':'Area clear'));
-          if(!enc.hp){state.cells+=3;state.parts++;enemy.userData.fall=.55}
+          enc.hp--;enc.next=clock+1.45;
+          enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':defeatMessage());
+          if(!enc.hp){state.cells+=3;state.parts++;enc.remain=65;enemy.userData.fall=.55}
         }else note(shiftImpacts.hit(ray,state,sound,55,endpoint)||'Pulse discharged');
         shiftImpacts.pulse(ray,state.emitterStyle,endpoint);
         save();
       }
     }
   }
+  const white={r:1,g:1,b:1};
   function tick(dt){
     if(!current()){shiftImpacts.tick(dt);shiftAudio.stop();prompt.hidden=true;if(!zone)worker.userData.animate(camera.position,clock);return}
     if(busy||!modal.hidden)return;
@@ -951,7 +958,9 @@ const shift=(()=>{
         speak('Security','A truck hit the public entrance. We have injured staff. Get to the Q2 lobby.');
       }
       worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);
-    }else{
+      breachTeam?.step(state,pos(),clock,dt);
+    }
+    {
       const incident=state.floor==='A'&&state.encounters.A;
       if(incident&&!incident.warned&&incident.elapsed<1){
         incident.warned=true;speak('Security','Get away from the glass! Move to the sides!');
@@ -959,18 +968,20 @@ const shift=(()=>{
       for(const {enemy,e} of opponents()){
         if(!state.hp)break;
         if(enemy.userData.exiting)continue;
+        if(zone&&e.remain)e.remain=Math.max(0,e.remain-dt);
+        if(!e.hp&&e.remain&&!enemy.userData.fall)enemy.userData.fall=.55;
         if(enemy.userData.fall>0){
-          enemy.userData.fall=Math.max(0,enemy.userData.fall-dt);
+          enemy.userData.fall=Math.max(e.remain?.0001:0,enemy.userData.fall-dt);
           enemy.rotation.z=1.5*(1-enemy.userData.fall/.55);
         }
         enemy.visible=e.hp>0||enemy.userData.fall>0;
-        const chase=e.hp>0&&pursue(zone,pos(),clock,dt,clear,speak,note,enemy);
+        const chase=e.hp>0&&pursue(zone||breachTeam.patrol,pos(),clock,dt,clear,speak,note,enemy);
         enemy.userData.pursuing=!!chase.walking;
         if(state.floor==='A'||enemy.userData.outdoor){e.x=enemy.position.x;e.z=enemy.position.z}
         enemy.userData.flinch=Math.max(0,(enemy.userData.flinch||0)-dt*4);
+        enemy.material.color.lerp(white,Math.min(1,dt*5));
         if(chase.visible){
           if(!e.next){e.next=clock+1.3+(incident&&e===incident.team[1]?1.3:0);sound('warning_alert',.19);note(state.flags.equipped?'Intruder • Hold Fire for continuous pulse':'Intruder • Strike at close range or retreat')}
-          enemy.material.color.lerp(new THREE.Color(0xffffff),Math.min(1,dt*5));
           const ranged=hostilePulse(enemy,pos(),clock,true,e,clear);
           const u=enemy.userData;
           if(u.shot){
@@ -982,10 +993,20 @@ const shift=(()=>{
           if(impact){
             if(!ranged)sound(impact<1?'01_punch_jab_light':'02_punch_hook_heavy',.39);
             state.hp=Math.max(0,state.hp-Math.round(impact*(state.floor==='L'?24:17)*(state.flags.armored?.6:1)));cascade.cue(95);note('Hit  /  '+state.hp+' HP');
-            if(!state.hp)dialog('Knocked out • 0 HP','The intruder caught you. Recover at the passenger lift with full health and keep your progress. '+(state.flags.emitter?'Use Pulse or move out of sight.':'Get a photon emitter from Security on 01.'),[['Recover',()=>{state.hp=100;state.charge=3;travel(state.floor,'P')}]],true);
+            if(!state.hp){
+              const place=zone?'the passenger lift':'factory Security';
+              dialog('Knocked out • 0 HP','Recover at '+place+' with full health and keep your progress. '+(state.flags.emitter?'Use Pulse or move out of sight.':'Get a photon emitter from Security.'),[['Recover',()=>{
+                state.hp=100;state.charge=3;
+                if(zone)travel(state.floor,'P');
+                else{enter(-40,-53.5,Math.PI);save()}
+              }]],true);
+            }
           }else if(clock>=until&&!enemy.userData.attack)note('Intruder  /  Keep your distance');
         }else {e.next=0;enemy.userData.attack=null;enemy.userData.charge=null}
+        if(!zone)enemy.userData.animate(pos(),clock,!!chase.walking||enemy.userData.patrolling,false);
       }
+    }
+    if(zone){
       if(zone.lifts.P){
         const powered=liftPower();
         zone.lifts.P.panel.power(powered);zone.lifts.F?.panel.power(powered);

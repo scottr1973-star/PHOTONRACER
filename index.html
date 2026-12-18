@@ -2277,7 +2277,7 @@
     </section>
     <div class="card launchCard" hidden>
       <button type="button" id="backToModes">‹ Games</button>
-      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION &nbsp;·&nbsp; BUILD 18.5</div>
+      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION &nbsp;·&nbsp; BUILD 18.6</div>
       <h1>PHOTON<span> RACER</span></h1>
       <div class="launchSubtitle">FUTURISTIC RACING &amp; SURVIVAL</div>
 
@@ -2402,13 +2402,13 @@
 <script src="js/office.js"></script>
 <script src="js/rooms.js"></script>
 <script src="js/lobby.js?v=42160bc145"></script>
-<script src="js/controls.js"></script>
+<script src="js/controls.js?v=c2fc5d95f7"></script>
 <script src="js/steam.js"></script>
-<script src="js/roster.js?v=9edceab048"></script>
+<script src="js/roster.js?v=98082b4d1f"></script>
 <script src="js/wing.js?v=9d0794b570"></script>
 <script src="js/lines.js?v=ec8c6c2202"></script>
 <script src="js/soundscape.js?v=4fc6eefd1a"></script>
-<script src="js/crew.js?v=f44687510a"></script>
+<script src="js/crew.js?v=3aa0a79129"></script>
 <script src="js/impacts.js?v=64ac50accd"></script>
 <script src="js/employee.js?v=8298430fec"></script>
 <script src="js/checkpoints.js"></script>
@@ -2416,14 +2416,14 @@
 <script src="js/exchange.js"></script>
 <script src="js/story-time.js"></script>
 <script src="js/device.js"></script>
-<script src="js/shift.js?v=c7a43b09d1"></script>
-<script src="js/beam.js?v=ce322b60de"></script>
+<script src="js/shift.js?v=5e6e020bd9"></script>
+<script src="js/beam.js?v=9e732f9761"></script>
 <script src="js/deck.js?v=dde39b7087"></script>
 <script src="js/cascade.js?v=28c89eb8bd"></script>
 <script src="js/reflections.js?v=a5d50f613b"></script>
 <script src="js/player-motion.js?v=7c290a8152"></script>
 <script src="js/production.js?v=cd736687f4"></script>
-<script src="js/foundry.js?v=d5cbfce5e7"></script>
+<script src="js/foundry.js?v=33dde20190"></script>
 <script src="js/fixtures.js?v=d1e937f4ca"></script>
 <script src="js/propulsion.js"></script>
 <script>
@@ -7221,6 +7221,7 @@ function factorySectorIndex(x,z){return (z>=0?2:0)+(x>=0?1:0);}
 /* ===== CP2.8.2: Ambient actor registry ===== */
 let factoryView;
 const factoryActors=[];
+let breachTeam;
 function buildFactoryActors(environment,steel){
   factoryActors.length=0;
   const cube=new THREE.BoxGeometry(1,1,1);
@@ -7267,9 +7268,11 @@ function buildFactoryActors(environment,steel){
     mountCrew(mesh,({'-50':'jax',35:'marcus',55:'dante','-10':'maya'})[x]);
     factoryActors.push({id:'crew-'+x,kind:'crew',mesh,pos:mesh.position,radius:.4,x,z});
   }
+  breachTeam=factoryRaid(environment,mountCrew,worker.material.map,factoryView.fitIntruder);
   resetFactoryActors();
 }
 function resetFactoryActors(){
+  breachTeam?.reset();
   for(const actor of factoryActors){
     if(actor.kind==='assistant'){
       actor.reset();
