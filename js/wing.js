@@ -212,7 +212,12 @@ const wingKit=(()=>{
   function build(id,state,flags={}){
     const T=THREE, scene=new T.Scene(), solids=[],sites=[],people=[],pending=[],owned=new Set(),textures=new Map();
     const basement=id==='B', lab=id==='L',accent=basement?0xffaf44:lab?0x47dbea:0x97dac8;
-    const own=obj=>(owned.add(obj),obj);
+    let disposed=false;
+    const own=obj=>{
+      if(disposed)obj.dispose();
+      else owned.add(obj);
+      return obj;
+    };
     const loader=new T.TextureLoader();
     function asset(path,u=1,v=1){
       const key=[path,u,v].join('|');
@@ -221,6 +226,7 @@ const wingKit=(()=>{
         t.userData.sourcePath=path;
         t.userData.glass=/glass|window|office_warm|office_wide/i.test(path);
         pending.push(loader.loadAsync(path).then(src=>{
+          if(disposed){src.dispose();return}
           t.image=src.image;t.needsUpdate=true;src.dispose();
           if(t.image&&t.userData.relief){t.userData.relief(t.image);delete t.userData.relief}
         }));
@@ -597,7 +603,13 @@ const wingKit=(()=>{
       };
       updateDay();decor.moving.push(updateDay);
     }
-    return {scene,controls,lifts,sites,people,solids,enemy,fleet:decor.fleet,threats:decor.threats,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready:Promise.all(pending),dispose(){scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());scene.clear()}};
+    // Collision, lifts and interactions are built synchronously. Slow image
+    // and costume requests must not bounce the player back to the last room.
+    const ready=Promise.all(pending);
+    const enterable=ready.catch(error=>console.warn('Floor artwork unavailable',error));
+    return {scene,controls,lifts,sites,people,solids,enemy,fleet:decor.fleet,threats:decor.threats,bay:decor.bay,clear:decor.clear,aims:decor.aims,moving:decor.moving,ready,enterable,dispose(){
+      disposed=true;scene.userData.mirror?.dispose();owned.forEach(o=>o.dispose());owned.clear();scene.clear();
+    }};
   }
   return {build,person,stepPose,titles,rooms};
 })();

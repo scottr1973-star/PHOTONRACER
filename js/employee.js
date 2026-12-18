@@ -47,7 +47,7 @@ const employeeKit=(()=>{
   const catalog={
     cutter:['Box cutter','Issued at the start of every shift. Opens sealed supply cartons.'],
     badge:['Employee badge','Registered at the main desk. Opens Administration.'],
-    pass:['Service pass','Access to research and plant services.'],
+    pass:['Service key card','Unlocks the lift and enables emergency lift power. Grants access to research and plant services.'],
     radio:['Staff radio','Receive the latest report from dispatch.'],
     vest:['Protective vest','Reduces the damage taken in service areas by 40%.'],
     'repair kit':['Repair kit','Service the Q2 robot cradle or prepare a bypass in the Q1 workshop.'],
@@ -101,17 +101,30 @@ function lobbyInteraction({k,f,state,sound,say,offer,mark,travel,dialog,speak,sa
     case 'foyer':travel('A','wash');break;
     case 'welcome':{
       const line=f.breach?(f.aided?'They got him out of the glass. Thank you. Mara’s in Administration.':'I was talking to him and then… glass everywhere. He’s by the security desk. Please, go check on him. Mara’s in Administration.'):'Welcome to Moonskai Labs. We have a prototype demonstration today. Your shift starts in Q1.';
+      if(f.breach&&f.receptionBriefed){
+        if(!f.badge)offer('Your badge is ready.','Collect employee badge',()=>mark('badge','Administration is on the west wall.'));
+        else say(f.aided?'Thank you for helping.':'The first-aid cabinet is on the east wall.');
+        break;
+      }
+      if(f.breach){f.receptionBriefed=true;save()}
       speak('Reception',line);
       if(!f.badge)offer(line,'Collect employee badge',()=>mark('badge','Administration is on the west wall, across from the emergency exit.'));
       else say(line);break;
     }
     case 'watch':
       speak('Security',!f.breach?'Visitor checks are running normally. The new service robot is on display by the west wall.':!f.radio?'Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest.':f.aided?'Thank you for helping.':'An employee is hurt beside the security desk. Use a first-aid kit.');
-      if(!f.breach)say('Visitor checks are running normally. The new service robot is on display by the west wall.');
+      if(!f.pass){
+        const kit=f.breach&&!f.radio;
+        offer(kit?'Take the radio, vest and service key card. Please help the employee beside my desk.':'Your service key card is ready for collection.',
+          kit?'Collect equipment and service key card':'Collect service key card',()=>{
+            if(kit)f.radio=f.vest=true;
+            mark('pass','Service lifts unlocked.');say(kit?'First aid is on the east wall.':'Show your key card at the service lift.');
+          });
+      }
+      else if(!f.breach)say('Visitor checks are running normally. The new service robot is on display by the west wall.');
       else if(!f.radio)offer('Dispatch, come in… I can’t get through. Someone’s hurt beside my desk. Take this radio and vest.','Collect equipment',()=>{
         f.radio=f.vest=true;save();say('Open Journal → Inventory to wear the vest or check the radio. First aid is on the east wall.');
       });
-      else if(f.aided&&!f.pass)offer('Thanks for looking after our people. We need a technician downstairs.','Accept service pass',()=>mark('pass','Service lifts unlocked. Check with Mara in Administration for staff reports.'));
       else say(f.aided?'The emergency stores on B1 still have a missing mechanic.':'An employee is hurt beside the security desk. Use a first-aid kit.');
       break;
     case 'entry':

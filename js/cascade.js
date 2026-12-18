@@ -79,9 +79,19 @@ const cascade=(()=>{
       for(const dx of [-.69,.5])rail(dx,.52,dz,.06,1.04,.06,edge);
       for(const y of [.53,1.04])rail(-.09,y,dz,1.28,.06,.06,yellow);
     }
-    const marker=new THREE.OctahedronGeometry(.21);
+    const marker=new THREE.BoxGeometry(.24,.24,.24);
+    const frame=new THREE.EdgesGeometry(marker);
+    const gold=new THREE.LineBasicMaterial({color:0xffe7a0,toneMapped:false});
+    const shell=new THREE.MeshStandardMaterial({color:0x65431b,metalness:.66,roughness:.25,emissive:0x703207});
+    const core=new THREE.MeshBasicMaterial({color:0xffbd49,toneMapped:false});
+    const inset=new THREE.BoxGeometry(.112,.112,.112);
     for(const [id,name] of Object.entries({kit:'Take field kit',worker:'Help technician',relay:'Restore power',rover:'Reset rover',ship:'Board ship'})){
-      const mesh=new THREE.Mesh(marker,new THREE.MeshBasicMaterial({color:0xffc452,toneMapped:false}));
+      const mesh=new THREE.Mesh(marker,shell);
+      mesh.add(new THREE.LineSegments(frame,gold));
+      for(const axis of ['x','y','z']){
+        const bar=new THREE.Mesh(inset,core);bar.scale[axis]=2.19;mesh.add(bar);
+      }
+      mesh.rotation.x=.48;mesh.rotation.z=.24;
       mesh.visible=false;group.add(mesh);sites[id]={mesh,name};
     }
     panel=document.createElement('section');
@@ -93,11 +103,17 @@ const cascade=(()=>{
   }
   function cue(freq){
     if(!audioCtx||!master||audioCtx.state!=='running')return;
-    const t=audioCtx.currentTime,osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
-    osc.frequency.setValueAtTime(freq,t);
-    osc.frequency.exponentialRampToValueAtTime(freq*.48,t+.38);
-    gain.gain.setValueAtTime(.25,t);gain.gain.exponentialRampToValueAtTime(.001,t+.65);
-    osc.connect(gain).connect(master);osc.start(t);osc.stop(t+.7);
+    if(freq===1040||freq<220)return; // Pulse, impacts and crash have dedicated recordings.
+    const click=audioCtx.createBuffer(1,Math.ceil(audioCtx.sampleRate*.066),audioCtx.sampleRate);
+    const samples=click.getChannelData(0);
+    let previous=0;
+    for(let i=0;i<samples.length;i++){
+      const t=i/audioCtx.sampleRate;
+      previous=previous*.63+Math.random()*.74-.37;
+      samples[i]=previous*(Math.exp(-t*174)+.45*Math.exp(-Math.abs(t-.026)*275));
+    }
+    const source=audioCtx.createBufferSource(),gain=audioCtx.createGain();
+    source.buffer=click;gain.gain.value=.21;source.connect(gain).connect(master);source.start();
   }
   function show(next,title,line,ids){
     phase=next;

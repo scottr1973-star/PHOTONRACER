@@ -70,7 +70,10 @@ const shift=(()=>{
     // Prefer the cast voice, then any installed English voice or the device default.
     const local=speechSynthesis.getVoices().filter(v=>v.localService&&v.lang.startsWith('en'));
     const preferred=voiceCast[who];
-    const match=local.find(v=>preferred&&v.name.includes(preferred))||local.find(v=>v.default)||local[0];
+    const male=['Mechanic','Luis','Security','Scott','Employee'].includes(who);
+    const match=local.find(v=>preferred&&v.name.includes(preferred))||
+      (male?local.find(v=>/\b(David|Mark|Guy|Daniel|Alex|Aaron|Fred|James|Thomas|Jack)\b/i.test(v.name)):local.find(v=>v.default)||local[0]);
+    if(male&&!match)return;
     if(match)voice.voice=match;
     if(speechSynthesis.paused)speechSynthesis.resume();
     speechSynthesis.cancel();speechSynthesis.speak(voice);
@@ -280,7 +283,7 @@ const shift=(()=>{
         b.prepend(img);b.classList.add('packItem','loadout');b.setAttribute('aria-pressed',String(text.endsWith('• active')));
       }
       if(text==='Back')b.title='Back (B)';
-      b.onclick=()=>{close();fn()};modal.append(b);
+      b.onclick=()=>{cascade.cue(540);close();fn()};modal.append(b);
     }
   }
   function enter(x,z,yaw){
@@ -289,7 +292,9 @@ const shift=(()=>{
   }
   function liftPower(){
     const {phase,priority}=cascade.snapshot();
-    return !!state.flags.power||phase==='shift'||priority==='relay';
+    // A service card enables the lift's emergency supply independently
+    // of the workshop relay. It does not restore power to the whole plant.
+    return !!(state.flags.pass||state.flags.power||phase==='shift'||priority==='relay');
   }
   function permitted(id){
     return state.flags.pass||id==='A'||(id==='G'&&(state.flags.badge||state.floor!=='A'));
@@ -352,7 +357,8 @@ const shift=(()=>{
       }
       if(id==='A'&&(core==='egress'||core==='public'||restore?.position?.[1]<-12))target.flags.approach=true;
       if(id!=='factory')next=wingKit.build(id,target.encounters[id]||{},target.flags);
-      await Promise.race([Promise.all([next?.ready,new Promise(r=>setTimeout(r,car?2200:850))]),new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('Floor load timed out')),18000))]);
+      const artwork=next?.enterable?Promise.race([next.enterable,new Promise(done=>timer=setTimeout(done,6000))]):next?.ready;
+      await Promise.all([artwork,new Promise(done=>setTimeout(done,car?2200:850))]);
       if(ticket!==generation){next?.dispose();return}
       if(restore){cascade.restore(restore.story);state=target;minute=-1;lastFrame=null;watch.textContent=storyTime.label(state);state.cool=0;supplyExchange.init(state);if(restore.ship){player.pos.fromArray(restore.ship.position);player.dir.fromArray(restore.ship.dir);player.speed=city.throttle=0}}
       if(target.encounters[id]&&id!=='A')target.encounters[id].next=0;
@@ -421,16 +427,24 @@ const shift=(()=>{
     if(!a.mesh.visible)return;
     a.cool=Math.max(0,a.cool-dt);a.phase+=dt;
     const near=city.walking&&distance(a.pos)<2.4;
-    const b=a.pos.clone();b.z+=a.direction*dt*1.18;
+    const b=a.pos.clone(),pace=dt*(state.flags.breach?1.65:1.08);
+    if(!a.destination||a.pos.distanceToSquared(a.destination)<.09){
+      a.stop=((a.stop||0)+1)%5;
+      const [dx,dz]=[[0,0],[1.5,4.8],[-1.25,2.3],[.85,-3.7],[-1,-5.5]][a.stop];
+      a.destination=a.pos.clone().set(a.x+dx,0,a.z+dz);
+      a.pause=.7+Math.abs(Math.sin(a.phase+a.x))*2.8;
+    }
+    a.pause=Math.max(0,(a.pause||0)-dt);
+    b.lerp(a.destination,Math.min(1,pace/Math.max(.001,b.distanceTo(a.destination))));
     let moving=false;
-    if(!near&&!a.cool){
+    if(!near&&!a.cool&&!a.pause){
       if(Math.abs(b.z-a.z)>6||!cityStaticClear(a.pos,b,a.radius)||!factoryActorClear(a.pos,b,a.radius,a)||
-        !cityShipClear(a.pos,b,player,a.radius)||!cityShipClear(a.pos,b,ai,a.radius))a.direction*=-1;
+        !cityShipClear(a.pos,b,player,a.radius)||!cityShipClear(a.pos,b,ai,a.radius))a.destination=null;
       else {a.pos.copy(b);moving=true}
     }
     a.mesh.userData.flinch=Math.min(1,a.cool);
     a.mesh.userData.stress=state.flags.breach?.68:0;
-    a.mesh.userData.animate(camera.position,a.phase,moving,false);
+    a.mesh.userData.animate(near?pos():camera.position,a.phase,moving,false);
   }
   function contact(a,b,speed){
     const person=factoryActors.find(n=>n.kind==='crew'&&n.mesh.visible&&!factoryCircleClear(a,b,n.pos,n.radius+2.05));
@@ -486,12 +500,12 @@ const shift=(()=>{
       return steamRoutes.find(r=>r.dx*x+r.dz*z===Math.max(Math.abs(x),Math.abs(z))).name+'  /  '+Math.round(26-Math.max(Math.abs(x),Math.abs(z)))+' m';
     }
     if(state.floor==='WC')return 'Return through the rear door';
-    if(state.floor==='A')return !f.badge&&!f.pass?'Reception  /  West desk':!f.breach?'Rear doors  /  Return to Q1':!f.radio?'Security  /  East desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':!f.pass?'Return to Security':'Public lift  /  East wall';
+    if(state.floor==='A')return !f.pass?'Service key card  /  Security at east desk':!f.breach?'Public lift  /  East wall':!f.radio?'Security  /  East desk':!f.aided&&!f.caseOpen?'First aid  /  East wall':!f.aided?'Assist employee beside Security':'Public lift  /  East wall';
     if(state.floor==='R03')return ruralGuide(zone,f,pos());
     if(state.floor==='R01')return portObjective(zone,f,pos()).text;
     if(state.floor==='W')return !f.job?'Meet dispatch by the gate':!f.seal?'Enter warehouse 01 • Recover seal':!f.sent?'Dispatch the forklift outside warehouse 01':!f.delivered?'Keep the forklift lane clear':!f.pilot?'Meet pilot by the water':'Freight secured • Return via Gate 01';
     if(state.floor==='B'&&f.escort)return liftPower()?'Escort mechanic to east passenger lift':'Restore the UPS for evacuation';
-    if(!f.pass)return '01  /  Ask reception for access';
+    if(!f.pass)return 'Service key card  /  Security or Administration';
     if(!f.pump&&!f.bypass)return 'B1  /  Clear pump fault';
     if(!f.power)return 'B1  /  Find regulator and restart UPS';
     if(!f.science)return '02  /  Meet the materials scientist';
@@ -514,13 +528,17 @@ const shift=(()=>{
       const hurt=(state.crew?.[k]??100)<100;
       const choices=hurt&&state.med?[['Give first aid',()=>{state.med--;state.crew[k]=100;save();speak(site.crew.mesh.userData.col===1?'Crew member':'Mechanic','Thank you. I can walk again.')}]]:[];
       if(!hurt)choices.push(['Trade supplies',()=>supplyExchange.show(state,dialog,()=>{sync();save()})]);
-      const female=site.crew.mesh.userData.col===1;
-      const greeting=hurt?(female?'That hurt. Can you help me?':'I’m hurt. Can you grab the first aid for me?'):'Do you need anything for your shift?';
+      const female=site.crew.mesh.userData.rig?site.crew.mesh.userData.rig==='maya':site.crew.mesh.userData.col===1;
+      const greeting=hurt?(female?'That hurt. Can you help me?':'I’m hurt. Can you grab the first aid for me?'):
+        'Do you need anything for your shift?';
       speak(female?'Crew member':'Mechanic',greeting);
       dialog('Production crew',greeting,choices);return true;
     }
     const say=line=>dialog(name,line);
-    const mark=(key,line)=>{if(!f[key])sound('discovery_confirmed',.22);f[key]=true;zone?.controls.update();save();note(line)};
+    const mark=(key,line)=>{
+      if(key==='pass')f.badge=true;
+      f[key]=true;zone?.controls.update();save();note(line);
+    };
     const offer=(line,text,fn)=>dialog(name,line,[[text,fn]]);
     if(zone?.bay){bayUse({k,f,state,zone,dialog,say,offer,speak,enter,save,travel,sound});return true}
     if(k.startsWith('steam')){
@@ -678,7 +696,7 @@ const shift=(()=>{
       const car=zone.lifts[k];
       if(!liftPower()&&car.depth(pos())<=.65){
         sound('warning_alert',.17);
-        say('Lift power offline. Use the marked stairwell on this floor.');
+        say('Lift power offline. Collect a service key card from Security for emergency power, or use the stairs.');
         return true;
       }
       if(car.depth(pos())<=.65){
@@ -702,22 +720,24 @@ const shift=(()=>{
       if(f.pass){
         speak('Mara','Welcome back. How are things downstairs?');
         say(f.safe?'Everyone from my desk is accounted for.':'A mechanic is still down in emergency stores.');
-      }else if(!['return','done'].includes(cascade.snapshot().phase)){
-        speak('Mara','Check in with security next door before you head downstairs.');
-        say('Dispatch needs the Q1 rover reset. Return through the staff corridor by the freight lift.');
       }else{
-        const line='The city exchange is down. Can you check on our people below?';
-        speak('Mara',line);
-        dialog('Mara  /  Reception',line,[
-          ['I’ll look for them',()=>{f.volunteer=true;mark('pass','Service pass issued. Find emergency stores on B1.');speak('Scott','I’ll look for them.')}],
-          ['Just the access pass',()=>{mark('pass','Pass issued. Restore pumps before the backup supply.');speak('Scott','May I have the access pass, please?')}]
+        const line=f.breach?'The city exchange is down. Can you check on our people below?':'Your shift is registered. Do you need a service pass for the lift?';
+        if(f.breach)speak('Mara',line);
+        dialog('Mara  /  Administration',line,[
+          ...(f.breach?[['I’ll look for them',()=>{f.volunteer=true;mark('pass','Service key card issued. Find emergency stores on B1.');speak('Scott','I’ll look for them.')}]]:[]),
+          ['Collect service key card',()=>{mark('pass','Service lifts unlocked.');speak('Scott','May I have the access pass, please?')}]
         ]);
       }
     }else if(k==='guard'||k==='security'){
-      const line=!f.pass?'See Mara at reception after checking on the Q1 incident.':f.emitter?'Keep moving. I’ll stay by the radio.':'Intruders entered the service levels. Take a photon field emitter or keep out of sight.';
+      if(!f.pass){
+        offer('Your service key card is ready. It opens the service lifts.','Collect service key card',()=>{
+          mark('pass','Service lifts unlocked.');speak('Scott','May I have the access pass, please?');
+        });
+        return true;
+      }
+      const line=f.emitter?'Keep moving. I’ll stay by the radio.':'Intruders entered the service levels. Take a photon field emitter or keep out of sight.';
       speak('Security',line);
-      if(!f.pass)say(line);
-      else if(f.emitter)say('Keep moving. I’ll stay by the radio.');
+      if(f.emitter)say(line);
       else offer(line,'Ask for a photon emitter',()=>{f.equipped=true;sync();mark('emitter','Aim with the crosshair. Click or tap Pulse. R restores charge.');speak('Scott','Do you have a photon emitter?')});
     }else if(k==='tech'){
       talker=worker;
