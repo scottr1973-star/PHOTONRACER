@@ -614,20 +614,15 @@ function buildLobby({state,solids,keyboard,controls,T,scene,people,part,asset,ow
     body(0,1.07,-15.25,1.65,.36,.84,black);
     // A separate equipment cradle keeps the first-person gloves out of the truck.
     const pickup=new T.Group();vehicle.add(pickup);
-    const ring=own(new T.CylinderGeometry(.5,.5,1,24).rotateZ(pi/2));
-    const drum=(x,w,r,mat)=>pickup.add(body(x,1.435,-15.44,w,r,r,mat,false,ring));
-    drum(0,1.34,.25,ice);
-    for(const s of [-1,1]){
-      drum(s*.46,.39,.32,tool);
-      drum(s*.666,.045,.34,zinc);
-      drum(s*.275,.05,.36,black);
-      for(let i=0;i<5;i++)drum(s*(.39+i*.045),.014,.329,zinc);
-      pickup.add(body(s*.49,1.265,-15.44,.11,.16,.39,dark));
-      for(const y of [1.06,1.17])body(s*.57,y,-15.68,.3,.027,.035,zinc);
-      body(s*.74,1.07,-15.68,.052,.34,.038,tool);
+    const projector=photonProjector(T,own);
+    projector.root.rotation.y=-pi/2;
+    projector.root.scale.setScalar(1.65);
+    projector.root.position.set(-.263,1.465,-15.44);
+    pickup.add(projector.root);
+    for(const x of [-.42,.306]){
+      body(x,1.378,-15.44,.088,.261,.283,tool);
+      for(const d of [-.144,.144])body(x,1.526,-15.44+d,.082,.199,.042,zinc);
     }
-    for(let i=-2;i<=2;i++)drum(i*.085,.025,.28,metal);
-    for(const y of [1.32,1.55])pickup.add(body(0,y,-15.55,.55,.038,.047,zinc));
     body(0,3.42,-15.28,1.14,.047,.15,white);
     const cargoLight=new T.PointLight(0xd1edff,6,3.6);cargoLight.position.set(0,2.49,-15.7);vehicle.add(cargoLight);
     const tail=site('truckCargo','Open truck shutter',0,-16.47);

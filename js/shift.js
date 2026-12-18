@@ -141,7 +141,7 @@ const shift=(()=>{
     }
     if(ui)return;
     ui=document.createElement('div');ui.id='campaign';
-    ui.innerHTML='<img id="fieldEmitter" src="images/06_props/interiors/field-emitter.png" alt=""><img id="workGlove" alt="" src="images/06_props/interiors/extended-glove.png"><div id="shiftTools"><button data-act="strike">Strike · J</button><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
+    ui.innerHTML='<img id="workGlove" alt="" src="images/06_props/interiors/extended-glove.png"><div id="shiftTools"><button data-act="strike">Strike · J</button><button data-act="view">View · V</button><button data-act="journal">Journal · I</button><button data-act="equip">Equip · H</button><button data-act="reload">Charge · R</button><button data-act="pulse">Pulse</button></div><div id="mission"></div><button id="context"></button><section id="dialogue" hidden></section>';
     cityHost.append(ui);modal=el('dialogue');prompt=el('context');status=el('mission');tools=el('shiftTools');
     prompt.onclick=use;
     watch=document.createElement('button');watch.id='storyWatch';watch.type='button';
@@ -198,11 +198,6 @@ const shift=(()=>{
     modal.classList.remove('cabin');worker=factoryActors.find(a=>a.kind==='human').mesh;
     factoryView.hideBody();supplyExchange.init(state);close();sync();
   }
-  function showWeapon(firstPerson){
-    const visible=!!state?.flags.equipped&&firstPerson&&!zone?.bay?.afloat&&!zone?.fleet?.active;
-    if(visible)fieldArt.apply(el('fieldEmitter'),state.emitterStyle||'');
-    cityHost.classList.toggle('showEmitter',visible);
-  }
   function sync(){
     const away=!!zone,afloat=!!zone?.bay?.afloat;
     cityHost.classList.toggle('atHelm',afloat);
@@ -210,7 +205,6 @@ const shift=(()=>{
     document.querySelector('[data-walk="ShiftLeft"]').textContent=afloat?'FAST':'RUN';
     cityHost.classList.toggle('inWing',away);
     el('shift').hidden=away;prompt.hidden=true;
-    showWeapon(!state.third);
     for(const b of tools.children){
       const action=b.dataset.act;
       b.hidden=action==='journal'?false:afloat?true:action==='view'?false:action==='strike'?!!state.flags.equipped:
@@ -222,9 +216,9 @@ const shift=(()=>{
   }
   function followCamera(look){
     factoryView.hideBody();
-    if(zone?.fleet?.active){showWeapon(false);return zone.fleet.chase()}
+    if(zone?.fleet?.active)return zone.fleet.chase();
     if(!state||city.mapOpen||!city.walking)return;
-    if(!state.third||zone?.bay?.afloat){showWeapon(true);return}
+    if(!state.third||zone?.bay?.afloat)return;
     const p=pos(),eye=camera.position,s=Math.sin(city.yaw),c=Math.cos(city.yaw);
     for(const dist of [2.8,2,1.35]){
       const b=p.clone().set(p.x-s*dist-c*.65,0,p.z-c*dist+s*.65);
@@ -232,10 +226,9 @@ const shift=(()=>{
       eye.copy(b);eye.y=Math.max(.5,(deck.crouch?1.54:1.96)-look.y*dist);
       camera.lookAt(p.clone().setY(deck.crouch?1.04:1.31).addScaledVector(look,7));
       factoryView.showBody(zone?.scene||scene,eye,p,city.yaw,mgeGait);
-      showWeapon(false);return;
+      return;
     }
     // A blocked chase camera falls back to the eyes for this frame.
-    showWeapon(true);
   }
   async function save(slot='auto'){
     if(!state?.hp)return null;
@@ -793,7 +786,7 @@ const shift=(()=>{
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
       state.cool=clock+.5;
       mgeGait.hand=hand==='left'||hand==='right'?hand:mgeGait.hand==='right'?'left':'right';
-      mgeGait.strike=1;sound('06_swing_whoosh_punch',.27);return;
+      mgeGait.strike=1;mgeGait.guardTime=.85;sound('06_swing_whoosh_punch',.27);return;
     }
     if(cmd==='strikeContact'&&!f.equipped&&!zone?.bay?.afloat){
 
@@ -893,19 +886,21 @@ const shift=(()=>{
       if(cmd==='pulse'&&clock>=(state.cool||0)){
         if(!state.charge&&state.cells>0){state.charge=Math.min(3,state.cells);state.cells-=state.charge}
         if(!state.charge){note('Charge • R');return}
-        el('fieldEmitter').animate?.([{transform:'translateY(0)'},{transform:'translateY(-4%)'},{transform:'translateY(0)'}],170);
+
         mgeGait.lastPulse=performance.now();state.charge--;state.cool=clock+.23;sync();cascade.cue(1040);
         const aim=new THREE.Vector3();camera.getWorldDirection(aim);
-        shiftImpacts.pulse({origin:camera.position,direction:aim},state.emitterStyle);
+        const endpoint=camera.position.clone().addScaledVector(aim,55);
         shiftAudio.play('photon_pulse',.49);
         const ray=new THREE.Ray(camera.position,aim);
         const {enemy,e:enc}=targetEnemy(m=>clear(pos(),m.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(m.position.clone().setY(y))<.49));
         if(enemy){
+          ray.closestPointToPoint(enemy.position.clone().setY(1.15),endpoint);
           shiftImpacts.wound(enemy.position);enemy.userData.flinch=1;sound('metal_debris',.31);
           enc.hp--;enc.next=clock+1.45;enemy.visible=!!enc.hp;
           enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':(opponents().some(o=>o.e.hp)?'One intruder down':'Area clear'));
           if(!enc.hp){state.cells+=3;state.parts++;enemy.userData.fall=.55}
-        }else note(shiftImpacts.hit(ray,state,sound)||'Pulse discharged');
+        }else note(shiftImpacts.hit(ray,state,sound,55,endpoint)||'Pulse discharged');
+        shiftImpacts.pulse(ray,state.emitterStyle,endpoint);
         save();
       }
     }
@@ -922,6 +917,8 @@ const shift=(()=>{
     }
     const previousStrike=mgeGait.strike||0;
     mgeGait.strike=Math.max(0,previousStrike-dt*2);
+    mgeGait.guardTime=Math.max(0,(mgeGait.guardTime||0)-dt);
+    mgeGait.guard=Math.min(1,(mgeGait.guard||0)+dt*14,mgeGait.guardTime*3.5);
     if(previousStrike>.62&&mgeGait.strike<=.62)command('strikeContact');
     firstPersonReach(el('workGlove'),mgeGait,!!factoryView.renderPunch||state.third||state.flags.equipped||zone?.fleet?.active||zone?.bay?.afloat);
     clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());

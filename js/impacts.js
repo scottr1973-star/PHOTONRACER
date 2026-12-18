@@ -3,12 +3,59 @@ const shiftImpacts=(()=>{
   let root,quad,chip,group,particles=[],trail=[],materials=[],elapsed=0;
   const T=THREE;
   let light,flashTime=0;
-  function pulse(ray,style){
+  let weapon,beam,beamTime=0;
+  const impact=new T.Vector3(),muzzle=new T.Vector3(),delta=new T.Vector3(),forward=new T.Vector3(0,0,1);
+  function pulse(ray,style,end){
     if(!light)return;
+    if(!beam){
+      beam=new T.Group();beam.name='Photon / discharge';group.add(beam);
+      const tube=new T.CylinderGeometry(1,1,1,10,1,true).rotateX(Math.PI/2);
+      const orb=new T.SphereGeometry(1,12,8);
+      for(const [r,opacity] of [[.009,1],[.024,.56],[.054,.18]]){
+        const mat=new T.MeshBasicMaterial({transparent:true,opacity,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false});
+        mat.userData.opacity=opacity;
+        for(const [g,z,size] of [[tube,.5,r],[orb,0,r*2],[orb,1,r*2.6]]){
+          const m=new T.Mesh(g,mat);m.raycast=()=>{};m.position.z=z;
+          m.scale.set(size,size,g===tube?1:size);beam.add(m);
+        }
+      }
+    }
+    beamTime=.16;
+    if(end)impact.copy(end);else impact.copy(ray.origin).addScaledVector(ray.direction,55);
+    for(const m of beam.children)m.material.color.setHex(m.material.userData.opacity===1?0xf3ffff:photonColor(style));
     light.position.copy(ray.origin).addScaledVector(ray.direction,.65);
     light.position.y-=.18;
     light.color.setHex(style==='violet'?0xc48aff:style==='amber'?0xffb046:0x70ebff);
-    light.intensity=24;flashTime=.12;
+    light.intensity=3.2;flashTime=.12;
+  }
+  function present(camera,active,first,tip,style,gait){
+    if(weapon)weapon.root.visible=active&&first;
+    if(beam)beam.visible=false;
+    if(!active)return;
+    const kick=Math.min(1,beamTime/.125)**2;
+    if(first){
+      if(!weapon){weapon=photonProjector(T,o=>o,true);group.add(weapon.root)}
+      const m=weapon.root,sway=(gait.weight||0)*.008;
+      m.visible=true;
+      m.position.set(Math.min(.244,camera.aspect*.177)+sway*Math.sin(gait.phase),-.269+kick*.017+sway*Math.sin(gait.phase*2),-.471+kick*.033);
+      m.position.applyQuaternion(camera.quaternion).add(camera.position);
+      m.rotation.set(.072+kick*.066,.097,-.04,'YXZ');
+      m.quaternion.premultiply(camera.quaternion);
+      weapon.update(style,kick);tip=weapon.tip;
+    }
+    if(!tip||!beamTime)return;
+    tip.getWorldPosition(muzzle);light.position.copy(muzzle);
+    delta.subVectors(impact,muzzle);
+    const len=delta.length();
+    if(len<.02||(first&&delta.dot(camera.getWorldDirection(forward))<=0))return;
+    light.position.addScaledVector(delta,.09/len);
+    beam.visible=true;beam.position.copy(muzzle);beam.lookAt(impact);
+    for(let i=0;i<beam.children.length;i++){
+      const m=beam.children[i];
+      m.position.z=i%3===0?len*.5:i%3===1?0:len;
+      if(i%3===0)m.scale.z=len;
+      m.material.opacity=m.material.userData.opacity*Math.min(1,beamTime*11);
+    }
   }
   const traces=[];
   function incoming(enemy,target){
@@ -95,7 +142,7 @@ const shiftImpacts=(()=>{
       quad=new T.PlaneGeometry();chip=new T.OctahedronGeometry(.055);
       materials=[0,1,2].map(pattern);
       group=new T.Group();group.name='Local surface damage';
-      light=new T.PointLight(0x70ebff,0,5);group.add(light);
+      light=new T.PointLight(0x70ebff,0,2.4);group.add(light);
       const bright=new T.MeshBasicMaterial({color:0xc2edff}),dust=new T.MeshBasicMaterial({color:0x98785d});
       for(let i=0;i<18;i++){
         const m=new T.Mesh(chip,bright);m.visible=false;group.add(m);
@@ -105,11 +152,13 @@ const shiftImpacts=(()=>{
     for(const mark of trail)group.remove(mark);
     for(const {m} of particles)m.visible=false;
     for(const line of traces)line.visible=false;
-    flashTime=light.intensity=0;
+    flashTime=light.intensity=beamTime=0;
+    if(weapon)weapon.root.visible=false;
+    if(beam)beam.visible=false;
     trail=[];root=scene;root.add(group);elapsed=1;
     records.forEach(stamp);
   }
-  function hit(ray,state,sound,range=55){
+  function hit(ray,state,sound,range=55,endpoint){
     root.updateMatrixWorld(true);
     const caster=new T.Raycaster(ray.origin,ray.direction,.08,range);
     // Skip billboards and animated meshes before raycasting. Sprites
@@ -122,6 +171,7 @@ const shiftImpacts=(()=>{
     const target=hits.find(({object:o})=>o.visible&&o.isMesh&&!o.isSkinnedMesh&&!o.userData.transport&&!o.userData.avatar&&!o.userData.animate&&o.material.depthWrite!==false&&o.material.side!==T.BackSide);
     if(!target?.face)return false;
     const {object,point,face,instanceId}=target;
+    if(endpoint)endpoint.copy(point);
     const world=object.matrixWorld.clone();
     if(instanceId!==undefined){const local=new T.Matrix4();object.getMatrixAt(instanceId,local);world.multiply(local)}
     const n=face.normal.clone().applyNormalMatrix(new T.Matrix3().getNormalMatrix(world));
@@ -141,11 +191,13 @@ const shiftImpacts=(()=>{
     return glass?'Glass fractured':'Surface chipped';
   }
   function tick(dt){
+    beamTime=Math.max(0,beamTime-dt);
+    if(beam&&!beamTime)beam.visible=false;
     for(const line of traces)if(line.visible){
       line.material.opacity=Math.max(0,line.material.opacity-dt*7);
       line.visible=line.material.opacity>0;
     }
-    if(flashTime>0){flashTime=Math.max(0,flashTime-dt);light.intensity=24*(flashTime/.12)**2}
+    if(flashTime>0){flashTime=Math.max(0,flashTime-dt);light.intensity=3.2*(flashTime/.12)**2}
     if(elapsed>.8)return;
     elapsed+=dt;
     for(const {m,v} of particles){
@@ -162,5 +214,5 @@ const shiftImpacts=(()=>{
       m.scale.set(.34,.52,.25);v.set(Math.random()*2-1,Math.random(),Math.random()*2-1);
     }
   }
-  return {mount,hit,tick,wound,pulse,incoming};
+  return {mount,hit,tick,wound,pulse,incoming,present};
 })();

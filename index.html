@@ -1043,8 +1043,6 @@
 #host.atHelm.shiftDialog #walkerHud{visibility:hidden}
 #host.atHelm #walkerStatus{right:12px}
 #campaign button{pointer-events:auto;cursor:pointer;background:#102333ed;color:white;border:1px solid #548598;border-radius:5px;padding:9px;font:600 12px system-ui;min-height:36px}
-  #campaign #fieldEmitter{display:none;pointer-events:none;position:absolute;right:3%;bottom:-3.5%;width:min(39%,65vh);z-index:0}
-#host.showEmitter:not(.shiftDialog):not(.atHelm) #campaign #fieldEmitter{display:block}
 #host #speakerCard{display:flex;align-items:center;gap:10px;position:absolute;top:14%;left:10px;padding:6px;background:#0b1d2df0;border-left:3px solid #ffb749;width:min(290px,35vw);border-radius:5px;font-size:clamp(10px,1.1vw,14px)}
 #host #speakerCard[hidden],#host.shiftDialog #speakerCard{display:none}
 #host .expression{display:inline-block;width:clamp(51px,7vw,94px);aspect-ratio:1;flex:none;background-image:url("images/07_character_references/crew-expressions.png");background-size:400% 400%;border-radius:4px}
@@ -2279,7 +2277,7 @@
     </section>
     <div class="card launchCard" hidden>
       <button type="button" id="backToModes">‹ Games</button>
-      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION &nbsp;·&nbsp; BUILD 18.2</div>
+      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION &nbsp;·&nbsp; BUILD 18.3</div>
       <h1>PHOTON<span> RACER</span></h1>
       <div class="launchSubtitle">FUTURISTIC RACING &amp; SURVIVAL</div>
 
@@ -2403,29 +2401,29 @@
 <script src="js/quay.js"></script>
 <script src="js/office.js"></script>
 <script src="js/rooms.js"></script>
-<script src="js/lobby.js?v=bcb2fa1222"></script>
+<script src="js/lobby.js?v=42160bc145"></script>
 <script src="js/controls.js"></script>
 <script src="js/steam.js"></script>
-<script src="js/roster.js?v=1e242352c9"></script>
+<script src="js/roster.js?v=e6f3be8cd1"></script>
 <script src="js/wing.js?v=201f28263f"></script>
 <script src="js/lines.js?v=ec8c6c2202"></script>
 <script src="js/soundscape.js?v=4fc6eefd1a"></script>
 <script src="js/crew.js?v=f44687510a"></script>
-<script src="js/impacts.js"></script>
+<script src="js/impacts.js?v=64ac50accd"></script>
 <script src="js/employee.js?v=d981b522e7"></script>
 <script src="js/checkpoints.js"></script>
 <script src="js/players.js"></script>
 <script src="js/exchange.js"></script>
 <script src="js/story-time.js"></script>
 <script src="js/device.js"></script>
-<script src="js/shift.js?v=eccfd1cf16"></script>
-<script src="js/beam.js"></script>
+<script src="js/shift.js?v=435a88c9ec"></script>
+<script src="js/beam.js?v=ce322b60de"></script>
 <script src="js/deck.js?v=dde39b7087"></script>
 <script src="js/cascade.js?v=ec7214d584"></script>
 <script src="js/reflections.js?v=a5d50f613b"></script>
 <script src="js/player-motion.js?v=7c290a8152"></script>
 <script src="js/production.js?v=9cdcd03975"></script>
-<script src="js/foundry.js?v=6a844bb56b"></script>
+<script src="js/foundry.js?v=d5cbfce5e7"></script>
 <script src="js/fixtures.js?v=d1e937f4ca"></script>
 <script src="js/propulsion.js"></script>
 <script>
@@ -2469,7 +2467,7 @@ const mgeGait={vx:0,vz:0,phase:0,weight:0,run:0};
 
 function mgeResetGait(){
   mgeGait.vx=mgeGait.vz=0;
-  mgeGait.phase=0;mgeGait.strike=0;mgeGait.hand=null;
+  mgeGait.phase=0;mgeGait.strike=0;mgeGait.hand=null;mgeGait.guard=mgeGait.guardTime=0;
   mgeGait.weight=0;
   mgeGait.run=0;
 }
@@ -8265,6 +8263,11 @@ requestAnimationFrame(function tick(now){
   activeMode.update(dt);
 
   const renderStart=performance.now();
+  if(started&&activeMode.story){
+    const state=shift.read(),tip=factoryView?.muzzle;
+    const gun=!!(city.walking&&state?.flags.equipped&&!city.mapOpen&&!shift.blocked&&!shift.zone?.fleet?.active&&!shift.zone?.bay?.afloat);
+    shiftImpacts.present(camera,gun,!tip,tip,state?.emitterStyle,mgeGait);
+  }
   hcpsRenderWorld();
   if(started&&activeMode.story&&city.walking&&mgeGait.strike&&!city.mapOpen&&!shift.blocked){
     const state=shift.read();

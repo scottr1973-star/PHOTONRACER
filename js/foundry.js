@@ -413,6 +413,24 @@ function createFoundry(T,root,renderer,scene){
           box(steel,x,7.94,z,11.98,7.04,.21);
           for(let i=0;i<24;i++)box(arsWorn,x-5.75+i*.5,8.62,z,.114,5.69,.34);
           for(const y of [4.44,5.75,9.7])box(s5Dark,x,y,z,12,.25,.58);
+          // Two steel chevrons tie each wall bay to the overhead runway.
+          // Hardware and lamp housings use the existing instanced batches.
+          for(const dx of [-3,3]){
+            const face=z-side*.39;
+            for(const sign of [-1,1]){
+              const foot=x+dx+sign*2.77;
+              span([foot,5.88,face],[x+dx,9.54,face],.19,arsWorn);
+              span([foot,5.88,face-side*.11],[x+dx,9.54,face-side*.11],.072,s5Flange);
+            }
+            box(beam,x+dx,9.46,face-side*.14,.86,.55,.11);
+            for(const u of [-.28,.28])for(const y of [9.36,9.58])
+              batch(pipeZ,s5Flange,x+dx+u,y,face-side*.215,.072,.072,.043);
+            box(s5Dark,x+dx,5.78,face,4.35,.26,.54);
+            box(steel,x+dx,5.91,face,4.54,.075,.64);
+            box(ice,x+dx,5.646,face,3.94,.058,.4);
+            for(const u of [-2.04,2.04])
+              box(ochre,x+dx+u,5.755,face,.103,.26,.569);
+          }
           box(ochre,x,4.62,z,11.94,.104,.28);
           box(ice,x,5.56,z,9.65,.092,.31);
           box(s5Bright,x,5.49,z,9.81,.043,.42);
@@ -422,6 +440,12 @@ function createFoundry(T,root,renderer,scene){
           }
           if(side<0){
             box(beam,x,9.08,-60,.29,.28,21);
+            for(const y of [8.93,9.23])box(s5Flange,x,y,-60,.51,.062,21.2);
+            for(const dz of [-5.2,5.2]){
+              for(const u of [-1.54,1.54])box(steel,x,8.63,-60+dz+u,.055,.59,.055);
+              box(s5Dark,x,8.31,-60+dz,.68,.19,3.92);
+              for(const u of [-.15,.15])box(ice,x+u,8.212,-60+dz,.188,.054,3.65);
+            }
             box(beam,x,11.24,-60,.29,.28,21);
             for(let k=0;k<10;k++){
               const a=-70.5+2.1*k;
@@ -649,6 +673,9 @@ function createFoundry(T,root,renderer,scene){
     portrait=character(0);
     loadShiftPlayer(T).then(make=>{
       playerRig=make();mirrorRig=make();
+      const pool=new T.Mesh(plane,shadow);
+      pool.rotation.x=-Math.PI/2;pool.scale.set(1.15,.87,1);
+      pool.position.y=.037;pool.raycast=()=>{};playerRig.add(pool);
       root.add(playerRig,mirrorRig);
     }).catch(e=>console.warn('Player photo fallback',e));
     const actionMap=new T.TextureLoader().load('images/07_character_references/player-action.png');
@@ -1338,7 +1365,7 @@ function createFoundry(T,root,renderer,scene){
     hands??=createPunchView(T,assembly,renderer);
     hands(camera,gait);
   }
-  return {serviceChest,compressor,renderPunch,get officer(){return officer},hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,fitTechnician,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
+  return {serviceChest,compressor,renderPunch,get muzzle(){return playerRig?.visible?playerRig.userData.muzzle:null},get officer(){return officer},hideSurfaces:surfaces.hide,get stalls(){return root.userData.stalls},mountMirror,showBody,hideBody,construct,polish,track,finish,fitTechnician,detailRover,prepare,reflectPlayer,hideReflection,renderMirrors,
     optics:factoryOptics(T,renderer,lean)};
 }
 // Depth-aware contact shading and light scatter. Factory only, no history buffers.

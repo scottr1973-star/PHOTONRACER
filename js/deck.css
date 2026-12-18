@@ -178,8 +178,6 @@
  #deck #vitals{left:60%}
  #host.cityMode #shift{max-width:34vw}
 }
-#host.cityMode #campaign #fieldEmitter[data-field]:not([data-field=""]){width:min(50vw,84vh);right:24%;bottom:-1%;filter:drop-shadow(0 4px 6px #0007)}
-#host.cityMode #campaign #fieldEmitter{right:22%;bottom:0;width:min(32vw,56vh)}
 #host.cityMode #campaign #dialogue:has(.packItem){background:linear-gradient(#101921df,#060d16e8),url('../images/01_materials/cascade/32.jpg') center/300px;border:4px ridge #617480;border-radius:13px;box-shadow:inset 0 0 24px #000,0 10px 26px #0009}
 #campaign #dialogue button.packItem{width:calc(50% - 7px);min-height:58px;text-align:left;padding:5px 8px;border-radius:6px;background:linear-gradient(145deg,#273e4b,#101923 76%);border:1px solid #50616e;box-shadow:0 2px 4px #000,inset 0 1px 1px #99cbda60;font-size:clamp(10px,1.5vw,13px)}
 #campaign #dialogue .packItem::first-letter{font-size:19px;color:#65e6ff}
@@ -203,6 +201,4 @@
   #deck #pocket button{font-size:clamp(11px,1.15vw,16px)}
   #deck #pocket button span::before{margin-right:1.35em}
   #deck #pocket button span::after{margin-left:1.35em}
-  #host.cityMode #campaign #fieldEmitter{right:23%;width:min(28vw,45vh)}
-  #host.cityMode #campaign #fieldEmitter[data-field]:not([data-field=""]){right:24%;width:min(42vw,70vh)}
 }

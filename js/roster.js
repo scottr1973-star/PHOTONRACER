@@ -191,44 +191,24 @@ function projectPortrait(T,body,id,height,map){
 }
 // Anchor the fictional pulse projector to the animated palm.
 function fitProjector(T,body,u,own){
-  const prop=new T.Group();
+  const model=photonProjector(T,own),prop=model.root;
   body.getObjectByName('R_Hand').add(prop);
-  const shell=own(new T.MeshStandardMaterial({color:0x354559,roughness:.34,metalness:.52}));
-  const rim=own(new T.MeshStandardMaterial({color:0x98aaba,roughness:.33,metalness:.46}));
-  const glow=own(new T.MeshBasicMaterial({color:0xff6939,toneMapped:false}));
-  // Local -Y follows the hand's aim. Stack octagonal sleeves around a recessed core.
-  const bore=own(new T.MeshStandardMaterial({color:0x101824,roughness:.58,metalness:.32}));
-  const cylinder=own(new T.CylinderGeometry(1,1,1,10));
-  const taper=own(new T.CylinderGeometry(1,.63,1,10));
-  function sleeve(y,z,r,length,mat,shape=cylinder,x=0){
-    const m=new T.Mesh(shape,mat);
-    m.position.set(x,y,z);m.scale.set(r,length,r);prop.add(m);return m;
-  }
-  const grip=sleeve(-.048,-.018,.026,.154,bore);
-  grip.rotation.x=1.27;
-  sleeve(-.084,.056,.052,.14,shell);
-  sleeve(-.01,.056,.046,.028,rim);
-  sleeve(-.151,.056,.054,.018,rim);
-  sleeve(-.192,.056,.032,.073,glow);
-  for(const side of [-1,1]){
-    sleeve(-.136,.056,.014,.203,bore,cylinder,side*.045);
-    sleeve(-.099,.056,.006,.105,glow,cylinder,side*.057);
-    for(let i=0;i<4;i++)sleeve(-.168-i*.016,.056,.017,.006,rim,cylinder,side*.044);
-  }
-  sleeve(-.241,.056,.052,.031,shell);
-  sleeve(-.266,.056,.05,.022,rim,taper);
-  sleeve(-.278,.056,.029,.009,bore);
-  u.tip=sleeve(-.283,.056,.019,.003,glow);
-  sleeve(-.071,.117,.016,.084,bore);
-  sleeve(-.114,.117,.011,.004,glow);
-  const flare=new T.Mesh(own(new T.OctahedronGeometry(.08)),glow);
-  prop.add(flare);flare.position.set(0,-.31,.05);
+  prop.rotation.x=-Math.PI/2;
+  u.tip=body.userData.muzzle=model.tip;
   return dt=>{
     u.flash=Math.max(0,(u.flash||0)-dt);
     prop.visible=!u.fall&&u.equipped!==false;
-    flare.visible=u.flash>0;
-    flare.scale.set(1,2.2,1).multiplyScalar(u.flash/.12);
-    glow.color.setHex(u.flash?0xfff5b2:u.player?0x36dfff:u.charge?0xff6725:0x872113);
+    if(!prop.visible)return;
+    const kick=Math.min(1,u.flash/.12);
+    model.update(u.player?u.style:'amber',kick);
+    if(u.player){
+      // Cancel wrist twist so the emitter points along the player's forward axis.
+      const q=prop.quaternion;
+      prop.parent.getWorldQuaternion(q).invert();
+      q.multiply(body.getWorldQuaternion(q.clone()));
+      prop.rotateY(Math.PI);prop.rotateX(.04+kick*.102);
+      prop.position.set(0,-.044,0);
+    }
   };
 }
 // Derive shoulder motion from the sampled stride so it follows clip crossfades.
@@ -323,13 +303,14 @@ function rosterLayer(body,mix){
 }
 // Solve the wrist in avatar space. Bend toward a low elbow pole, then convert
 // each direction back to the joint's parent so torso rotation cannot swing the fist wide.
-function aimPlayerArm(arm,elbow,side,reach,weight){
+function aimPlayerArm(arm,elbow,side,reach,weight,armed=false){
   let root=arm;
   while(root.parent&&root.isBone)root=root.parent;
   const hand=elbow.children.find(o=>o.name.endsWith('_Hand'));
   const v=arm.position.clone(),q=arm.quaternion.clone();
   const shoulder=root.worldToLocal(arm.getWorldPosition(v.clone()));
   const target=v.set(side*(.131-.091*reach),shoulder.y+.035,.29+.367*reach);
+  if(armed)target.set(side>0?-.012:-.083,shoulder.y+(side>0?-.033:.025),.465-.053*reach+(side>0?.05:0));
   const upper=elbow.position.length(),lower=hand.position.length();
   const axis=target.sub(shoulder);
   const d=Math.min(axis.length(),upper+lower-.001);
@@ -357,7 +338,7 @@ function playerUpperBody(joints,gait,move){
   const phase=gait.phase,run=gait.run||0,t=1-(gait.strike||0);
   const smooth=x=>x*x*(3-2*x);
   const ramp=(a,b)=>smooth(Math.max(0,Math.min(1,(t-a)/(b-a))));
-  const ready=ramp(0,.14)*(1-ramp(.66,.86));
+  const ready=Math.max(gait.guard||0,ramp(0,.14)*(1-ramp(.66,.86)));
   const drive=ramp(.14,.38)*(1-ramp(.42,.74));
   const turn=(gait.hand==='left'?-1:1)*(.36*drive-.09*(ready-drive));
   const swing=(l.rotation.x-r.rotation.x)*.5*move*(1-ready);
@@ -389,27 +370,39 @@ function fitShiftPlayer(T,body){
     const s=uv.getX(i),t=uv.getY(i);
     if(id===4&&s<.25&&t>.5){beard[i]=1;continue}
     if(id===4&&s<.5&&t<.5){
-      const front=smooth(z,.002,.074),jaw=1-smooth(y,1.585,1.681);
-      const brow=bell(y-1.716,.011),nose=bell(y-1.662,.019);
-      const bridge=bell(x,.014),orbit=bell(side-.031,.016)*bell(y-1.698,.012);
-      const width=1-.119*bell(y-1.625,.047)-.028*jaw;
-      const plane=.093+.004*brow+.023*nose*bridge+.009*bell(y-1.682,.029)*bridge
-        -.008*orbit+.005*bell(y-1.628,.022)-.017*(side/.064)**2;
-      const mask=front*smooth(y,1.55,1.606)*(1-smooth(y,1.735,1.775));
-      const chin=.015*bell(y-1.584,.024)*front;
-      p.setXYZ(i,x*width,y+(.016-.023*front)*jaw,z+(plane-z)*mask+chin);
-      if(s<.25){
-        // Center the glasses and mouth on a single uninterrupted UV strip.
-        const signed=(s-.126)/.124;
-        const face=1-smooth(Math.abs(signed),.26,.94);
-        uv.setX(i,s-.012*signed*face);
-        uv.setY(i,t-.011*face*bell(t-.23,.088));
-      }
+      const front=smooth(z,.002,.066);
+      const brow=bell(y-1.722,.012),nose=bell(y-1.666,.013);
+      const bridge=bell(x,.014),orbit=bell(side-.031,.019)*bell(y-1.703,.012);
+      // The original UVs compensate for nonuniformly spaced eye loops.
+      // Keep their angles intact. Sweep the lower face forward over the
+      // collar, retaining one continuous silhouette through the beard.
+      const tail=smooth(1.629-y,0,.08)*smooth(z,-.024,.054);
+      const plane=.086+.005*brow+.019*nose*bridge+.011*bell(y-1.686,.025)*bridge
+        -.005*orbit+.008*bell(y-1.636,.017)-.032*(side/.073)**2;
+      const mask=front*smooth(y,1.575,1.622)*(1-smooth(y,1.717,1.773));
+      const cheek=1-.074*bell(y-1.63,.056)-.24*tail**3;
+      const fullness=.027*bell(y-1.593,.031)*front;
+      p.setXYZ(i,x*cheek,y-.062*tail,z+(plane-z)*mask+.063*tail+fullness);
+    }
+    // Seat the upper neck under the jaw and darken the contact line. The
+    // original neck cylinder protruded through the beard below both ears.
+    if(id===3||(id===4&&s>.75&&t<.5)){
+      const seat=smooth(y,1.522,1.583);
+      p.setXYZ(i,x*(1-.19*seat),y,z-.008*seat);
+      const ao=.63-.35*seat;
+      g.attributes.color.setXYZ(i,ao,ao,ao);
+    }
+    if(id===2){
+      const collar=smooth(y,1.438,1.573);
+      p.setXYZ(i,x*(1-.51*collar),y-.025*collar,z*(1-.48*collar));
+    }
+    if((id>=8&&id<=18)||(id>=26&&id<=36)){
+      uv.setXY(i,.685+.022*Math.sin(s*62),.24+.04*Math.sin(t*72));
     }
     if(id===5||id===6||id===23||id===24||id===2){
       const cap=smooth(y,1.31,1.465)*smooth(side,.134,.202);
       const outer=smooth(side,.19,.271);
-      p.setXYZ(i,x-Math.sign(x)*.025*cap,y+cap*(-.008-.021*outer),z*(1-.12*cap));
+      p.setXYZ(i,x-Math.sign(x)*.034*cap,y+cap*(-.013-.021*outer),z*(1-.12*cap));
     }
   }
   const kept=[],index=g.index.array;
@@ -431,9 +424,22 @@ function fitShiftPlayer(T,body){
       float width=.049+.034*smoothstep(1.385,1.5,jacket.y);
       float bib=jacket.z*(1.-smoothstep(width,width+.022,abs(jacket.x)))*smoothstep(1.32,1.418,jacket.y);
       float trim=smoothstep(.031,.042,abs(jacket.x));
-      vec3 fabric=mix(vec3(.109,.116,.12),vec3(.016,.02,.025),trim);
+      vec3 fabric=texture2D(map,vec2(.571+jacket.x*.21,.227+(1.46-jacket.y)*.38)).rgb;
+      fabric=mix(fabric,vec3(.018,.022,.026),trim*.58);
       fabric*=.41+.59*(1.-smoothstep(1.46,1.54,jacket.y));
-      diffuseColor.rgb=mix(diffuseColor.rgb,fabric,bib);`);
+      diffuseColor.rgb=mix(diffuseColor.rgb,fabric,bib);
+      if(vMapUv.x<.25 && vMapUv.y<.5){
+        vec2 d=vec2(.0016,0.);
+        vec3 blur=(texture2D(map,vMapUv+d).rgb+texture2D(map,vMapUv-d).rgb+
+          texture2D(map,vMapUv+d.yx).rgb+texture2D(map,vMapUv-d.yx).rgb)*.25;
+        diffuseColor.rgb=max(vec3(0.),diffuseColor.rgb+(diffuseColor.rgb-blur)*.55);
+        float lengthwise=smoothstep(.34,.498,vMapUv.y);
+        vec2 hair=vec2(.063+(vMapUv.x-.126)*.34,.568+.133*lengthwise);
+        float cheek=smoothstep(.026,.079,abs(vMapUv.x-.126));
+        float edge=smoothstep(.078,.123,abs(vMapUv.x-.126));
+        float growth=smoothstep(.36,.392,vMapUv.y+.048*cheek-.084*edge);
+        diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,hair).rgb,growth*(1.-edge));
+      }`);
   };
 }
 // Sample the same player pose for the chase camera and every mirror.
@@ -477,8 +483,14 @@ async function loadShiftPlayer(T){
       playerUpperBody(joints,gait,move);
       weapon.equipped=typeof shift!=='undefined'&&!!shift.read()?.flags.equipped;
       weapon.flash=Math.max(0,.12-(performance.now()-(gait.lastPulse??-1000))*.001);
-      updateWeapon(0);
       body.rotation.y=yaw;
+      if(weapon.equipped){
+        weapon.style=shift.read().emitterStyle;
+        aimPlayerArm(joints[2],joints[4],-1,weapon.flash/.12,1,true);
+        aimPlayerArm(joints[1],joints[3],1,weapon.flash/.12,1,true);
+        for(let i=9;i<joints.length;i++)joints[i].rotateX(-.73);
+      }
+      updateWeapon(0);
       body.visible=true;
     };
     return body;

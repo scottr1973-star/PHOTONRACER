@@ -48,3 +48,145 @@ function createPhotonBeam(T,scene){
     return trace.target;
   }};
 }
+
+// One local coordinate system for the pickup, camera and skinned hand.
+// Grip at the origin, bore along -Z. Bake opaque trim into vertex colours.
+function photonColor(style){
+  return style==='violet'?0xb576ff:style==='amber'?0xffab35:0x22efff;
+}
+function photonProjector(T,own=o=>o,first=false){
+  const root=new T.Group(),slide=new T.Group(),tip=new T.Group();
+  root.name='Photon / P3 emitter';root.add(slide,tip);
+  tip.position.set(0,.07,-.434);
+  const dark=0x111922,alloy=0x8698a6,white=0xb4c1ca,grip=0x252e37,trim=0x344856;
+  const opaque=new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.33,envMapIntensity:1.08});
+  const luminous=new T.MeshBasicMaterial({color:photonColor(),toneMapped:false});
+  const steel=own(opaque),lit=own(luminous);
+  // A single opaque draw can carry different finishes on the grip, anodised
+  // shell and machined rings. Grain stays in object space during recoil.
+  steel.onBeforeCompile=shader=>{
+    const vary='varying vec2 finish; varying vec3 localPoint;\n';
+    shader.vertexShader=vary+'attribute vec2 surface;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nfinish=surface;localPoint=position;');
+    shader.fragmentShader=vary+shader.fragmentShader
+      .replace('#include <metalnessmap_fragment>','#include <metalnessmap_fragment>\nmetalnessFactor=finish.y;')
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        float grain=fract(52.982*fract(dot(floor(localPoint*640.),vec3(.0671,.00583,.0312))))-.5;
+        float nearDetail=1.-smoothstep(.001,.004,length(fwidth(localPoint)));
+        roughnessFactor=finish.x+grain*.18*nearDetail;
+        diffuseColor.rgb*=1.+grain*.19*nearDetail;`);
+  };
+  function batch(parent,material,build){
+    const pos=[],norm=[],colors=[],surface=[],v=new T.Vector3(),c=new T.Color();
+    function add(g,col,x,y,z,rx=0,ry=0,rz=0){
+      g.applyMatrix4(new T.Matrix4().makeRotationFromEuler(new T.Euler(rx,ry,rz)).setPosition(x,y,z));
+      const {position:p,normal:n}=g.attributes;c.setHex(col);
+      for(let i=0;i<(g.index?.count??p.count);i++){
+        const j=g.index?g.index.getX(i):i;
+        v.fromBufferAttribute(p,j);pos.push(v.x,v.y,v.z);
+        v.fromBufferAttribute(n,j);norm.push(v.x,v.y,v.z);
+        const shade=.81+.19*v.y;
+        colors.push(c.r*shade,c.g*shade,c.b*shade);
+        if(material===steel){
+          if(col===grip)surface.push(.78,.04);
+          else if(col===alloy)surface.push(.24,.76);
+          else if(col===white)surface.push(.36,.25);
+          else surface.push(.45,.49);
+        }
+      }
+      g.dispose();
+    }
+    function block(col,x,y,z,w,h,d,rx=0,rz=0){
+      const k=Math.min(w*.18,h*.18,.012),a=w/2,b=h/2;
+      const sh=new T.Shape();
+      sh.moveTo(-a+k,-b);for(const [u,v] of [[a-k,-b],[a,-b+k],[a,b-k],[a-k,b],[-a+k,b],[-a,b-k],[-a,-b+k]])sh.lineTo(u,v);
+      sh.closePath();
+      const lip=material===steel&&k>.003?Math.min(.0018,d*.16,k*.35):0;
+      add(new T.ExtrudeGeometry(sh,{depth:d-2*lip,bevelEnabled:!!lip,bevelSegments:1,bevelThickness:lip,bevelSize:lip})
+        .translate(0,0,lip-d/2),col,x,y,z,rx,0,rz);
+    }
+    const drum=(col,z,r,h,x=0,y=.07)=>add(new T.CylinderGeometry(r,r,h,16),col,x,y,z,Math.PI/2);
+    build(block,drum,add);
+    const g=own(new T.BufferGeometry());
+    if(surface.length)g.setAttribute('surface',new T.Float32BufferAttribute(surface,2));
+    for(const [k,data] of [['position',pos],['normal',norm],['color',colors]])g.setAttribute(k,new T.Float32BufferAttribute(data,3));
+    const m=new T.Mesh(g,material);m.raycast=()=>{};parent.add(m);
+  }
+  batch(root,steel,(box,ring,add)=>{
+    box(grip,0,-.035,.006,.065,.184,.072,-.23);
+    box(dark,0,-.117,.026,.079,.034,.086,-.23);
+    box(dark,0,.047,-.082,.119,.109,.365);
+    box(alloy,0,.015,-.096,.129,.023,.28);
+    box(trim,0,-.014,-.207,.086,.054,.145);
+    box(alloy,0,-.022,-.063,.013,.052,.014,-.18);
+    for(let i=0;i<5;i++)box(trim,0,-.018-i*.018,.002+i*.004,.07,.006,.079,-.23);
+    box(grip,0,-.053,-.094,.027,.018,.125);
+    box(grip,0,-.024,-.149,.027,.08,.018,-.16);
+    ring(dark,-.311,.062,.201);
+    for(let i=0;i<5;i++)ring(i===4?alloy:trim,-.27-.021*i,.079,.011);
+    ring(grip,-.388,.088,.066);ring(white,-.419,.078,.014);ring(dark,-.428,.059,.01);
+    for(const s of [-1,1]){
+      box(alloy,s*.065,.068,-.014,.009,.088,.149);
+      box(trim,s*.073,.068,-.015,.011,.079,.139);
+      box(0xe18b36,s*.081,.081,-.068,.006,.049,.014);
+      box(dark,s*.08,.038,-.175,.008,.019,.151);
+      for(let i=0;i<6;i++)box(alloy,s*.084,.039,-.119-i*.021,.005,.016,.009,-.32);
+      for(const z of [-.242,-.112,.038]){
+        add(new T.CylinderGeometry(.008,.008,.006,12),alloy,s*.081,.099,z,0,0,Math.PI/2);
+        add(new T.CylinderGeometry(.004,.004,.007,6),dark,s*.081,.099,z,0,0,Math.PI/2);
+      }
+      box(white,s*.065,.069,-.181,.026,.102,.181);
+      box(trim,s*.077,.066,-.179,.012,.051,.127);
+      box(dark,s*.073,.07,-.316,.029,.042,.142);
+      box(grip,s*.039,.148,.04,.019,.042,.036);
+      for(let i=0;i<5;i++)box(dark,s*.08,.067,-.04+i*.017,.01,.059,.009,-.3);
+    }
+    box(dark,0,.137,.036,.089,.022,.059);
+    box(alloy,0,.141,-.279,.011,.025,.033);
+    if(first){
+      box(grip,.003,-.045,.017,.12,.125,.126,-.23);
+      for(let i=0;i<4;i++)box(dark,-.026,-.006-i*.027,-.039,.088,.026,.042,-.1);
+      box(grip,-.054,-.022,.023,.045,.054,.11,-.33);
+      add(new T.CylinderGeometry(.063,.092,.39,12),0x26313a,.048,-.153,.181,-2.13,0,.22);
+      box(dark,.018,-.095,.09,.146,.12,.084,.48);
+    }
+  });
+  batch(slide,steel,(box,ring)=>{
+    box(trim,0,.103,-.074,.132,.052,.303);
+    box(white,0,.122,-.147,.095,.025,.154);
+    box(alloy,0,.075,.089,.117,.094,.028);
+    box(trim,0,.075,.103,.107,.084,.009);
+    box(dark,0,.082,.109,.078,.052,.006);
+    ring(alloy,.114,.024,.005,0,.078);
+    ring(dark,.118,.019,.005,0,.078);
+    for(const s of [-1,1]){
+      for(const y of [.046,.104]){
+        ring(alloy,.11,.005,.005,s*.043,y);
+        ring(dark,.113,.0026,.002,s*.043,y);
+      }
+      box(0xe18b36,s*.033,.078,.114,.006,.027,.004);
+      box(alloy,s*.055,.13,-.116,.009,.006,.205);
+    }
+    for(let i=0;i<3;i++)box(dark,0,.041+i*.007,.109,.062,.004,.004);
+    for(let i=0;i<5;i++)box(dark,0,.13,-.05+i*.019,.088,.011,.012);
+  });
+  batch(slide,lit,(box,ring)=>{
+    ring(white,.121,.012,.002,0,.078);
+    for(let i=-2;i<=2;i++)box(white,i*.01,.102,.114,.007,.004,.003);
+  });
+  batch(root,lit,(box,ring)=>{
+    ring(white,-.432,.041,.005);
+    for(const s of [-1,1]){
+      box(white,s*.084,.069,-.18,.004,.012,.109);
+      box(white,s*.039,.15,.059,.009,.014,.004);
+      box(white,s*.088,.072,-.318,.005,.009,.107);
+    }
+    box(white,0,.133,-.147,.009,.005,.126);
+  });
+  const hot=new T.Color(0xffffff);
+  return {root,tip,slide,update(style,kick=0){
+    slide.position.z=.043*kick;
+    lit.color.setHex(photonColor(style)).lerp(hot,kick*.71);
+  }};
+}
