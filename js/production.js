@@ -6,7 +6,10 @@ function carrierPose(t,slot){
   const advance=smooth((f-.59)/.41);
   const seat=smooth((f-.09)/.27);
   const lift=1-seat+smooth((f-.42)/.17);
+  const dock=smooth((f-.035)/.14)*(1-smooth((f-.405)/.145));
+  const scan=smooth((f-.055)/.19)-2*smooth((f-.245)/.18)+smooth((f-.425)/.15);
   return {station,x:-40+4*(station+advance),advance,seat,lift,
+    dock,scan,
     feed:smooth((f-.59)/.38),withdraw:1-smooth(f/.22),
     shell:station>=1,scanner:station>=2,visible:station!==5||advance===0};
 }
@@ -66,6 +69,11 @@ function createModuleLine(T,root,{box,batch,pipeZ,cylinder,steel,dark,edge,beam,
   for(const s of [-1,1]){
     lower.box(black,s*.36,.448,0,.102,.181,1.71);
     lower.box(blue,s*.32,.532,0,.06,.012,1.43);
+    for(const end of [-1,1]){
+      lower.box(black,s*.433,.524,end*.793,.178,.19,.12);
+      lower.add(new T.CylinderGeometry(.074,.074,.046,12),silver,s*.433,.563,end*.85,Math.PI/2);
+      lower.add(new T.CylinderGeometry(.054,.054,.016,12),blue,s*.433,.563,end*.877,Math.PI/2);
+    }
     lower.add(new T.CylinderGeometry(.091,.091,1.54,10),silver,0,.392,.575*s,0,0,Math.PI/2);
     lower.box(yellow,0,-.026,s*1.082,1.9,.056,.016);
     for(const t of [-1,1]){
@@ -95,6 +103,34 @@ function createModuleLine(T,root,{box,batch,pipeZ,cylinder,steel,dark,edge,beam,
     return {jig:copy(jig),shell:copy(shells),scanner:copy(scanner)};
   });
   const heads=[];
+  // Drive station. Mate both axle test plugs while the pallet is locked.
+  // Retract before indexing so the carrier never passes through the probes.
+  const probes=[];
+  for(const end of [-1,1]){
+    box(beam,-36,.888,z+end*1.57,1.38,.816,.424);
+    box(steel,-36,1.274,z+end*1.57,1.44,.097,.557);
+    box(paint,-36,1.023,z+end*1.79,1.17,.099,.027);
+    const sled=on(bank),tool=assembly(sled);
+    tool.box(black,0,0,0,1.22,.189,.273,.028);
+    for(const side of [-1,1]){
+      const x=side*.433;
+      tool.box(yellow,x,0,0,.28,.245,.27,.033);
+      for(const [d,r,len,color] of [[.174,.102,.11,black],[.27,.071,.153,silver],[.365,.056,.071,blue]]){
+        tool.add(new T.CylinderGeometry(r,r,len,12),color,x,0,-end*d,Math.PI/2);
+      }
+    }
+    tool.done();probes.push({end,sled});
+  }
+  // Optics checkout. Three physical calibration targets on the far rail
+  // correspond to the left, centre and right limits of the sensor sweep.
+  for(const dx of [-.95,0,.95]){
+    const x=-24+dx;
+    box(beam,x,1.85,z-1.58,.076,1.8,.092);
+    box(dark,x,2.26,z-1.53,.62,.63,.128);
+    box(steel,x,2.26,z-1.456,.541,.541,.031);
+    for(const s of [-1,1])box(dark,x+.12*s,2.26+.12*s,z-1.435,.24,.24,.024);
+    batch(pipeZ,light,x,2.26,z-1.413,.088,.088,.034);
+  }
   obstacle('q1-parts-magazines',-30,z-3.37,6.4,2.1);
   for(const [x,h] of [[-32,1.23],[-28,1.56]]){
     // Rear magazines feed each head while the previous carrier indexes out.
@@ -143,11 +179,22 @@ function createModuleLine(T,root,{box,batch,pipeZ,cylinder,steel,dark,edge,beam,
       const {jig,shell,scanner,detail}=units[i],p=carrierPose(clock,i);
       jig.visible=p.visible;shell.visible=p.visible&&p.shell;scanner.visible=p.visible&&p.scanner;
       if(!p.visible)continue;
+      if(p.station===1){
+        for(const {sled,end} of probes)
+          sled.position.set(-36,base+.563,z+end*(1.697-.411*p.dock));
+      }
+      // The lens is offset from the carrier origin. Pivot around the mast,
+      // then home it before dispatch, including after an invisible return.
+      const angle=p.station===3?Math.PI*p.advance:
+        p.station===4?Math.PI*(1-p.advance)+.62*p.scan:0;
+      scanner.rotation.y=angle;
       jig.position.set(p.x,base,z);
       if(p.station===1)shell.position.set(-32,base+1.47,z-3.37*(1-p.feed));
       else shell.position.set(p.x,base+(p.station===2?1.47*(1-p.seat):0),z);
       if(p.station===2)scanner.position.set(-28,base+1.14,z-3.37*(1-p.feed));
       else scanner.position.set(p.x,base+(p.station===3?1.14*(1-p.seat):0),z);
+      scanner.position.x+=.12*Math.sin(angle);
+      scanner.position.z+=.12*(Math.cos(angle)-1);
       if(detail){
         detail.visible=eye.distanceToSquared(jig.position)<(lean?12:24)**2;
         shell.children[0].visible=!detail.visible;

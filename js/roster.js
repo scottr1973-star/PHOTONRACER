@@ -357,33 +357,14 @@ function playerUpperBody(joints,gait,move){
   }
   for(let i=9;i<joints.length;i++)joints[i].rotateX(-.22-.99*ready);
 }
-// Scott's packed asset has a separate ellipsoid for the beard. Its face page
-// already contains the beard, lips and glasses. Keep one continuous jaw surface.
+// The player head and cap are fitted offline in Blender. Keep their baked normals.
 function fitShiftPlayer(T,body){
   const g=body.geometry,{position:p,uv,skinIndex:j}=g.attributes;
   const smooth=T.MathUtils.smoothstep;
   const oldNormal=g.attributes.normal;
-  const beard=new Uint8Array(p.count);
-  const bell=(x,w)=>Math.exp(-((x/w)**2));
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),y=p.getY(i),z=p.getZ(i),side=Math.abs(x),id=j.getX(i);
     const s=uv.getX(i),t=uv.getY(i);
-    if(id===4&&s<.25&&t>.5){beard[i]=1;continue}
-    if(id===4&&s<.5&&t<.5){
-      const front=smooth(z,.002,.066);
-      const brow=bell(y-1.722,.012),nose=bell(y-1.666,.013);
-      const bridge=bell(x,.014),orbit=bell(side-.031,.019)*bell(y-1.703,.012);
-      // The original UVs compensate for nonuniformly spaced eye loops.
-      // Keep their angles intact. Sweep the lower face forward over the
-      // collar, retaining one continuous silhouette through the beard.
-      const tail=smooth(1.629-y,0,.08)*smooth(z,-.024,.054);
-      const plane=.086+.005*brow+.019*nose*bridge+.011*bell(y-1.686,.025)*bridge
-        -.005*orbit+.008*bell(y-1.636,.017)-.032*(side/.073)**2;
-      const mask=front*smooth(y,1.575,1.622)*(1-smooth(y,1.717,1.773));
-      const cheek=1-.074*bell(y-1.63,.056)-.24*tail**3;
-      const fullness=.027*bell(y-1.593,.031)*front;
-      p.setXYZ(i,x*cheek,y-.062*tail,z+(plane-z)*mask+.063*tail+fullness);
-    }
     // Seat the upper neck under the jaw and darken the contact line. The
     // original neck cylinder protruded through the beard below both ears.
     if(id===3||(id===4&&s>.75&&t<.5)){
@@ -405,15 +386,9 @@ function fitShiftPlayer(T,body){
       p.setXYZ(i,x-Math.sign(x)*.034*cap,y+cap*(-.013-.021*outer),z*(1-.12*cap));
     }
   }
-  const kept=[],index=g.index.array;
-  for(let i=0;i<index.length;i+=3){
-    if(beard[index[i]]||beard[index[i+1]]||beard[index[i+2]])continue;
-    kept.push(index[i],index[i+1],index[i+2]);
-  }
-  g.setIndex(kept);
   g.setAttribute('normal',oldNormal.clone());
   g.computeVertexNormals();
-  for(let i=0;i<p.count;i++)if(p.getY(i)<1.31||beard[i])g.attributes.normal.copyAt(i,oldNormal,i);
+  for(let i=0;i<p.count;i++)if(p.getY(i)<1.31||j.getX(i)===4)g.attributes.normal.copyAt(i,oldNormal,i);
   // Remove the photographed beard printed on the shirt tile under the jaw.
   body.material.onBeforeCompile=shader=>{
     shader.vertexShader='varying vec3 jacket;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
@@ -427,24 +402,12 @@ function fitShiftPlayer(T,body){
       vec3 fabric=texture2D(map,vec2(.571+jacket.x*.21,.227+(1.46-jacket.y)*.38)).rgb;
       fabric=mix(fabric,vec3(.018,.022,.026),trim*.58);
       fabric*=.41+.59*(1.-smoothstep(1.46,1.54,jacket.y));
-      diffuseColor.rgb=mix(diffuseColor.rgb,fabric,bib);
-      if(vMapUv.x<.25 && vMapUv.y<.5){
-        vec2 d=vec2(.0016,0.);
-        vec3 blur=(texture2D(map,vMapUv+d).rgb+texture2D(map,vMapUv-d).rgb+
-          texture2D(map,vMapUv+d.yx).rgb+texture2D(map,vMapUv-d.yx).rgb)*.25;
-        diffuseColor.rgb=max(vec3(0.),diffuseColor.rgb+(diffuseColor.rgb-blur)*.55);
-        float lengthwise=smoothstep(.34,.498,vMapUv.y);
-        vec2 hair=vec2(.063+(vMapUv.x-.126)*.34,.568+.133*lengthwise);
-        float cheek=smoothstep(.026,.079,abs(vMapUv.x-.126));
-        float edge=smoothstep(.078,.123,abs(vMapUv.x-.126));
-        float growth=smoothstep(.36,.392,vMapUv.y+.048*cheek-.084*edge);
-        diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(map,hair).rgb,growth*(1.-edge));
-      }`);
+      diffuseColor.rgb=mix(diffuseColor.rgb,fabric,bib);`);
   };
 }
 // Sample the same player pose for the chase camera and every mirror.
 async function loadShiftPlayer(T){
-  const response=await fetch('images/players/rig/scott.glb');
+  const response=await fetch('images/players/rig/scott.glb?v=184');
   if(!response.ok)throw Error('Player model unavailable');
   const pack=rosterData(await response.arrayBuffer());
   const url=URL.createObjectURL(pack.image());
