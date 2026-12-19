@@ -179,6 +179,15 @@ function createFoundry(T,root,renderer,scene){
             *(1.-smoothstep(4.4,5.9,cross))*(.51+.49*smoothstep(.03,.32,frame));
           pool*=.48+.52*smoothstep(.02,.27,abs(mod(bay.y+.5,1.8)-.9));
           outgoingLight*=vec3(1.16,1.08,.98)+pool*vec3(1.15,.98,.73);
+          // Saw cuts in the concrete, with a narrow worn lip. Fade the
+          // subpixel joints before they can shimmer at grazing angles.
+          vec2 joint=abs(mod(bay+3.,6.)-3.);
+          float seam=min(joint.x,joint.y);
+          float nearCut=1.-smoothstep(6.,17.,length(vViewPosition));
+          float groove=1.-smoothstep(.008,.023,seam);
+          float lip=1.-smoothstep(.018,.048,abs(seam-.035));
+          outgoingLight*=1.+nearCut*(.12*lip-.54*groove);
+          outgoingLight*=1.-.31*smoothstep(7.,10.5,lane);
           float paint=1.-smoothstep(.052,.082,abs(lane-6.83));
           float stripe=step(.5,fract((bay.x+lane)*1.38))*(1.-smoothstep(.12,.15,abs(lane-7.11)));
           float wear=clamp(.68+.7*(1.-factoryRough),.55,.91);
@@ -186,7 +195,7 @@ function createFoundry(T,root,renderer,scene){
         }
         `);
     };
-    mat.customProgramCacheKey=()=> 'mge-floor-r02';
+    mat.customProgramCacheKey=()=> 'mge-floor-r03';
   }
 
   // Repeated steel framing, monitor graphics and backlit clerestory tiles.
@@ -330,6 +339,22 @@ function createFoundry(T,root,renderer,scene){
     const windowMat=new T.MeshBasicMaterial({map:wallMap,color:0xe2efff,side:T.DoubleSide});
     windowMat.color.multiplyScalar(1.65);windowMat.userData.reflect=true;
     const panel=(q)=>new T.MeshBasicMaterial({map:atlas(1024,256,(c,w,h)=>{
+      if(story&&q.id==='Q1'){
+        // Painted bridge girder. Keep the sector code readable from both aisles.
+        const g=c.createLinearGradient(0,0,0,h);
+        for(const [y,color] of [[0,'#202025'],[.22,'#525251'],[.84,'#424245'],[1,'#24252a']])
+          g.addColorStop(y,color);
+        c.fillStyle=g;c.fillRect(0,0,w,h);
+        c.fillStyle='#e2dbca';c.font='900 110px Arial';
+        c.textAlign='center';c.fillText('Q1  PRODUCTION',512,164,940);
+        c.fillStyle='#393632';
+        for(let i=0;i<1600;i++)c.fillRect((i*397)%1021,(i*i*17+i*13)%253,1+i%4,1+i%2);
+        for(const x of [15,1009])for(const y of [18,128,238]){
+          c.fillStyle='#202023';c.fillRect(x-5,y-4,10,12);
+          c.fillStyle='#878582';c.fillRect(x-4,y-5,8,6);
+        }
+        return;
+      }
       c.fillStyle='#091622';c.fillRect(0,0,w,h);
       c.fillStyle=q.color;c.fillRect(8,8,245,240);c.fillRect(268,232,746,9);
       c.font='900 157px Arial';c.fillStyle='#06151c';c.fillText(q.id,22,181,214);
@@ -355,6 +380,13 @@ function createFoundry(T,root,renderer,scene){
         label:api.signMaterial,shellAsset:()=>loadProp('patrol-07'),lean});
       const green=new T.MeshBasicMaterial({color:0x66efb0,toneMapped:false});
       const skylight=new T.MeshBasicMaterial({color:0xd5e4ea,toneMapped:false});
+      const meshGuard=lean?null:new T.MeshStandardMaterial({
+        map:atlas(256,64,(c,w,h)=>{
+          c.fillStyle='#91897a';
+          for(let x=0;x<w;x+=8)c.fillRect(x,0,1,h);
+          for(let y=0;y<h;y+=8)c.fillRect(0,y,w,1);
+        }),side:T.DoubleSide,alphaTest:.42,roughness:.73,metalness:.38
+      });
       for(let x=-102;x<=-18;x+=12){
         // Translucent roof panels sit above the lower truss chord.
         box(skylight,x,10.86,-60,11.52,.045,5.41);
@@ -369,7 +401,38 @@ function createFoundry(T,root,renderer,scene){
           box(steel,x,6.22,z,12,.32,1.42);
           for(const y of [6.82,7.38])box(ochre,x,y,z-side*.67,12,.062,.06);
           for(const dx of [-6,-3,0,3])box(ochre,x+dx,6.87,z-side*.67,.062,1.09,.062);
-          for(const dx of [-4.6,4.6])span([x+dx,5.13,z+side*.69],[x+dx,6.13,z-side*.63],.132,steel);
+          // Suspend the gallery from the roof instead of terminating braces in air.
+          const inner=z-side*.67;
+          box(beam,x,10.03,z+side*.47,12,.39,.33);
+          box(ochre,x,6.45,inner,12,.15,.071);
+          box(s5Flange,x,6.08,inner,12,.09,.18);
+          if(meshGuard)for(const dx of [-4.5,-1.5,1.5,4.5])
+            batch(plane,meshGuard,x+dx,6.92,inner,2.94,.87,1);
+          for(const dx of [-4.5,1.5]){
+            const post=x+dx,outer=z+side*.47;
+            box(beam,post,8.03,outer,.19,4.03,.22);
+            box(steel,post,10.87,outer,.16,1.34,.18);
+            box(steel,post,5.98,z,.22,.17,1.58);
+            span([post,7.95,outer],[post,6.16,inner],.115,steel);
+            box(s5Flange,post,9.8,outer,.45,.12,.47);
+            box(ochre,post,6.04,inner,.26,.22,.21);
+          }
+          // Galvanized supply trunks pass above the bridge and below the truss.
+          const duct=-60+side*7.77;
+          batch(pipeX,s5DuctMetal,x,8.51,duct,12,.68,.68);
+          for(const dx of [-6,-3,0,3]){
+            batch(pipeX,arsWorn,x+dx,8.51,duct,.092,.74,.74);
+            if(lean||dx%6)continue;
+            box(steel,x+dx,8.13,duct,.13,.07,.98);
+            for(const k of [-1,1])box(steel,x+dx,9.14,duct+k*.434,.048,2.04,.048);
+            box(beam,x+dx,10.11,duct,.16,.16,1.17);
+            box(steel,x+dx,10.82,duct,.124,1.43,.124);
+          }
+          if(!lean){
+            box(steel,x,8.43,duct,1.62,.76,.82);
+            box(s5Dark,x,8.39,duct-side*.42,1.42,.52,.058);
+            for(let j=0;j<5;j++)box(s5Bright,x,8.18+j*.103,duct-side*.47,1.38,.035,.084);
+          }
         }
       }
       // Keep the central transfer lane free between the two turbine banks.
@@ -552,7 +615,12 @@ function createFoundry(T,root,renderer,scene){
             const angle=axis?0:Math.PI/2;
             for(const f of [-1,1])sign(display,...pos(u+f*.75,7.27,0),6.52,1.63,angle+(f<0?Math.PI:0));
             bar(s5Dark,u,7.25,0,1.46,1.8,6.68);
-            bar(hot,u,6.31,0,.18,.08,6.56);
+            if(story&&q.id==='Q1'){
+              for(const f of [-1,1]){
+                for(const y of [6.44,8.1])bar(s5Flange,u+f*.77,y,0,.21,.104,6.84);
+                for(const end of [-1,1])skin(2,...pos(u+f*.883,6.46,end*2.55),1.42,.17,angle+(f<0?Math.PI:0));
+              }
+            }else bar(hot,u,6.31,0,.18,.08,6.56);
             if(story&&q.id==='Q1'){
               // Bridge stiffeners, underslung trolley and twin reeved cables.
               // Park the hook over the machine side, clear of the centre lane.
