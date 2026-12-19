@@ -1160,6 +1160,22 @@ function createFoundry(T,root,renderer,scene){
   const carrierParts=new Map();
   function fitIntruder(body,role){
     aisleBounce(body);
+    body.userData.carbine=loadProp('aster-9').catch(()=>null);
+    const shadeUniform=body.material.onBeforeCompile;
+    body.material.customProgramCacheKey=()=>'factory-twill-v1';
+    body.material.onBeforeCompile=shader=>{
+      shadeUniform(shader);
+      shader.vertexShader='varying vec3 garment;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+        '#include <begin_vertex>\ngarment=position;');
+      shader.fragmentShader='varying vec3 garment;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        float cloth=1.-smoothstep(1.47,1.59,garment.y);
+        vec2 thread=vec2(garment.x+garment.z,garment.y);
+        float weave=sin(dot(thread,vec2(1440.,710.)))*sin(dot(thread,vec2(620.,-1320.)));
+        float weight=cloth*(1.-smoothstep(.001,.004,length(fwidth(garment))));
+        diffuseColor.rgb*=1.+weave*.17*weight;
+        roughnessFactor=mix(.57,.84,cloth)+weave*.09*weight;`);
+    };
     const shell=role===0?0x464f50:role===1?0x605842:0x374653;
     const web=0x22282a,clip=0x85867a,pad=0x121719,tab=0xbf6232;
     function mount(bone,build){
@@ -1244,7 +1260,7 @@ function createFoundry(T,root,renderer,scene){
       }
       if(j<=2||j===19||j===37){
         const seam=T.MathUtils.smoothstep(Math.abs(position.getX(i)),.173,.212);
-        const shade=1-.94*seam;
+        const shade=1-.72*seam;
         color.setXYZ(i,shade,shade,shade);
       }
       if((j>=8&&j<=18)||(j>=26&&j<=36))color.setXYZ(i,.055,.078,.106);

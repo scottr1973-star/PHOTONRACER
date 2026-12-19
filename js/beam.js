@@ -210,7 +210,18 @@ function photonProjector(T,own=o=>o,first=false,carbine=false){
     box(white,0,.133,-.147,.009,.005,.126);
   });
   const hot=new T.Color(0xffffff);
-  return {root,tip,slide,update(style,kick=0){
+  function installShell({g,mat}){
+    // Keep the grip, bore and recoil frame in the original coordinate system.
+    const casing=new T.Mesh(g,mat);
+    casing.name='Aster 9 / baked housing';
+    for(const child of root.children)if(child.isMesh)child.visible=false;
+    slide.visible=false;
+    root.add(casing);
+    const aperture=new T.Mesh(own(new T.CircleGeometry(.027,20)),lit);
+    aperture.rotation.y=Math.PI;aperture.position.copy(tip.position);
+    root.add(aperture);
+  }
+  return {root,tip,slide,installShell,update(style,kick=0){
     slide.position.z=.043*kick;
     lit.color.setHex(photonColor(style)).lerp(hot,kick*.71);
   }};

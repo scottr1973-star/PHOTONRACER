@@ -192,11 +192,33 @@ function projectPortrait(T,body,id,height,map){
 // Anchor the fictional pulse projector to the animated palm.
 function fitProjector(T,body,u,own){
   const model=photonProjector(T,own,false,!u.player),prop=model.root;
-  body.getObjectByName('R_Hand').add(prop);
+  const palm=body.getObjectByName('R_Hand');
+  palm.add(prop);
+  body.userData.carbine?.then(asset=>{if(asset)model.installShell(asset)});
+  let drop;
   prop.rotation.x=-Math.PI/2;
   u.tip=body.userData.muzzle=model.tip;
   return dt=>{
     u.flash=Math.max(0,(u.flash||0)-dt);
+    if(u.fall&&u.armed&&body.parent){
+      const carrier=body.parent;
+      if(!drop){
+        carrier.attach(prop);
+        const p=prop.position.clone(),q=prop.quaternion.clone();
+        const side=p.x>0?1:-1;
+        const end=new T.Quaternion().setFromEuler(new T.Euler(0,side*.83,side*Math.PI/2,'YXZ'));
+        drop={p,q,end,side,t:0};
+        prop.visible=true;model.update('amber',0);
+      }
+      const t=drop.t=Math.min(.82,drop.t+dt);
+      const {p,q,end,side}=drop;
+      const impact=Math.sqrt(2*Math.max(0,p.y-.06)/9.81);
+      const bounce=Math.max(0,t-impact);
+      prop.position.set(p.x+side*.58*t,Math.max(.06,p.y-4.905*t*t)+Math.max(0,bounce*(.94-4.905*bounce)),p.z+.28*t);
+      prop.quaternion.slerpQuaternions(q,end,Math.min(1,t/Math.max(.01,impact)));
+      return;
+    }
+    if(drop){palm.add(prop);drop=null}
     prop.visible=!u.fall&&!u.attack&&u.equipped!==false;
     if(!prop.visible)return;
     const kick=Math.min(1,u.flash/.12);
@@ -285,6 +307,16 @@ function rosterLayer(body,mix){
     bones[0].rotateY(turn);
     bones[1].rotateX(-shock*.47-.06*extend);
     bones[1].rotateY(-turn*.7);
+    if(u.armed){
+      const windup=Math.min(1,Math.max(0,(u.flash||0)/.12));
+      const focus=u.charge?1:0;
+      const scan=Math.sin((u.poseTime||0)*1.63)*.23;
+      bones[0].rotateX(.09*aim-.14*windup);
+      bones[0].rotateY(-.14*aim+.065*windup);
+      bones[1].rotateY(.14*aim+scan*(1-aim));
+      bones[1].rotateZ(-.085*aim);
+      bones[1].rotateX(-.07*aim+.04*focus);
+    }
     for(let i=0;i<2;i++){
       const side=i===0?1:-1;
       const active=kind==='push'||kind===(i?'right':'left');
@@ -532,7 +564,7 @@ function wingRoster(T,own,pending,asset){
       else act.timeScale=act===actions.idle?1:T.MathUtils.clamp(speed*act.getClip().duration/(running?2.27:1.37),.12,1.5);
       const shock=Math.min(.5,(u.flinch||0)*.32+(u.stress||0)*.18);
       pose(dt,u,shock,actions.idle.getEffectiveWeight()*(act===actions.idle?1:0));updateProjector?.(dt);
-      body.morphTargetInfluences[0]=Math.max(0,1-Math.abs((time+id.length*.73)%4.1-2)*13);
+      body.morphTargetInfluences[0]=u.fall?1:Math.max(0,1-Math.abs((time+id.length*.73)%4.1-2)*13);
       body.morphTargetInfluences[1]=talking?.25+.21*Math.sin(time*19):Math.min(.35,shock);
       body.material.color.copy(m.material.color);
     };
