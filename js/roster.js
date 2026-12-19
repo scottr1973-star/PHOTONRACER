@@ -267,7 +267,7 @@ function rosterLayer(body,mix){
     bones.forEach((b,i)=>base[i].copy(b.quaternion));
     const blend=1-Math.exp(-dt*15);
     guard+=(Number(!!u.tracking)-guard)*blend;
-    aim+=(Number(!!u.armed&&!u.attack&&!u.fall&&(u.tracking||u.exiting))-aim)*blend;
+    aim+=(Number(!!u.armed&&!u.attack&&!u.fall&&!!(u.tracking||u.exiting))-aim)*blend;
     brace+=(Math.min(1,shock*5)-brace)*blend;
     if(u.fall){
       // Release the two-handed guard as the shoulders reach the floor.
