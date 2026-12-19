@@ -168,9 +168,25 @@ function createFoundry(T,root,renderer,scene){
         outgoingLight+=footprint*vec3(.038,.05,.061);
         outgoingLight=mix(outgoingLight,mirror*(.58+.42*mgePower),shine);
         outgoingLight+=factoryLightColor*factoryReflection*mgePower*.42;
+        // Broken daylight through the Q1 roof monitors and their steel mullions.
+        vec2 bay=vFactoryFloorWorld.xz+vec2(60.);
+        if(abs(bay.y)<11. && abs(bay.x)<48.){
+          float lane=abs(bay.y);
+          float u=bay.x+.31*bay.y;
+          float cross=abs(mod(u+6.,12.)-6.);
+          float frame=abs(mod(u+1.5,3.)-1.5);
+          float pool=(1.-smoothstep(2.35,4.1,abs(bay.y-1.9)))
+            *(1.-smoothstep(4.4,5.9,cross))*(.51+.49*smoothstep(.03,.32,frame));
+          pool*=.48+.52*smoothstep(.02,.27,abs(mod(bay.y+.5,1.8)-.9));
+          outgoingLight*=vec3(1.16,1.08,.98)+pool*vec3(1.15,.98,.73);
+          float paint=1.-smoothstep(.052,.082,abs(lane-6.83));
+          float stripe=step(.5,fract((bay.x+lane)*1.38))*(1.-smoothstep(.12,.15,abs(lane-7.11)));
+          float wear=clamp(.68+.7*(1.-factoryRough),.55,.91);
+          outgoingLight=mix(outgoingLight,vec3(.58,.34,.045)*(.48+footprint.g),max(paint,stripe)*wear);
+        }
         `);
     };
-    mat.customProgramCacheKey=()=> 'mge-floor-r01';
+    mat.customProgramCacheKey=()=> 'mge-floor-r02';
   }
 
   // Repeated steel framing, monitor graphics and backlit clerestory tiles.
@@ -338,6 +354,24 @@ function createFoundry(T,root,renderer,scene){
         edge:s5Bright,beam,paint:ochre,light:white,assembly,obstacle,shade:arsGroundShade,sign,
         label:api.signMaterial,shellAsset:()=>loadProp('patrol-07'),lean});
       const green=new T.MeshBasicMaterial({color:0x66efb0,toneMapped:false});
+      const skylight=new T.MeshBasicMaterial({color:0xd5e4ea,toneMapped:false});
+      for(let x=-102;x<=-18;x+=12){
+        // Translucent roof panels sit above the lower truss chord.
+        box(skylight,x,10.86,-60,11.52,.045,5.41);
+        for(const dz of [-2.73,-.91,.91,2.73])
+          box(steel,x,10.77,-60+dz,12,.17,.119);
+        for(const dx of [-6,-3,0,3]){
+          box(beam,x+dx,10.74,-60,.135,.23,5.62);
+          box(s5Bright,x+dx,10.62,-60,.206,.033,5.62);
+        }
+        for(const side of [-1,1]){
+          const z=-60+side*9.82;
+          box(steel,x,6.22,z,12,.32,1.42);
+          for(const y of [6.82,7.38])box(ochre,x,y,z-side*.67,12,.062,.06);
+          for(const dx of [-6,-3,0,3])box(ochre,x+dx,6.87,z-side*.67,.062,1.09,.062);
+          for(const dx of [-4.6,4.6])span([x+dx,5.13,z+side*.69],[x+dx,6.13,z-side*.63],.132,steel);
+        }
+      }
       // Keep the central transfer lane free between the two turbine banks.
       for(const z of [20,38,84,102]){
         for(const side of [-1,1]){
@@ -1449,11 +1483,11 @@ function createFoundry(T,root,renderer,scene){
     faceObserver(guard,eye,-Math.PI/2);
     const near=officer?.userData.rig&&eye.distanceToSquared(officer.position)<(officer.visible?24:20)**2;
     if(officer){
-      officer.visible=!!near;
-      if(near)officer.userData.animate(eye,t,false,t<officer.userData.talkingUntil);
+      if(!officer.userData.casualty)officer.visible=!!near;
+      if(near&&!officer.userData.casualty)officer.userData.animate(eye,t,false,t<officer.userData.talkingUntil);
     }
-    guard.visible=guardLoaded&&!near;
-    guardEcho.visible=guardLoaded;guardEcho.rotation.copy(guard.rotation);
+    guard.visible=guardLoaded&&!near&&!officer?.userData.casualty;
+    guardEcho.visible=guardLoaded&&!officer?.userData.casualty;guardEcho.rotation.copy(guard.rotation);
     grid.value=renderer.toneMappingExposure<.8 ? .23 : 1;
     for(const screen of root.userData.stationScreens||[])screen.color.setScalar(grid.value);
     root.userData.cycleFactory?.(eye,t,grid.value>.5);
@@ -1498,7 +1532,7 @@ function createFoundry(T,root,renderer,scene){
   }
   let hands;
   function renderPunch(camera,gait){
-    if(!gait.strike)return;
+    if(!gait.strike&&!gait.blade)return;
     hands??=createPunchView(T,assembly,renderer);
     hands(camera,gait);
   }

@@ -42,57 +42,94 @@ function punchPose(gait,side){
     y:-.151-.27*(1-guard)+.121*reach+.012*brace,z:-.384-.39*reach};
 }
 
-// Local -Z is forward. Mirror a single padded glove, with the thumb inboard.
-// The elbow follows the same sight line at extension without stretching the sleeve.
+// One decoded Blender mesh per item, shared between both views and mirrors.
+const shiftMeshes=new Map();
+function handPart(T,parent,name){
+  if(typeof fetch==='undefined')return;
+  if(!shiftMeshes.has(name)){
+    const path='images/06_props/shift-'+name+'.glb';
+    shiftMeshes.set(name,fetch(path).then(r=>{
+      if(!r.ok)throw Error(path);
+      return r.arrayBuffer();
+    }).then(bytes=>{
+      const geometry=foundryPropGeometry(T,bytes);
+      const cloth=name==='glove'||name==='sleeve';
+      const material=new T.MeshStandardMaterial({vertexColors:true,roughness:cloth?.76:.34,
+        metalness:cloth?.025:.27,envMapIntensity:.85});
+      material.onBeforeCompile=shader=>{
+        shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\nlocalPos=position;');
+        shader.fragmentShader='varying vec3 localPos;\n'+shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          vec3 cell=floor(localPos*1650.);
+          float grain=fract(52.982*fract(dot(cell,vec3(.0671,.00583,.071))))-.5;
+          float weave=sin(1830.*(localPos.x+localPos.y))*sin(1940.*(localPos.z-localPos.y));
+          float fade=1.-smoothstep(.0009,.003,length(fwidth(localPos)));
+          diffuseColor.rgb*=1.+fade*(grain*.27+weave*.09);
+          roughnessFactor+=fade*grain*.14;`);
+      };
+      const mesh=new T.Mesh(geometry,material);mesh.name='Blender / '+name;
+      return mesh;
+    }));
+  }
+  shiftMeshes.get(name).then(mesh=>parent.add(mesh.clone())).catch(e=>console.warn('Hand asset unavailable',e));
+}
+function shiftBlade(T,parent){
+  const root=new T.Group(),cutter=new T.Group(),knife=new T.Group(),swing=new T.Group(),edge=new T.Group();
+  parent.add(root);root.add(cutter,knife);knife.add(swing,edge);root.visible=false;
+  handPart(T,cutter,'cutter');handPart(T,edge,'edge');
+  for(const [p,s] of [[knife,-1],[swing,1]]){
+    const half=new T.Group();half.position.x=.011*s;p.add(half);
+    handPart(T,half,'handle');
+  }
+  return (id,t=0)=>{
+    root.visible=!!id;cutter.visible=id==='cutter';knife.visible=id==='butterfly';
+    const f=t*t*(3-2*t);
+    swing.rotation.z=(1-f)*Math.PI*2;
+    edge.rotation.z=(1-f)*Math.PI;
+    root.rotation.z=-.12;
+    root.position.x=.013;
+  };
+}
 function createPunchView(T,assembly,renderer){
   const scene=new T.Scene(),view=new T.PerspectiveCamera(58,1,.027,2);
-  const key=new T.DirectionalLight(0xffebd7,2.25);
-  key.position.set(-2,4,-1);scene.add(key,new T.HemisphereLight(0xc8e0fd,0x48505b,1.6));
-  const glove=new T.Group(),kit=assembly(glove,.08,.65);
-  const leather=0x20262b,palm=0x11151a,pad=0x414951,welt=0x727876;
-  kit.box(leather,0,0,0,.126,.111,.136,.033);
-  kit.box(palm,0,-.005,.055,.12,.112,.064,.024);
-  kit.box(pad,0,.038,.019,.108,.049,.099,.019);
-  for(let i=0;i<4;i++){
-    const x=(i-1.5)*.032,z=-.061+.005*(i-1)**2;
-    kit.box(palm,x,-.018,z,.032,.079,.063,.012);
-    kit.box(leather,x,.027,z,.033,.063,.065,.014);
-    kit.box(pad,x,.054,z+.004,.027,.019,.038,.008);
-    kit.box(welt,x,.057,z+.029,.023,.003,.004,.001);
-  }
-  kit.box(leather,-.056,-.024,-.009,.055,.059,.112,.02,.19,-.43,.13);
-  kit.box(palm,-.037,-.046,-.054,.076,.041,.049,.017);
-  for(const x of [-.039,.039])kit.box(welt,x,.062,.017,.002,.002,.07,.001);
-  kit.done();
-  const sleeve=new T.Group(),arm=assembly(sleeve,.07,.79);
-  const tube=(r0,r1,z,len,c)=>arm.add(new T.CylinderGeometry(r1,r0,len,16),c,0,0,z,Math.PI/2);
-  tube(.056,.084,.174,.35,0x28353f);
-  tube(.081,.096,.538,.405,0x222e3a);
-  tube(.086,.086,.343,.04,palm);
-  tube(.069,.072,.036,.072,palm);
-  tube(.072,.073,.043,.046,leather);
-  tube(.072,.073,.073,.008,welt);
-  for(let i=0;i<4;i++)tube(.07+.003*i,.069+.003*i,.116+.048*i,.016,0x202d36);
-  arm.box(pad,0,.064,.04,.074,.019,.042,.006);
-  arm.box(palm,0,.075,.04,.052,.006,.027,.002);
-  arm.box(0x4cc9d6,0,.079,.04,.039,.003,.008,.001);
-  arm.done();
+  const key=new T.DirectionalLight(0xffebd7,2.35);
+  key.position.set(-2,2,4);
+  const rim=new T.DirectionalLight(0xb3defa,2.1);rim.position.set(1,2,-3);
+  scene.add(key,rim,new T.HemisphereLight(0xc8e0fd,0x48505b,1.6));
   const arms=[-1,1].map(side=>{
-    const fist=glove.clone(),forearm=sleeve.clone();
+    const fist=new T.Group(),forearm=new T.Group();
+    handPart(T,fist,'glove');handPart(T,forearm,'sleeve');
     fist.scale.set(side*.89,.89,.89);forearm.scale.set(.84,.84,1);scene.add(fist,forearm);
     return {side,fist,forearm};
   });
+  const grip=new T.Group();grip.position.set(-.133,-.015,-.035);grip.rotation.set(0,-.38,1.58,'ZXY');arms[1].fist.add(grip);
+  const blade=shiftBlade(T,grip);
   const elbow=new T.Vector3(),wrist=new T.Vector3();
   return (camera,gait)=>{
-    if(!gait.strike)return;
+    if(!gait.strike&&!gait.blade)return;
+    blade(gait.blade,gait.open);
     if(view.aspect!==camera.aspect){view.aspect=camera.aspect;view.updateProjectionMatrix()}
     for(const {side,fist,forearm} of arms){
       const {x,y,z,reach}=punchPose(gait,side);
       const width=Math.min(1,view.aspect*1.14);
       fist.position.set(x*width,y,z);
       fist.rotation.set(.67-.45*reach,side*.24,-side*.14*(1-reach),'YXZ');
+      fist.visible=forearm.visible=!gait.blade||side===1;
+      if(gait.blade){
+        const t=1-(gait.strike||0),ease=T.MathUtils.smoothstep;
+        const swing=ease(t,.16,.54),back=ease(t,.54,1);
+        const draw=ease(t,0,.16)*(1-swing);
+        const arc=Math.sin(Math.PI*swing),cut=swing*(1-back);
+        const flip=gait.blade==='butterfly'?Math.sin(Math.PI*gait.open):0;
+        const bob=(gait.weight||0)*.008*Math.sin(gait.phase*2);
+        fist.position.set((.172+.068*draw-.317*cut)*width,-.129+bob+.065*draw+.046*arc-.051*back*(1-back)+.036*flip,
+          -.377-.105*cut-.127*arc-.07*flip);
+        fist.rotation.set(-.14-.19*arc-.17*cut,.39+.4*cut,-.75-.61*draw+1.05*cut-.7*flip);
+      }
       wrist.set(0,0,.05).applyQuaternion(fist.quaternion).add(fist.position);
       elbow.set(side*.214*width,-.385+.195*reach,-.192-.151*reach);
+      if(gait.blade)elbow.set(.31*width,-.327,-.15);
       forearm.position.copy(wrist);
       forearm.lookAt(elbow);
     }

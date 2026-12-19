@@ -2277,7 +2277,7 @@
     </section>
     <div class="card launchCard" hidden>
       <button type="button" id="backToModes">‹ Games</button>
-      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION &nbsp;·&nbsp; BUILD 18.7</div>
+      <div class="launchEyebrow">MOONSKAI LABS / RACING DIVISION &nbsp;·&nbsp; BUILD 18.8</div>
       <h1>PHOTON<span> RACER</span></h1>
       <div class="launchSubtitle">FUTURISTIC RACING &amp; SURVIVAL</div>
 
@@ -2404,26 +2404,26 @@
 <script src="js/lobby.js?v=42160bc145"></script>
 <script src="js/controls.js?v=c2fc5d95f7"></script>
 <script src="js/steam.js"></script>
-<script src="js/roster.js?v=73e8e6a213"></script>
+<script src="js/roster.js?v=0854aefabc"></script>
 <script src="js/wing.js?v=9d0794b570"></script>
 <script src="js/lines.js?v=ec8c6c2202"></script>
 <script src="js/soundscape.js?v=4fc6eefd1a"></script>
 <script src="js/crew.js?v=3aa0a79129"></script>
-<script src="js/impacts.js?v=64ac50accd"></script>
-<script src="js/employee.js?v=8298430fec"></script>
+<script src="js/impacts.js?v=cee140d2e7"></script>
+<script src="js/employee.js?v=23329e5b26"></script>
 <script src="js/checkpoints.js"></script>
 <script src="js/players.js"></script>
 <script src="js/exchange.js"></script>
 <script src="js/story-time.js"></script>
 <script src="js/device.js"></script>
-<script src="js/shift.js?v=5e6e020bd9"></script>
+<script src="js/shift.js?v=23f29f39c4"></script>
 <script src="js/beam.js?v=6fdb75e222"></script>
-<script src="js/deck.js?v=dde39b7087"></script>
+<script src="js/deck.js?v=fde7df1039"></script>
 <script src="js/cascade.js?v=28c89eb8bd"></script>
 <script src="js/reflections.js?v=a5d50f613b"></script>
-<script src="js/player-motion.js?v=7c290a8152"></script>
+<script src="js/player-motion.js?v=b3805b5c02"></script>
 <script src="js/production.js?v=cd736687f4"></script>
-<script src="js/foundry.js?v=44d5afe003"></script>
+<script src="js/foundry.js?v=8ade74d75c"></script>
 <script src="js/fixtures.js?v=d1e937f4ca"></script>
 <script src="js/propulsion.js"></script>
 <script>
@@ -8271,8 +8271,9 @@ requestAnimationFrame(function tick(now){
     const gun=!!(city.walking&&state?.flags.equipped&&!city.mapOpen&&!shift.blocked&&!shift.zone?.fleet?.active&&!shift.zone?.bay?.afloat);
     shiftImpacts.present(camera,gun,!tip,tip,state?.emitterStyle,mgeGait);
   }
-  hcpsRenderWorld();
-  if(started&&activeMode.story&&city.walking&&mgeGait.strike&&!city.mapOpen&&!shift.blocked){
+  if(started&&activeMode.story)shiftImpacts.drawView(renderer,camera,hcpsRenderWorld);
+  else hcpsRenderWorld();
+  if(started&&activeMode.story&&city.walking&&(mgeGait.strike||mgeGait.blade)&&!city.mapOpen&&!shift.blocked){
     const state=shift.read();
     if(state&&!state.third&&!state.flags.equipped&&!shift.zone?.fleet?.active&&!shift.zone?.bay?.afloat)
       factoryView.renderPunch(camera,mgeGait);

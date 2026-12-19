@@ -58,22 +58,29 @@ const employeeKit=(()=>{
     'signal trace':['Signal trace','Recovered records for the communications terminal.'],
     med:['First aid','One kit restores up to 55 HP or helps an injured coworker.']
   };
-  function open({state,dialog,save,report,sync=()=>{}}){
+  function open({state,dialog,save,report,chooseWeapon,sync=()=>{}}){
     const f=state.flags;
     const actions=[];
     function loadout(label,equipped,image,style=""){
-      const active=!!f.equipped===equipped&&(!equipped||(state.emitterStyle||"")===style);
+      const active=(equipped||!f.blade)&&!!f.equipped===equipped&&(!equipped||(state.emitterStyle||"")===style);
       actions.push([label+(active?' • active':''),()=>{
-        f.equipped=equipped;if(equipped)state.emitterStyle=style;sync();save();
+        if(equipped)state.emitterStyle=style;
+        if(chooseWeapon)return chooseWeapon(equipped?'photon':'fists');
+        f.equipped=equipped;f.blade=null;sync();save();
       },image]);
     }
     loadout('Fists',false,'field/glove.jpg');
+    if(chooseWeapon){
+      for(const [id,title] of [['cutter','Box cutter'],['butterfly','Butterfly knife']])
+        actions.push([title+(!f.equipped&&f.blade===id?' • active':''),()=>chooseWeapon(id)]);
+    }
     if(f.emitter)loadout('Photon emitter  '+state.charge+' / '+state.cells,true,'interiors/field-emitter.png');
     if(f.emitter)for(const style of ['cyan','violet','amber']){
       loadout(style[0].toUpperCase()+style.slice(1)+'  /  Photon',true,'field/'+style+'.jpg',style);
     }
     if(f.optics)actions.push([f.ar?'Remove AR glasses':'Wear AR glasses',()=>{f.ar=!f.ar;sync();save()}]);
     for(const [id,[title,detail]] of Object.entries(catalog)){
+      if(id==='cutter'&&chooseWeapon)continue;
       if(id!=='cutter'&&(id==='med'?!state.med:!f[id]))continue;
       const inspect=()=>{
         const options=[];
@@ -85,7 +92,7 @@ const employeeKit=(()=>{
       };
       actions.push([title+(id==='med'?' × '+state.med:id==='vest'&&f.armored?' • worn':''),inspect,id==='cutter'?'field/carton.jpg':({med:'case/01_medical.png',badge:'case/07_keycard.png',pass:'case/07_keycard.png',radio:'case/09_radio.png','repair kit':'case/06_wrench.png'})[id]]);
     }
-    function show(){open({state,dialog,save,report,sync})}
+    function show(){open({state,dialog,save,report,chooseWeapon,sync})}
     dialog('Equipment   /   '+state.hp+' HP',(f.equipped?'Fire • Photon pulse':'Fire • Unarmed strike')+'\nSelect gear to equip or inspect. Use Interact at sealed cartons.',actions);
   }
   return {open};

@@ -156,8 +156,8 @@ function mountDeck(){
       const f=s.flags,p=s.pin?.floor===s.floor?s.pin:null;
       const bearing=p?Math.atan2(p.x-city.walkPos.x,p.z-city.walkPos.z)-city.yaw:0;
       const marker=p?'  '+['↑','↖','←','↙','↓','↘','→','↗'][Math.round(bearing*4/Math.PI)&7]+' '+p.name+' '+Math.round(Math.hypot(p.x-city.walkPos.x,p.z-city.walkPos.z))+' u':'';
-      cityText(el('vitals'),s.hp+' HP  ·  '+(f.equipped?'PHOTON '+s.charge+'/'+s.cells:'FISTS')+(f.armored?'  ·  VEST':'')+(f.ar?'  ·  AR '+Math.round(city.walkPos.x)+' / '+Math.round(city.walkPos.z):'')+marker);
-      for(const key of ['attack','attackRight'])get('[data-key='+key+']').title=f.equipped?'Fire emitter':key==='attack'?'Left punch':'Right punch';
+      cityText(el('vitals'),s.hp+' HP  ·  '+(f.equipped?'PHOTON '+s.charge+'/'+s.cells:f.blade==='cutter'?'BOX CUTTER':f.blade==='butterfly'?'BUTTERFLY':'FISTS')+(f.armored?'  ·  VEST':'')+(f.ar?'  ·  AR '+Math.round(city.walkPos.x)+' / '+Math.round(city.walkPos.z):'')+marker);
+      for(const key of ['attack','attackRight'])get('[data-key='+key+']').title=f.equipped?'Fire emitter':f.blade?'Slash':key==='attack'?'Left punch':'Right punch';
       return;
     }
     cityText(get('[data-key=exit] span'),s&&Math.hypot(player.pos.x-60,player.pos.z+118)<9?'Gate 01':'Exit Ship');

@@ -158,7 +158,7 @@ const shift=(()=>{
         if(back){e.preventDefault();e.stopImmediatePropagation();back.click()}
         return;
       }
-      const cmd={KeyJ:"strike",KeyV:"view",KeyI:'journal',KeyH:'equip',KeyR:'reload',Space:'pulse',Escape:'close'}[e.code];
+      const cmd={Digit1:'fists',Digit2:'cutter',Digit3:'butterfly',Digit4:'photon',KeyJ:"strike",KeyV:"view",KeyI:'journal',KeyH:'equip',KeyR:'reload',Space:'pulse',Escape:'close'}[e.code];
       if(cmd){e.preventDefault();e.stopImmediatePropagation();command(cmd)}
     },true);
     canvas.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&e.button===0&&current())command(state.flags.equipped?'pulse':'strike')});
@@ -192,13 +192,16 @@ const shift=(()=>{
     if(changed){note(watch.textContent+' · New day');save()}
   }
   function reset(){
-    quiet();shiftAudio.stop();talker=null;
+    quiet();shiftAudio.stop();talker=null;Object.assign(mgeGait,{open:0,closing:null,blade:null});
     generation++;busy=false;zone?.dispose();zone=null;clock=until=0;
     shiftImpacts.mount(scene);
     state=campaign(crypto.getRandomValues(new Uint32Array(1))[0]);
     storyTime.init(state);lastFrame=null;minute=-1;watch.textContent=storyTime.label(state);
     window.speechSynthesis?.cancel();window.speechSynthesis?.getVoices();
     modal.classList.remove('cabin');worker=factoryActors.find(a=>a.kind==='human').mesh;
+    for(const [m] of staff())if(m.userData.casualty){
+      Object.assign(m.userData,{casualty:false,fall:0});m.visible=true;m.rotation.x=0;
+    }
     factoryView.hideBody();supplyExchange.init(state);close();sync();
   }
   function sync(){
@@ -211,10 +214,10 @@ const shift=(()=>{
     for(const b of tools.children){
       const action=b.dataset.act;
       b.hidden=action==='journal'?false:afloat?true:action==='view'?false:action==='strike'?!!state.flags.equipped:
-        action==='equip'?!state.flags.emitter:!state.flags.equipped;
-      if(action==='equip')b.textContent=state.flags.equipped?'Stow · H':'Equip · H';
+        action==='equip'?false:!state.flags.equipped;
+      if(action==='equip')b.textContent='Weapons · H';
     }
-    el('walkerStatus').querySelector('strong').textContent=state.flags.equipped?'PHOTON  '+state.charge+' / '+state.cells:'ON FOOT / UNARMED';
+    el('walkerStatus').querySelector('strong').textContent=state.flags.equipped?'PHOTON  '+state.charge+' / '+state.cells:weaponName(state.flags);
     status.textContent='';
   }
   function followCamera(look){
@@ -360,7 +363,11 @@ const shift=(()=>{
       const artwork=next?.enterable?Promise.race([next.enterable,new Promise(done=>timer=setTimeout(done,6000))]):next?.ready;
       await Promise.all([artwork,new Promise(done=>setTimeout(done,car?2200:850))]);
       if(ticket!==generation){next?.dispose();return}
-      if(restore){cascade.restore(restore.story);state=target;minute=-1;lastFrame=null;watch.textContent=storyTime.label(state);state.cool=0;supplyExchange.init(state);if(restore.ship){player.pos.fromArray(restore.ship.position);player.dir.fromArray(restore.ship.dir);player.speed=city.throttle=0}}
+      if(restore){
+        if(!zone)for(const [m] of staff())if(m.userData.casualty){
+          m.userData.casualty=false;m.userData.fall=0;m.visible=true;m.rotation.x=0;
+        }
+        cascade.restore(restore.story);state=target;minute=-1;lastFrame=null;watch.textContent=storyTime.label(state);state.cool=0;supplyExchange.init(state);if(restore.ship){player.pos.fromArray(restore.ship.position);player.dir.fromArray(restore.ship.dir);player.speed=city.throttle=0}}
       if(target.encounters[id]&&id!=='A')target.encounters[id].next=0;
       zone?.dispose();zone=next||null;state.floor=id;
       shiftImpacts.mount(zone?.scene||scene,state.damage?.[id]);
@@ -424,6 +431,7 @@ const shift=(()=>{
   }
   function walkCrew(a,dt){
     if(!state)return;
+    if(a.mesh.userData.casualty)return;
     a.mesh.visible=state.crew?.[a.id]!==0;
     if(!a.mesh.visible)return;
     a.cool=Math.max(0,a.cool-dt);a.phase+=dt;
@@ -472,7 +480,7 @@ const shift=(()=>{
     let best=null,r=2.55;
     if(!zone){factoryByKey.tech.x=worker.position.x;factoryByKey.tech.z=worker.position.z}
     for(const site of zone?.sites||factorySites){
-      if(site.disabled)continue;
+      if(site.disabled||state.casualties?.[state.floor]?.[site.key]?.hp===0)continue;
       const d=distance(site);
       if(site.key.startsWith('board-')){
         if(d<2.54&&zone.fleet?.canBoard(site))return site;
@@ -486,7 +494,7 @@ const shift=(()=>{
       best=site;r=d;
     }
     if(!zone)for(const a of factoryActors){
-      if(a.kind!=='crew'||!a.mesh.visible)continue;
+      if(a.kind!=='crew'||!a.mesh.visible||a.mesh.userData.casualty)continue;
       const d=distance(a.pos);
       if(d<r&&cityStaticClear(pos(),a.pos,.03)){best={key:a.id,name:'Talk to worker',crew:a};r=d}
     }
@@ -794,9 +802,81 @@ const shift=(()=>{
     const remaining=zone?opponents().some(o=>o.e.hp):state.encounters.factory?.team.some(e=>e?.hp);
     return remaining?'One intruder down':'Area clear';
   }
+  function staff(){
+    if(!zone)return [[worker,'tech'],[factoryView.officer,'security'],
+      ...factoryActors.filter(a=>a.kind==='crew').map(a=>[a.mesh,a.id])].filter(([m])=>m);
+    const threats=opponents();
+    return zone.people.map((m,i)=>[m,m.userData.route?.key||m.userData.key||'person-'+i])
+      .filter(([m])=>!threats.some(o=>o.enemy===m)&&!m.userData.armed);
+  }
+  function updateStaff(dt){
+    const records=state.casualties?.[state.floor];
+    if(!records)return;
+    for(const [m,key] of staff()){
+      const e=records[key];if(!e)continue;
+      const u=m.userData;
+      u.flinch=Math.max(0,(u.flinch||0)-dt*3);
+      if(e.hp)continue;
+      u.casualty=true;
+      e.remain=Math.max(0,e.remain-dt);
+      m.visible=e.remain>0;
+      m.position.set(e.x,0,e.z);
+      if(!m.visible)continue;
+      u.fall=Math.max(.0001,e.remain-64.45);
+      if(u.rig)u.animate(pos(),clock,false,false);
+      else m.rotation.x=-Math.PI/2*(1-u.fall/.55);
+    }
+  }
   function targetEnemy(test){
+    const floor=state.casualties?.[state.floor]||{};
+    const crew=[];
+    for(const [enemy,key] of staff()){
+      if(!enemy.visible||floor[key]?.hp===0||!test(enemy))continue;
+      const e=floor[key]||{hp:3,staff:true,key};
+      crew.push({enemy,e});
+    }
     return opponents().filter(({enemy,e})=>e.hp&&enemy.visible&&test(enemy))
-      .sort((a,b)=>distance(a.enemy.position)-distance(b.enemy.position))[0]||{};
+      .concat(crew).sort((a,b)=>distance(a.enemy.position)-distance(b.enemy.position))[0]||{};
+  }
+  function damagePerson(enemy,e,damage){
+    if(e.staff){
+      const records=state.casualties??={};
+      (records[state.floor]??={})[e.key]=e;
+    }
+    shiftImpacts.wound(enemy.position);
+    enemy.userData.flinch=1;e.next=clock+1.4;
+    e.hp=Math.max(0,e.hp-damage);
+    if(e.hp)return 'Contact';
+    sound('09_body_fall_thud',.36);
+    e.remain=65;enemy.userData.fall=.55;
+    if(e.staff){
+      e.x=enemy.position.x;e.z=enemy.position.z;
+      enemy.userData.casualty=true;
+      return 'Employee down';
+    }
+    state.parts++;state.cells+=3;return defeatMessage();
+  }
+  function weaponName(f){
+    return f.equipped?'Photon':f.blade==='butterfly'?'Butterfly knife':f.blade==='cutter'?'Box cutter':'Fists';
+  }
+  function chooseWeapon(id){
+    const f=state.flags;
+    if(id==='photon'&&!f.emitter){note('Collect a photon emitter first');return}
+    if(id==='equip'){
+      dialog('Weapons',weaponName(f)+' equipped',[
+        ['1   Fists',()=>chooseWeapon('fists')],['2   Box cutter',()=>chooseWeapon('cutter')],
+        ['3   Butterfly knife',()=>chooseWeapon('butterfly')],
+        ...(f.emitter?[['4   Photon emitter',()=>chooseWeapon('photon')]]:[])]);
+      return;
+    }
+    if(mgeGait.strike>0||mgeGait.closing)return;
+    if(f.blade==='butterfly'&&id!=='butterfly'&&!f.equipped&&mgeGait.open>0){
+      mgeGait.closing=id;return;
+    }
+    f.equipped=id==='photon';
+    f.blade=id==='cutter'||id==='butterfly'?id:null;
+    mgeGait.blade=f.blade;
+    sync();note(weaponName(f));save();
   }
   function command(cmd,hand){
     if(!current()||busy)return;
@@ -809,9 +889,14 @@ const shift=(()=>{
       else if(zone.fleet.active.fork&&cmd!=='equip'){note(zone.fleet.lift());save()}
       return;
     }
+    if(['fists','cutter','butterfly','photon','equip'].includes(cmd)){
+      if(!zone?.bay?.afloat&&!zone?.fleet?.active)chooseWeapon(cmd);
+      return;
+    }
+    if((cmd==='strike'||cmd==='pulse')&&(mgeGait.closing||f.blade==='butterfly'&&!f.equipped&&mgeGait.open<1))return;
     if(cmd==='strike'&&!f.equipped&&!zone?.bay?.afloat&&clock>=(state.cool||0)){
       state.cool=clock+.5;
-      mgeGait.hand=hand==='left'||hand==='right'?hand:mgeGait.hand==='right'?'left':'right';
+      mgeGait.hand=f.blade?'right':hand==='left'||hand==='right'?hand:mgeGait.hand==='right'?'left':'right';
       mgeGait.strike=1;mgeGait.guardTime=.85;sound('06_swing_whoosh_punch',.27);return;
     }
     if(cmd==='strikeContact'&&!f.equipped&&!zone?.bay?.afloat){
@@ -821,10 +906,8 @@ const shift=(()=>{
       if(enemy&&enc?.hp&&distance(enemy.position)<=1.48&&clear(pos(),enemy.position,.04)){
         const angle=Math.atan2(enemy.position.x-pos().x,enemy.position.z-pos().z)-city.yaw;
         if(Math.cos(angle)>.56){
-          enemy.userData.flinch=1;enc.next=clock+1.4;
-          shiftImpacts.wound(enemy.position);enc.hp--;sound(mgeGait.hand==='left'?'01_punch_jab_light':'02_punch_hook_heavy',.46);
-          if(!enc.hp){sound('09_body_fall_thud',.36);state.parts++;state.cells+=3;enc.remain=65;enemy.userData.fall=.55}
-          note(enc.hp?'Strike connected':defeatMessage());save();return;
+          sound(mgeGait.hand==='left'?'01_punch_jab_light':'02_punch_hook_heavy',.46);
+          note(damagePerson(enemy,enc,f.blade?2:1));save();return;
         }
       }
       note('Strike • No contact');return;
@@ -838,12 +921,12 @@ const shift=(()=>{
       const primary=[['Local map',mapAction,'case/03_map.png'],['Photon City region',()=>command('regionMap'),'case/03_map.png'],['Supplies & locker',()=>command('supplies')]];
       if(cmd==='deviceSupplies')primary.reverse();
       talker=null;
-      const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,sync,report:()=>speak('Dispatch',objective())})]];
-      actions.push(['Health & equipment',()=>dialog('Health & equipment',state.hp+' HP • '+state.med+' kits • '+(f.armored?'Vest equipped':'No vest')+'\n'+(f.equipped?'Photon '+state.charge+' / '+state.cells:'Unarmed')+(f.optics?f.ar?' • AR active':' • AR available':''))],
+      const actions=[...primary,['Inventory',()=>employeeKit.open({state,dialog,save,sync,chooseWeapon,report:()=>speak('Dispatch',objective())})]];
+      actions.push(['Health & equipment',()=>dialog('Health & equipment',state.hp+' HP • '+state.med+' kits • '+(f.armored?'Vest equipped':'No vest')+'\n'+(f.equipped?'Photon '+state.charge+' / '+state.cells:weaponName(f))+(f.optics?f.ar?' • AR active':' • AR available':''))],
         ['Calendar',openCalendar],['Missions',()=>dialog('Current mission',task)],['Journal',()=>command('journal')],
         ['Communications',()=>dialog('Communications',state.lastMessage||(f.radio?'Radio online':'No incoming transmissions'))]);
       if(!zone)actions.push(['Board ship',cityAccessShip]);
-      if(f.emitter)actions.push([f.equipped?'Stow':'Equip',()=>command('equip')]);
+      actions.unshift(['Weapons • '+weaponName(f),()=>command('equip')]);
       if(f.equipped)actions.push(['Recharge',()=>command('reload')]);
       if(f.optics)actions.push([f.ar?'Remove AR glasses':'Wear AR glasses',()=>{f.ar=!f.ar;save()}]);
       if(zone)actions.push(['Local destinations',()=>command('destinations')]);
@@ -878,7 +961,7 @@ const shift=(()=>{
       choices.push(['Music & area radios',()=>facilityRadio.menu(state,dialog,save)],['Photon City region',()=>command('regionMap')]);
       choices.push([shiftAudio.enabled?'Mute effects':'Enable effects',()=>shiftAudio.toggle()]);
       choices.unshift(['Supplies & locker',()=>supplyExchange.show(state,dialog,()=>{sync();save()})],['Save slots',slots]);
-      choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,sync,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
+      choices.unshift(['Inventory',()=>employeeKit.open({state,dialog,save,sync,chooseWeapon,report:()=>speak('Dispatch',f.signal?'Network restored. Gate 01 is open.':f.power?'Check in with Dr. Lin on 02.':'Plant services requests help on B1. Check the pumps and UPS.')})]);
 
       if(state.med&&state.hp<100)choices.push(['Use medical kit',()=>{state.hp=Math.min(100,state.hp+55);state.med--;save()}]);
       if(zone?.bay){
@@ -902,7 +985,7 @@ const shift=(()=>{
       }
       dialog('Shift '+state.seed+'   /   '+state.hp+' HP',objective()+'\nLobby 118, −55  •  Q2 robotics 117, −76\nQ1 workshop −94, −90  •  Q4 bay 04 at 108, 104\nNorth Exit at 60, −118 leads to the waterfront.\n'+Object.keys(f).join(' · ')+'\nMedical kits '+state.med,choices);
     }else if(f.emitter&&!zone?.bay?.afloat){
-      if(cmd==='equip'){f.equipped=!f.equipped;sync();save()}
+
       if(!f.equipped)return;
       if(cmd==='reload'){
         const count=Math.min(3-state.charge,state.cells);
@@ -918,14 +1001,12 @@ const shift=(()=>{
         const endpoint=camera.position.clone().addScaledVector(aim,55);
         shiftAudio.play('photon_pulse',.49);
         const ray=new THREE.Ray(camera.position,aim);
-        const {enemy,e:enc}=targetEnemy(m=>clear(pos(),m.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(m.position.clone().setY(y))<.49));
+        const blocker=shiftImpacts.surface(ray,55);
+        const {enemy,e:enc}=targetEnemy(m=>camera.position.distanceTo(m.position.clone().setY(1.15))<Math.min(55,blocker?.distance??55)+.16&&clear(pos(),m.position,.02)&&[.4,.95,1.5].some(y=>ray.distanceToPoint(m.position.clone().setY(y))<.49));
         if(enemy){
           ray.closestPointToPoint(enemy.position.clone().setY(1.15),endpoint);
-          shiftImpacts.wound(enemy.position);enemy.userData.flinch=1;sound('metal_debris',.31);
-          enc.hp--;enc.next=clock+1.45;
-          enemy.material.color.setHex(0xff7060);note(enc.hp?'Contact':defeatMessage());
-          if(!enc.hp){state.cells+=3;state.parts++;enc.remain=65;enemy.userData.fall=.55}
-        }else note(shiftImpacts.hit(ray,state,sound,55,endpoint)||'Pulse discharged');
+          note(damagePerson(enemy,enc,enc.staff?3:1));
+        }else note(shiftImpacts.hit(ray,state,sound,55,endpoint,blocker||null)||'Pulse discharged');
         shiftImpacts.pulse(ray,state.emitterStyle,endpoint);
         save();
       }
@@ -933,7 +1014,7 @@ const shift=(()=>{
   }
   const white={r:1,g:1,b:1};
   function tick(dt){
-    if(!current()){shiftImpacts.tick(dt);shiftAudio.stop();prompt.hidden=true;if(!zone)worker.userData.animate(camera.position,clock);return}
+    if(!current()){shiftImpacts.tick(dt);shiftAudio.stop();prompt.hidden=true;if(!zone&&!worker.userData.casualty)worker.userData.animate(camera.position,clock);return}
     if(busy||!modal.hidden)return;
     if(zone)for(const lift of Object.values(zone.lifts))if(lift.open&&lift.depth(pos())<-3.3){
       lift.open=false;lift.set(0);
@@ -942,13 +1023,17 @@ const shift=(()=>{
       if(!door.open&&Math.abs(pos().x-door.x)<.93&&pos().z>door.z-.55&&pos().z<door.z+.45)door.open=true;
       door.update(dt);
     }
+    const hand=mgeGait;
+    hand.blade=state.flags.equipped?null:state.flags.blade;
+    hand.open=hand.blade==='butterfly'?Math.min(1,Math.max(0,(hand.open||0)+(hand.closing?-1:1)*dt*2.6)):0;
+    if(hand.closing&&!hand.open){const id=hand.closing;hand.closing=null;chooseWeapon(id)}
     const previousStrike=mgeGait.strike||0;
     mgeGait.strike=Math.max(0,previousStrike-dt*2);
     mgeGait.guardTime=Math.max(0,(mgeGait.guardTime||0)-dt);
     mgeGait.guard=Math.min(1,(mgeGait.guard||0)+dt*14,mgeGait.guardTime*3.5);
     if(previousStrike>.62&&mgeGait.strike<=.62)command('strikeContact');
     firstPersonReach(el('workGlove'),mgeGait,!!factoryView.renderPunch||state.third||state.flags.equipped||zone?.fleet?.active||zone?.bay?.afloat);
-    clock+=dt;shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
+    clock+=dt;updateStaff(dt);shiftImpacts.tick(dt);shiftAudio.tick(state.floor,zone?.bay,pos());
     const site=nearest();
     prompt.hidden=!site;
     if(site)cityText(prompt,'E  /  '+site.name);
@@ -957,7 +1042,7 @@ const shift=(()=>{
         state.flags.breach=true;state.flags.impactTime=state.calendar.seconds;storyTime.breach(state);save();cascade.cue(214);soundCrash();
         speak('Security','A truck hit the public entrance. We have injured staff. Get to the Q2 lobby.');
       }
-      worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);
+      if(!worker.userData.casualty)worker.userData.animate(pos(),clock,cascade.walkingOff,site?.key==='tech'||cascade.walkingOff);
       breachTeam?.step(state,pos(),clock,dt);
     }
     {
@@ -1014,6 +1099,7 @@ const shift=(()=>{
       zone.controls.update();
       for(const animate of zone.moving)animate(dt);
       for(const m of zone.people){
+        if(m.userData.casualty)continue;
         const route=m.userData.route,talking=route&&route.key===site?.key;
         m.userData.sideStep=!!route&&route.span<=1.1&&!(route.key==='shelter'&&state.flags.escort);
         let walking=m.userData.pursuing||m.userData.evacuating;

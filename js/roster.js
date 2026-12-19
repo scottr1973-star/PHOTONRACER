@@ -467,6 +467,9 @@ async function loadShiftPlayer(T){
     const weapon={player:true,equipped:false};
     const updateWeapon=fitProjector(T,body,weapon,v=>v);
     updateWeapon(0);
+    const grip=new T.Group();grip.position.set(0,-.09,.053);grip.rotation.x=1.57;
+    body.getObjectByName('R_Hand').add(grip);
+    const blade=shiftBlade(T,grip);
     const mixer=new T.AnimationMixer(body);
     const actions=Object.entries(clips).map(([key,clip])=>[key,mixer.clipAction(clip).play(),clip.duration]);
     const joints=['Chest','L_UpperArm','R_UpperArm','L_Forearm','R_Forearm','Spine','Head','L_Clavicle','R_Clavicle'].map(n=>body.getObjectByName(n));
@@ -498,6 +501,11 @@ async function loadShiftPlayer(T){
         aimPlayerArm(joints[2],joints[4],-1,weapon.flash/.12,1,true);
         aimPlayerArm(joints[1],joints[3],1,weapon.flash/.12,1,true);
         for(let i=9;i<joints.length;i++)joints[i].rotateX(-.73);
+      }
+      blade(weapon.equipped?null:gait.blade,gait.open);
+      if(gait.blade&&!weapon.equipped){
+        joints[2].rotateY(.77*Math.sin((gait.strike||0)*Math.PI));
+        for(let i=9;i<joints.length;i++)if(joints[i].name.startsWith('R_'))joints[i].rotateX(-.61);
       }
       updateWeapon(0);
       body.visible=true;

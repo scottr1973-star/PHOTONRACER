@@ -149,6 +149,7 @@ const shiftImpacts=(()=>{
         particles.push({m,bright,dust,v:new T.Vector3()});
       }
     }
+    for(const spot of stains)spot.visible=false;
     for(const mark of trail)group.remove(mark);
     for(const {m} of particles)m.visible=false;
     for(const line of traces)line.visible=false;
@@ -158,17 +159,43 @@ const shiftImpacts=(()=>{
     trail=[];root=scene;root.add(group);elapsed=1;
     records.forEach(stamp);
   }
-  function hit(ray,state,sound,range=55,endpoint){
+  // Draw the view model with its own depth buffer, keeping muzzle and beam
+  // coordinates identical to the world camera even when touching a screen.
+  let overlay;
+  function drawView(renderer,camera,world){
+    const m=weapon?.root;
+    if(!m?.visible)return world();
+    if(!overlay){
+      overlay=new T.Scene();
+      const key=new T.DirectionalLight(0xffebd4,2.1);
+      key.position.set(-3,5,2);overlay.add(key,new T.HemisphereLight(0xc7def9,0x464851,1.4));
+    }
+    const clear=renderer.autoClear,stats=renderer.info.autoReset;
+    overlay.environment=root.environment;
+    overlay.add(m);
+    try{
+      world();renderer.autoClear=false;renderer.info.autoReset=false;
+      renderer.clearDepth();renderer.render(overlay,camera);
+    }finally{
+      group.add(m);overlay.environment=null;renderer.autoClear=clear;renderer.info.autoReset=stats;
+    }
+  }
+  function surface(ray,range){
     root.updateMatrixWorld(true);
     const caster=new T.Raycaster(ray.origin,ray.direction,.08,range);
     // Skip billboards and animated meshes before raycasting. Sprites
     // require a camera and should never receive a surface decal.
     const surfaces=[];
     root.traverseVisible(o=>{
-      if(o.isMesh&&!o.isSkinnedMesh&&o.parent!==group&&!o.userData.avatar&&!o.userData.animate&&!o.userData.transport)surfaces.push(o);
+      if(!o.isMesh||o.isSkinnedMesh||o.userData.transport)return;
+      for(let p=o;p;p=p.parent)if(p===group||p.isSkinnedMesh||p.userData.avatar||p.userData.animate)return;
+      surfaces.push(o);
     });
     const hits=caster.intersectObjects(surfaces,false);
     const target=hits.find(({object:o})=>o.visible&&o.isMesh&&!o.isSkinnedMesh&&!o.userData.transport&&!o.userData.avatar&&!o.userData.animate&&o.material.depthWrite!==false&&o.material.side!==T.BackSide);
+    return target;
+  }
+  function hit(ray,state,sound,range=55,endpoint,target=surface(ray,range)){
     if(!target?.face)return false;
     const {object,point,face,instanceId}=target;
     if(endpoint)endpoint.copy(point);
@@ -198,6 +225,7 @@ const shiftImpacts=(()=>{
       line.visible=line.material.opacity>0;
     }
     if(flashTime>0){flashTime=Math.max(0,flashTime-dt);light.intensity=3.2*(flashTime/.12)**2}
+    for(const spot of stains)if(spot.visible&&(spot.life-=dt)<=0)spot.visible=false;
     if(elapsed>.8)return;
     elapsed+=dt;
     for(const {m,v} of particles){
@@ -205,14 +233,34 @@ const shiftImpacts=(()=>{
       if(elapsed>.78||m.position.y<0)m.visible=false;
     }
   }
-  let red;
+  let red,stainMat;
+  const stains=[];
   function wound(point){
-    red??=new T.MeshBasicMaterial({color:0x902128});
+    red??=new T.MeshBasicMaterial({color:0xa2111c});
+    if(!stainMat){
+      const c=document.createElement('canvas');c.width=c.height=128;
+      const g=c.getContext('2d');g.fillStyle='#650b14';
+      for(let i=0;i<135;i++){
+        const a=Math.random()*Math.PI*2,d=58*Math.random(),r=(1-d/64)*(2+Math.random()*11);
+        g.beginPath();g.ellipse(64+Math.cos(a)*d,64+Math.sin(a)*d,r*1.25,r*.7,a,0,Math.PI*2);g.fill();
+      }
+      const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;
+      stainMat=new T.MeshBasicMaterial({map,transparent:true,opacity:.86,depthWrite:false});
+    }
+    let spot=stains.find(s=>!s.visible);
+    if(!spot){
+      if(stains.length===32)spot=stains.reduce((a,b)=>a.life<b.life?a:b);
+      else{spot=new T.Mesh(quad,stainMat);group.add(spot);stains.push(spot)}
+    }
+    spot.visible=true;spot.life=67;
+    spot.position.set(point.x+Math.random()*.5-.25,.029,point.z+Math.random()*.5-.25);
+    spot.rotation.set(-Math.PI/2,0,Math.random()*6);
+    spot.scale.set(.7+Math.random()*.4,.52,1);
     elapsed=0;
     for(const {m,v} of particles){
       m.visible=true;m.material=red;m.position.copy(point);m.position.y+=1.16;
-      m.scale.set(.34,.52,.25);v.set(Math.random()*2-1,Math.random(),Math.random()*2-1);
+      m.scale.set(.4,.55+Math.random(),.31);v.set(Math.random()*3-1.5,Math.random()*2,Math.random()*3-1.5);
     }
   }
-  return {mount,hit,tick,wound,pulse,incoming,present};
+  return {mount,hit,tick,wound,pulse,incoming,present,drawView,surface};
 })();
